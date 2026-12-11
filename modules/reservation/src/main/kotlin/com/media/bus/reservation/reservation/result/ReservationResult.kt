@@ -23,6 +23,7 @@ enum class ReservationResult(
     RESERVATION_HOLD_INVALID_EXPIRY("R0011", "선점 만료 일시는 현재 시각 이후여야 합니다."),
     STOP_NOT_FOUND("R0012", "요청한 정류소를 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
     STOP_ID_BLANK("R0013", "stopId 에 빈 값이 있습니다."),
+    RESERVATION_IN_PROGRESS("R0014", "다른 예약 요청을 처리하고 있습니다. 잠시 후 다시 시도해주세요.", HttpStatus.CONFLICT),
     ;
 
     override fun httpStatus(): HttpStatus = httpStatus

@@ -54,6 +54,9 @@ class ReservationService(
     ): ReservationEntity {
         val now = now()
 
+        if (!reservationRepository.tryLockMember(memberId)) {
+            throw BusinessException(ReservationResult.RESERVATION_IN_PROGRESS)
+        }
         if (reservationRepository.countHoldingByMember(memberId) >= holdProperties.maxActivePerMember) {
             throw BusinessException(ReservationResult.RESERVATION_LIMIT_EXCEEDED)
         }
