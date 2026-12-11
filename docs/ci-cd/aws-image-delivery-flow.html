@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MBUS 이미지 배포와 서빙</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef2f7;color:#18253a;font:16px/1.6 Inter,system-ui,sans-serif}
+main{max-width:1100px;margin:auto;padding:48px 22px}
+h1{font-size:clamp(28px,5vw,46px);line-height:1.2;margin:0 0 8px}
+h2{font-size:21px;margin:0 0 12px}
+p{margin:0 0 14px}
+section{border:1px solid #d6dfeb;border-inline-start:5px solid #355aa0;background:#fff;border-radius:16px;padding:22px;margin-top:20px}
+.upload{border-inline-start-color:#9b4e15}
+.delivery{border-inline-start-color:#087267}
+.flow{display:flex;align-items:stretch;gap:9px;margin-top:10px}
+.node{flex:1;min-width:0;background:#eef4ff;border-radius:10px;padding:12px;overflow-wrap:anywhere}
+.upload .node{background:#fff2e7}
+.delivery .node{background:#e5f6f1}
+.node small{display:block;margin-top:3px;font-size:14px}
+.arrow{align-self:center;color:#405775}
+.note{margin:12px 0 0;font-size:14px}
+footer{margin-top:18px;font-size:14px}
+@media(max-width:680px){main{padding:28px 14px}.flow{flex-direction:column}.arrow{transform:rotate(90deg)}}
+</style>
+</head>
+<body>
+<main>
+<h1>MBUS 이미지 배포와 서빙</h1>
+<p>AWS 운영 구성안 · 프론트에 포함된 이미지와 운영 중 업로드하는 이미지</p>
+
+<section>
+<h2>프론트에 포함된 이미지 배포</h2>
+<p>로고와 서비스 소개 사진은 프론트 릴리스에 포함합니다.</p>
+<div class="flow" role="list" aria-label="왼쪽부터 정적 이미지 배포 순서">
+<div class="node" role="listitem"><strong>프론트 소스</strong><small><code>public/images/</code></small></div>
+<span class="arrow" aria-hidden="true">→</span>
+<div class="node" role="listitem"><strong>로컬 빌드</strong><small>검증 후 Next.js 빌드로 <code>out/images/</code> 생성</small></div>
+<span class="arrow" aria-hidden="true">→</span>
+<div class="node" role="listitem"><strong>웹용 비공개 S3</strong><small>배포 담당자가 <code>out/</code> 업로드</small></div>
+<span class="arrow" aria-hidden="true">→</span>
+<div class="node" role="listitem"><strong>CloudFront</strong><small><code>www.mbus.co.kr/images/…</code>로 제공</small></div>
+</div>
+</section>
+
+<section class="upload">
+<h2>관리자 업로드 · 변경 예정</h2>
+<div class="flow" role="list" aria-label="관리자 이미지 업로드 순서">
+<div class="node" role="listitem"><strong>관리자 브라우저</strong><small>이미지 파일을 인증된 관리자 API로 전송</small></div>
+<span class="arrow" aria-hidden="true">→</span>
+<div class="node" role="listitem"><strong>Spring Boot API</strong><small>관리자 권한, 파일 크기, 실제 이미지 형식과 해상도 검사 후 재인코딩</small></div>
+<span class="arrow" aria-hidden="true">→</span>
+<div class="node" role="listitem"><strong>이미지용 비공개 S3</strong><small>서버가 EC2 IAM 역할로 검증된 이미지를 저장</small></div>
+<span class="arrow" aria-hidden="true">→</span>
+<div class="node" role="listitem"><strong>콘텐츠 등록</strong><small>API가 반환한 객체 키를 포트폴리오·공지에 연결</small></div>
+</div>
+<p class="note">권한 또는 파일 검사에 실패하면 API가 요청을 거절합니다.</p>
+</section>
+
+<section class="delivery">
+<h2>방문자가 이미지 조회 · 운영 구성안</h2>
+<div class="flow" role="list" aria-label="방문자 이미지 조회 순서">
+<div class="node" role="listitem"><strong>방문자 브라우저</strong><small>콘텐츠 API에서 공개 이미지 주소를 받아 GET 요청</small></div>
+<span class="arrow" aria-hidden="true">→</span>
+<div class="node" role="listitem"><strong>CloudFront</strong><small><code>img.mbus.co.kr</code>에서 이미지 응답</small></div>
+<span class="arrow" aria-hidden="true">→</span>
+<div class="node" role="listitem"><strong>이미지용 비공개 S3</strong><small>캐시에 없을 때만 CloudFront가 OAC 권한으로 원본 조회</small></div>
+</div>
+</section>
+
+<footer>현재 코드는 관리자 브라우저가 서명 URL로 직접 업로드합니다. 위 서버 경유 업로드와 EC2 IAM 역할은 첫 배포 준비에서 구현할 구성입니다.</footer>
+</main>
+</body>
+</html>

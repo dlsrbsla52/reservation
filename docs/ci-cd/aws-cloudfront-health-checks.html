@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MBUS 배포와 헬스 체크</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef2f7;color:#18253a;font:16px/1.6 Inter,system-ui,sans-serif}
+main{max-width:1050px;margin:auto;padding:52px 24px}
+h1{font-size:clamp(28px,5vw,48px);line-height:1.16;margin:0 0 12px}
+h2{font-size:21px;margin:0 0 14px}
+p{margin:0 0 18px}
+section{background:white;border:1px solid #d6dfeb;border-radius:20px;padding:24px;margin-top:22px}
+.flow{display:flex;align-items:stretch;gap:10px}
+.node{flex:1;background:#eef4ff;border-radius:12px;padding:14px;overflow-wrap:anywhere}
+.node span{display:block;font-size:14px;margin-top:5px}
+.arrow{align-self:center;color:#355aa0;font-size:21px}
+.checks{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.checks section{border-top:5px solid #006f65}
+.checks section+section{border-top-color:#a14c05}
+code{overflow-wrap:anywhere}
+label{display:block;margin-bottom:8px}
+select{font:inherit;max-width:100%;padding:8px;border-radius:8px;background:white;color:inherit}
+output{display:block;margin-top:14px}
+@media(max-width:690px){main{padding:28px 14px}.flow{flex-direction:column}.arrow{transform:rotate(90deg)}.checks{grid-template-columns:1fr;gap:0}}
+</style>
+<main>
+<h1>MBUS 배포와 헬스 체크</h1>
+<p>현재 Docker Compose와 첫 AWS 운영 배포 구성안</p>
+<section aria-labelledby="traffic">
+<h2 id="traffic">사용자 요청 경로 · 배포 구성안</h2>
+<div class="flow">
+<div class="node"><strong>브라우저</strong><span>홈페이지 · 관리자 · 예약 API</span></div><span class="arrow" aria-hidden="true">→</span>
+<div class="node"><strong>CloudFront</strong><span>공개 HTTPS · PQC 키 교환 확인</span></div><span class="arrow" aria-hidden="true">→</span>
+<div class="node"><strong>프라이빗 ALB</strong><span>대상 그룹에 요청 전달</span></div><span class="arrow" aria-hidden="true">→</span>
+<div class="node"><strong>애플리케이션</strong><span>Next.js · Spring Boot</span></div>
+</div>
+</section>
+<div class="checks">
+<section>
+<h2>Docker 헬스 체크 · 현재</h2>
+<p><strong>컨테이너 내부 → Actuator</strong><br><code>127.0.0.1:8081/actuator/health</code></p>
+<p>실패가 누적되면 Docker가 컨테이너를 <code>unhealthy</code>로 표시합니다. 프로세스가 살아 있는 동안 현재 재시작 정책은 상태 표시만으로 재시작을 실행하지 않습니다.</p>
+</section>
+<section>
+<h2>ALB 헬스 체크 · 구성안</h2>
+<p><strong>ALB → 각 대상의 내부 헬스 체크 경로</strong><br>운영 경로와 포트는 배포 구성에서 확정합니다.</p>
+<p>ALB는 이 결과로 대상에게 트래픽을 보낼지 판단합니다. 루프백의 8081에는 컨테이너 내부에서 접근합니다.</p>
+</section>
+</div>
+<section>
+<label for="scenario"><strong>상황별 동작</strong></label>
+<select id="scenario">
+<option value="ok">두 헬스 체크 모두 성공</option>
+<option value="docker">Docker 헬스 체크만 실패</option>
+<option value="alb">ALB 대상 하나만 실패</option>
+</select>
+<output id="result" for="scenario" aria-live="polite">Docker는 컨테이너를 healthy로 표시하고 ALB는 정상 대상으로 요청을 보냅니다.</output>
+</section>
+</main>
+<script>
+const scenario = document.getElementById('scenario');
+const result = document.getElementById('result');
+const outcomes = {
+  ok: 'Docker는 컨테이너를 healthy로 표시하고 ALB는 정상 대상으로 요청을 보냅니다.',
+  docker: 'Docker는 실패가 누적되면 컨테이너를 unhealthy로 표시합니다. ALB는 자체 체크가 성공하는 동안 해당 대상에 요청을 보낼 수 있습니다.',
+  alb: '같은 대상 그룹에 정상 대상이 있으면 ALB는 그 대상으로 요청을 보냅니다. Docker는 자체 체크 결과를 계속 사용합니다.'
+};
+scenario.addEventListener('change', () => {
+  result.textContent = outcomes[scenario.value];
+});
+</script>
+</html>
