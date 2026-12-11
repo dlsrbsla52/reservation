@@ -42,6 +42,7 @@ class ContractService(
         if (!endDate.isAfter(request.contractStartDate) || endDate.year > 9999 || request.contractStartDate.year < 1) {
             throw BusinessException(ContractResult.CONTRACT_INVALID_PERIOD)
         }
+        contractRepository.lockSlot(stopInfo.id, slotNo)
         if (contractRepository.existsOccupyingOverlap(
                 stopInfo.id, slotNo, request.contractStartDate, endDate,
             )

@@ -6,7 +6,9 @@ import com.media.bus.reservation.contract.entity.ContractTable
 import com.media.bus.reservation.contract.entity.enums.ContractStatus
 import org.jetbrains.exposed.v1.core.*
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
 import org.springframework.stereotype.Repository
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.time.OffsetDateTime
 import java.util.*
@@ -56,6 +58,13 @@ class ContractRepository {
     @Transactional
     fun findByIdForUpdate(id: UUID): ContractEntity? =
         ContractEntity.find { ContractTable.id eq id }.forUpdate().firstOrNull()
+
+    /** 같은 광고면의 계약이 동시에 저장되지 않게 트랜잭션이 끝날 때까지 잠근다. 잠그지 않으면 제외 제약을 검사하다 교착에 빠진다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun lockSlot(stopId: UUID, slotNo: Short) {
+        val key = stopId.mostSignificantBits xor stopId.leastSignificantBits xor slotNo.toLong()
+        TransactionManager.current().exec("SELECT pg_advisory_xact_lock(?)", listOf(LongColumnType() to key)) { }
+    }
 
     /** 광고면에 `[start, end)` 기간과 겹치는 점유 계약(PENDING/ACTIVE)이 있는지 확인한다. */
     @Transactional(readOnly = true)
