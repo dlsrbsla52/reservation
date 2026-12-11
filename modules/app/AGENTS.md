@@ -56,4 +56,5 @@ Base package: `com.media.bus.app` (진입점 `com.media.bus.BusApplication`)
 | `ModuleBoundaryTest` | iam·stop·reservation 사이 Gradle 의존 금지 |
 | `*AdapterTest` | DTO 변환(필드 누락, enum 문자열), 오류 변환. `IamContentAdminAdapterTest`는 content 어댑터(생략 Boolean·List 기본값, 메모 null 유지, 문의 삭제) |
 | `web/ForwardedClientIpTest` | `X-Forwarded-For`는 신뢰 프록시(`TRUSTED_PROXIES`, 기본 루프백)가 보낼 때만 `remoteAddr`에 반영, 신뢰 밖 주소는 무시(`UntrustedForwardedClientIpTest`) |
+| `security/MemberAccountProtectionTest` | 비활성·정지·탈퇴 회원의 토큰 갱신 401과 세션 삭제, 회원 정보 수정(이메일 변경 400, 전화번호 형식), 비밀번호 재설정 요청을 실제 DB(H2)로 확인. Redis·감사 로그는 `web/RedisAuditMockTestConfig`로 목 처리 |
 | `web/RequestBodyDeserializationTest` | Spring이 쓰는 `JsonMapper`로 관리자 content 요청 DTO의 생략 필드 역직렬화, 모든 `@RequestBody` DTO에 null 아닌 기본값 필드가 없는지 검사 |

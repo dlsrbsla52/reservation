@@ -137,11 +137,13 @@ class MemberServiceTest {
             val member = mockMember()
             every { authService.checkVerified(testMemberIdStr) } just Runs
             every { memberRepository.findById(testMemberId) } returns member
+            every { jwtProvider.deleteRefreshToken(testMemberIdStr) } just Runs
             every { authService.clearVerification(testMemberIdStr) } just Runs
 
             memberService.withdraw(testMemberIdStr)
 
             verify { member.withdraw() }
+            verify { jwtProvider.deleteRefreshToken(testMemberIdStr) }
             verify { authService.clearVerification(testMemberIdStr) }
         }
 
@@ -152,18 +154,33 @@ class MemberServiceTest {
 
             assertThatThrownBy { memberService.withdraw(testMemberIdStr) }
                 .isInstanceOf(NoAuthenticationException::class.java)
+            verify(exactly = 0) { jwtProvider.deleteRefreshToken(any()) }
         }
 
         @Test
         fun `modify 정상`() {
             val member = mockMember()
+            every { authService.checkVerified(testMemberIdStr) } just Runs
+            every { memberRepository.findById(testMemberId) } returns member
+
+            listOf(null, "test@example.com").forEach { email ->
+                memberService.modify(testMemberIdStr, MemberModifyRequest(phoneNumber = "01099998888", email = email))
+            }
+
+            verify(exactly = 2) { member.changePhoneNumber("01099998888") }
+        }
+
+        @Test
+        fun `modify 이메일 변경 거부`() {
+            val member = mockMember()
             val request = MemberModifyRequest(phoneNumber = "01099998888", email = "new@example.com")
             every { authService.checkVerified(testMemberIdStr) } just Runs
             every { memberRepository.findById(testMemberId) } returns member
 
-            memberService.modify(testMemberIdStr, request)
-
-            verify { member.modify(request) }
+            assertThatThrownBy { memberService.modify(testMemberIdStr, request) }
+                .isInstanceOf(BusinessException::class.java)
+                .extracting("result").isEqualTo(AuthResult.EMAIL_CHANGE_NOT_ALLOWED)
+            verify(exactly = 0) { member.changePhoneNumber(any()) }
         }
 
         @Test

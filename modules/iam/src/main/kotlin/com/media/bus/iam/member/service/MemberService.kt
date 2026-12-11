@@ -92,6 +92,7 @@ class MemberService(
             ?: throw BusinessException(CommonResult.USER_NOT_FOUND_FAIL)
 
         member.withdraw()
+        jwtProvider.deleteRefreshToken(memberId)
         authService.clearVerification(memberId)
         log.debug("[MemberService.withdraw] 회원 탈퇴 처리 완료. memberId={}", memberId)
         auditLogService.success(
@@ -103,13 +104,19 @@ class MemberService(
         )
     }
 
+    /** 회원 정보를 수정한다. 이메일은 바꿀 수 없다. */
+    @Transactional
     fun modify(memberId: String, request: MemberModifyRequest) {
         authService.checkVerified(memberId)
 
         val member = memberRepository.findById(UUID.fromString(memberId))
             ?: throw BusinessException(CommonResult.USER_NOT_FOUND_FAIL)
 
-        member.modify(request)
+        if (request.email != null && request.email != member.email) {
+            throw BusinessException(AuthResult.EMAIL_CHANGE_NOT_ALLOWED)
+        }
+
+        member.changePhoneNumber(request.phoneNumber)
         log.debug("[MemberService.modify] 회원 정보 수정 완료. memberId={}", memberId)
         auditLogService.success(
             actorId = member.id.value,

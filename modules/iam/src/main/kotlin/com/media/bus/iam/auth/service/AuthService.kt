@@ -103,12 +103,7 @@ class AuthService(
             throw NoAuthenticationException(CommonResult.BAD_CREDENTIAL_FAIL)
         }
 
-        when (member.status) {
-            MemberStatus.INACTIVE -> throw NoAuthenticationException(CommonResult.ACCOUNT_INACTIVE_FAIL)
-            MemberStatus.SUSPENDED -> throw NoAuthenticationException(CommonResult.ACCOUNT_SUSPENDED_FAIL)
-            MemberStatus.WITHDRAWN -> throw NoAuthenticationException(CommonResult.ACCOUNT_WITHDRAWN_FAIL)
-            MemberStatus.ACTIVE -> { }
-        }
+        blockedReason(member.status)?.let { throw NoAuthenticationException(it) }
 
         val memberType = roleResolutionService.resolveMemberType(member.id.value)
         validateLoginAudience(memberType, audience)
@@ -187,6 +182,15 @@ class AuthService(
 
         val member = memberRepository.findById(UUID.fromString(memberId))
             ?: throw NoAuthenticationException(CommonResult.USER_NOT_FOUND_FAIL)
+
+        blockedReason(member.status)?.let { reason ->
+            jwtProvider.deleteRefreshToken(memberId)
+            log.info(
+                "[AuthService.refreshAccessToken] 활성 상태가 아닌 회원의 갱신 거절, 세션 전체 삭제. memberId={}, status={}",
+                memberId, member.status,
+            )
+            throw NoAuthenticationException(reason)
+        }
 
         val memberType = roleResolutionService.resolveMemberType(member.id.value)
         if (!isAudienceAllowed(memberType, audience)) {
@@ -271,6 +275,7 @@ class AuthService(
     }
 
     /** 비밀번호 초기화 요청. */
+    @Transactional(readOnly = true)
     fun requestPasswordReset(request: PasswordResetRequest) {
         passwordResetValidator.validate(request)
 
@@ -428,6 +433,14 @@ class AuthService(
             targetId = member.id.value.toString(),
         )
         return AuthTokenResult(accessToken, refreshToken)
+    }
+
+    /** 활성 상태가 아닌 회원을 막는 사유를 돌려준다. 활성 상태면 null이다. */
+    private fun blockedReason(status: MemberStatus): CommonResult? = when (status) {
+        MemberStatus.INACTIVE -> CommonResult.ACCOUNT_INACTIVE_FAIL
+        MemberStatus.SUSPENDED -> CommonResult.ACCOUNT_SUSPENDED_FAIL
+        MemberStatus.WITHDRAWN -> CommonResult.ACCOUNT_WITHDRAWN_FAIL
+        MemberStatus.ACTIVE -> null
     }
 
     /** 계정 유형과 로그인한 사이트가 맞는지 확인한다. */

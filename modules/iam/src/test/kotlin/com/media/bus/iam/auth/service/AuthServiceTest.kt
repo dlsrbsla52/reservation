@@ -26,6 +26,8 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.data.redis.core.ValueOperations
 import org.springframework.security.crypto.password.PasswordEncoder
@@ -308,6 +310,21 @@ class AuthServiceTest {
                 .isInstanceOf(NoAuthenticationException::class.java)
                 .extracting("result").isEqualTo(AuthResult.TOKEN_AUDIENCE_MISMATCH)
             verify { jwtProvider.deleteSession(testMemberIdStr, "session-A") }
+        }
+
+        @ParameterizedTest
+        @EnumSource(MemberStatus::class, names = ["ACTIVE"], mode = EnumSource.Mode.EXCLUDE)
+        fun `활성 상태가 아닌 회원은 갱신을 거절하고 세션을 모두 지운다`(status: MemberStatus) {
+            refreshClaims(setOf("USER"))
+            every { jwtProvider.validateRefreshToken(testMemberIdStr, "session-A", "refreshToken") } returns true
+            every { memberRepository.findById(testMemberId) } returns mockMember(status = status)
+            every { jwtProvider.deleteRefreshToken(testMemberIdStr) } just Runs
+
+            assertThatThrownBy { authService.refreshAccessToken("refreshToken", TokenAudience.USER) }
+                .isInstanceOf(NoAuthenticationException::class.java)
+            verify { jwtProvider.deleteRefreshToken(testMemberIdStr) }
+            verify(exactly = 0) { jwtProvider.generateAccessToken(any(), any(), any()) }
+            verify(exactly = 0) { jwtProvider.generateRefreshToken(any(), any(), any(), any(), any()) }
         }
 
         @Test

@@ -2,7 +2,6 @@ package com.media.bus.iam.member.entity
 
 import com.media.bus.common.entity.common.DateBaseEntity
 import com.media.bus.common.entity.common.UuidV7
-import com.media.bus.iam.member.dto.MemberModifyRequest
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
@@ -72,9 +71,8 @@ class MemberEntity(id: EntityID<UUID>) : DateBaseEntity(id, MemberTable) {
         status = MemberStatus.SUSPENDED
     }
 
-    fun modify(request: MemberModifyRequest) {
-        phoneNumber = request.phoneNumber
-        email = request.email
+    fun changePhoneNumber(phoneNumber: String) {
+        this.phoneNumber = phoneNumber
     }
 
     /** 비밀번호 변경 — 이미 암호화된 비밀번호를 전달받는다 */
