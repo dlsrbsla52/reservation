@@ -150,7 +150,7 @@ class AdminMemberService(
 
         loginSessionService.endAll(targetMemberId)
 
-        log.info("[AdminMemberService.suspendMember] 회원 정지 완료. targetMemberId={}, reason={}", targetMemberId, reason)
+        log.info("[AdminMemberService.suspendMember] 회원 정지 완료. targetMemberId={}", targetMemberId)
         auditLogService.success(
             actorId = requesterId,
             actorType = AuditActorType.ADMIN,
@@ -185,7 +185,7 @@ class AdminMemberService(
             changedBy = requester,
         )
 
-        log.info("[AdminMemberService.unsuspendMember] 회원 정지 해제 완료. targetMemberId={}, reason={}", targetMemberId, reason)
+        log.info("[AdminMemberService.unsuspendMember] 회원 정지 해제 완료. targetMemberId={}", targetMemberId)
         auditLogService.success(
             actorId = requesterId,
             actorType = AuditActorType.ADMIN,

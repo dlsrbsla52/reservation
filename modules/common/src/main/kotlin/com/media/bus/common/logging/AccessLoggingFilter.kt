@@ -16,10 +16,10 @@ import org.springframework.web.util.ContentCachingResponseWrapper
  * 동시 요청이 콘솔에 섞여도 MDC `[req:...]` 로 묶으면 한 요청의 `START ~ ACCESS` 흐름이 시간순으로 보인다.
  *
  * 출력 포맷:
- *   `START POST /api/v1/member/find/me`                                        (요청 진입)
- *   `ACCESS POST /api/v1/member/find/me -> 200 (12ms)`                         (성공: 본문 미기록)
- *   `ACCESS POST /api/v1/member/find/me -> 400 (12ms) res={"code":"...","message":"..."}`  (에러: 본문 기록)
- *   `ACCESS POST /api/v1/auth/login -> 200 (45ms) req={"username":"a","password":"***"} res={"data":{"accessToken":"***"}}`  (DEBUG 토글 시)
+ *   `START POST /api/v1/reservation`                                           (요청 진입)
+ *   `ACCESS POST /api/v1/reservation -> 200 (12ms)`                            (성공: 본문 미기록)
+ *   `ACCESS POST /api/v1/reservation -> 400 (12ms) req={...} res={"code":"...","message":"..."}`  (에러: 본문 기록)
+ *   `ACCESS GET /api/v1/admin/users/search?keyword=*** -> 400 (12ms)`          (개인정보 경로: 쿼리 값과 본문 미기록)
  *
  * ### 본문 기록 정책 (비용 제어)
  * 단일 호스트 + 저예산 운영 환경을 고려하여, 성공 응답 본문은 평소 기록하지 않는다.
@@ -29,12 +29,17 @@ import org.springframework.web.util.ContentCachingResponseWrapper
  *      `POST /actuator/loggers/com.media.bus.common.logging.AccessLoggingFilter {"configuredLevel":"DEBUG"}`
  * 그 외 성공 응답은 `ACCESS ... -> 200 (ms)` 한 줄만 남겨 로그량/디스크/PII 노출을 최소화한다.
  *
- * ### 본문 기록 제외 경로 (개인정보)
- * 이름·연락처·이메일·문의 내용이 오가는 경로는 4xx 이거나 DEBUG 여도 요청·응답 본문을 남기지 않는다([isBodyLogExcluded]).
- *   - `/api/v1/member/find/me` (아이디 찾기)
- *   - `/api/v1/content/inquiry` (공개 온라인 문의 접수)
- *   - `/api/v1/admin/content/inquiry` 와 그 하위 (관리자 문의 조회·처리·삭제 — 응답에 문의자 정보가 들어 있다)
+ * ### 개인정보 경로
+ * 이름·연락처·이메일·상담 메모·문의 내용이 오가는 경로는 4xx 이거나 DEBUG 여도 요청·응답 본문을 남기지 않고,
+ * 쿼리스트링은 키만 남기고 값을 모두 `***`로 바꾼다. 하위 경로도 같다([isPersonalDataPath]).
+ *   - `/api/v1/auth` (가입·로그인·비밀번호 재설정), `/api/v1/member` (내 정보·아이디 찾기)
+ *   - `/api/v1/admin/members`·`/api/v1/admin/admins`·`/api/v1/admin/users` (관리자의 회원 조회 — 검색어가 이름·이메일이다)
+ *   - `/api/v1/admin/contract` (응답에 매니저 아이디·이메일), `/api/v1/admin/reservation` (상담 메모)
+ *   - `/api/v1/content/inquiry`·`/api/v1/admin/content/inquiry` (온라인 문의)
+ *
+ * 실패 원인은 `ExceptionAdvisor`가 같은 `[req:...]`로 남기는 결과 코드로 찾는다.
  * (ACCESS 라인 자체는 항상 INFO로 남으므로, 토글과 무관하게 모든 요청의 진입/상태/지연은 추적된다.)
+ * 개인정보를 주고받는 API를 새로 만들면 [PERSONAL_DATA_PATHS]에 추가한다.
  *
  * 보안 처리:
  *   - 필드명에 `password`·`token`이 들어간 필드(`newPassword`, `currentPassword`, `accessToken`, `refreshToken` 등)는
@@ -68,9 +73,15 @@ class AccessLoggingFilter : OncePerRequestFilter() {
         private const val MASKED = "***"
         private const val MAX_BODY_LENGTH = 2048
 
-        // 본문(요청·응답)을 로그에 남기지 않을 경로. 정확히 같거나 그 하위 경로면 제외한다.
-        private val BODY_LOG_EXCLUDED_PATHS = listOf(
-            "/api/v1/member/find/me",
+        // 본문(요청·응답)과 쿼리 값을 로그에 남기지 않을 경로. 정확히 같거나 그 하위 경로면 해당한다.
+        private val PERSONAL_DATA_PATHS = listOf(
+            "/api/v1/auth",
+            "/api/v1/member",
+            "/api/v1/admin/members",
+            "/api/v1/admin/admins",
+            "/api/v1/admin/users",
+            "/api/v1/admin/contract",
+            "/api/v1/admin/reservation",
             "/api/v1/content/inquiry",
             "/api/v1/admin/content/inquiry",
         )
@@ -93,9 +104,9 @@ class AccessLoggingFilter : OncePerRequestFilter() {
         // 본문 캐싱이 필요한 요청에만 wrapper를 씌워 메모리 부담을 최소화한다.
         // 컨트롤러가 InputStream을 1회 읽고 나면 원본은 비므로, 로깅 측에서 본문을 보려면 캐싱 필수.
         // cacheLimit: 본문 캐싱 최대 바이트. 로그 노출 한도와 일치시켜 불필요한 메모리 보유를 막는다.
-        val bodyLogExcluded = isBodyLogExcluded(request)
+        val personalData = isPersonalDataPath(request)
         val wrappedRequest =
-            if (!bodyLogExcluded && shouldCacheRequestBody(request)) ContentCachingRequestWrapper(request, MAX_BODY_LENGTH) else null
+            if (!personalData && shouldCacheRequestBody(request)) ContentCachingRequestWrapper(request, MAX_BODY_LENGTH) else null
         val effectiveRequest: HttpServletRequest = wrappedRequest ?: request
 
         // 응답은 본문을 읽으려면 항상 캐싱해야 한다 (컨트롤러가 쓴 직후엔 OutputStream으로 흘러가 버림).
@@ -103,7 +114,7 @@ class AccessLoggingFilter : OncePerRequestFilter() {
 
         // 요청 진입 마커. 동시 요청이 콘솔에 섞여도 `[req:...]` 로 묶으면 START~ACCESS 구간이 명확해진다.
         // (ACCESS 는 소요시간/상태를 측정해 finally 에서 마지막에 남으므로, 시작 지점은 별도 마커가 필요)
-        val path = buildPath(request)
+        val path = buildPath(request, personalData)
         log.info("START {} {}", request.method, path)
 
         val startNanos = System.nanoTime()
@@ -114,7 +125,7 @@ class AccessLoggingFilter : OncePerRequestFilter() {
             val status = wrappedResponse.status
 
             // 본문 기록 여부: 에러(>=400)이거나 DEBUG 토글이 켜졌을 때만. 평상시 성공은 한 줄만.
-            val includeBody = !bodyLogExcluded && (status >= 400 || log.isDebugEnabled)
+            val includeBody = !personalData && (status >= 400 || log.isDebugEnabled)
             val reqSnippet = if (includeBody) wrappedRequest?.let { extractRequestBody(it) }.orEmpty() else ""
             val resSnippet = if (includeBody) extractResponseBody(wrappedResponse) else ""
 
@@ -141,10 +152,10 @@ class AccessLoggingFilter : OncePerRequestFilter() {
         return uri.startsWith("/actuator") || uri.startsWith("/health")
     }
 
-    /** 개인정보가 오가는 경로라 DEBUG·4xx 에서도 요청·응답 본문을 기록하지 않는지 판단한다. */
-    private fun isBodyLogExcluded(request: HttpServletRequest): Boolean {
+    /** 개인정보가 오가는 경로라 DEBUG·4xx 에서도 본문과 쿼리 값을 기록하지 않는지 판단한다. */
+    private fun isPersonalDataPath(request: HttpServletRequest): Boolean {
         val uri = request.requestURI ?: return false
-        return BODY_LOG_EXCLUDED_PATHS.any { uri == it || uri.startsWith("$it/") }
+        return PERSONAL_DATA_PATHS.any { uri == it || uri.startsWith("$it/") }
     }
 
     /**
@@ -256,11 +267,19 @@ class AccessLoggingFilter : OncePerRequestFilter() {
     private fun isSensitiveKey(key: String): Boolean =
         SENSITIVE_KEYWORDS.any { key.contains(it, ignoreCase = true) }
 
-    private fun buildPath(request: HttpServletRequest): String {
+    private fun buildPath(request: HttpServletRequest, personalData: Boolean): String {
         val uri = request.requestURI
         val query = request.queryString
-        return if (query.isNullOrBlank()) uri else "$uri?${maskQueryString(query)}"
+        if (query.isNullOrBlank()) return uri
+        return "$uri?${if (personalData) maskAllQueryValues(query) else maskQueryString(query)}"
     }
+
+    /** 키만 남기고 값을 모두 가린다. `=`가 없는 조각은 어디까지가 검색어인지 알 수 없어 통째로 가린다. */
+    private fun maskAllQueryValues(query: String): String =
+        query.split('&').joinToString("&") { field ->
+            val separator = field.indexOf('=')
+            if (separator < 0) MASKED else "${field.substring(0, separator)}=$MASKED"
+        }
 
     internal fun maskQueryString(query: String): String =
         query.split('&').joinToString("&") { field ->

@@ -54,7 +54,7 @@ hig:
 | `HttpRequestMethodNotSupportedException` | 405 (`00281`, `Allow` 헤더) |
 | `HttpMediaTypeNotSupportedException` | 415 (`00282`) |
 | `BulkheadFullException` | 429 (`00270`, `Retry-After: 1`) |
-| `NoAuthenticationException` | 401 |
+| `NoAuthenticationException` | 401 (로그는 WARN + 결과 코드만) |
 | `NoAuthorizationException` / `AccessDeniedException` | 403 |
 | `StorageException` | 404 |
 | `BaseException` | 500 |
@@ -132,6 +132,7 @@ UUID v7은 시간 정렬 가능한 monotonically increasing UUID. B-tree 인덱�
 
 - **Log4j2** + **LMAX Disruptor 4.0** — `AsyncRoot` 락프리 비동기 로깅 (Virtual Thread 핀닝 방지)
 - **`MdcLoggingFilter`** — `requestId` MDC 주입, 요청 끝에 `requestId`·`memberId` 제거. `memberId`는 `app` 인증 필터가 로그인 세션 확인 후 `MDC_MEMBER_ID`로 넣는다(헤더를 읽지 않는다)
+- **개인정보를 로그에 남기지 않는다.** 이름·연락처·이메일·메모를 주고받는 API를 만들면 `AccessLoggingFilter.PERSONAL_DATA_PATHS`에 경로를 추가한다. 그 경로는 4xx·DEBUG에서도 본문을 남기지 않고 쿼리 값을 `***`로 가린다
 
 MDC는 ThreadLocal 기반이므로 새 스레드에서 자동 전파 안 됨.
 `@Async` 메서드는 `mdcTaskDecorator`가 자동 처리. 수동 스레드 생성 시 `MdcContextUtil.wrap()` 사용.
