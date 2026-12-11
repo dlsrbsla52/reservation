@@ -83,6 +83,9 @@ resilience4j:
       orderDatabase: # 벌크헤드 이름. 이제 모든 모듈이 이 퍼밋 하나를 나눠 쓴다
         maxConcurrentCalls: 19 # 풀 크기 - 1
         maxWaitDuration: 200ms # 진입을 위해 기다릴 최대 시간 (초과 시 에러)
+      passwordHash: # 비밀번호 계산(BCrypt). CPU를 오래 써서 코어 수만큼 동시에 돌면 다른 요청이 모두 멈춘다
+        maxConcurrentCalls: 1 # 2코어 서버 기준(코어 수 - 1). 초당 약 10건
+        maxWaitDuration: 1s # 기다려도 차례가 오지 않으면 429
 
 # 홈페이지 콘텐츠(content 모듈). 이미지는 S3 호환 저장소(운영 R2, 로컬 MinIO)에 브라우저가 직접 올린다.
 # 값이 비어 있으면 업로드 URL 발급만 실패(500/W0016)하고 나머지 API는 동작한다. 비밀값은 루트 .env 에 둔다.

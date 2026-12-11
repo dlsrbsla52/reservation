@@ -5,6 +5,7 @@ import com.media.bus.common.result.type.CommonResult
 import com.media.bus.iam.admin.entity.MemberStatusHistoryEntity
 import com.media.bus.iam.audit.AuditAction
 import com.media.bus.iam.audit.AuditTargetType
+import com.media.bus.iam.audit.auditDetail
 import com.media.bus.iam.audit.entity.enumerated.AuditActorType
 import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.auth.result.AuthResult
@@ -147,14 +148,9 @@ class MemberService(
             action = AuditAction.MEMBER_DEACTIVATE,
             targetType = AuditTargetType.MEMBER,
             targetId = memberId,
-            detail = """{"reason":${jsonStringOrNull(reason)}}""",
+            detail = auditDetail("reason" to reason.ifBlank { null }),
         )
     }
-
-    /** 단순 JSON 문자열 이스케이프. null이면 null 리터럴, 아니면 큰따옴표로 감싸 이스케이프한다. */
-    private fun jsonStringOrNull(value: String?): String =
-        if (value.isNullOrBlank()) "null"
-        else "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
     /** Member 엔티티를 MemberResponse로 변환한다. */
     private fun toResponse(member: MemberEntity): MemberResponse {

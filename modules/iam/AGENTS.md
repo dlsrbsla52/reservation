@@ -99,4 +99,6 @@ valkey-cli --scan --pattern 'password-reset:*'
 - **`RoleResolutionService`** — 회원 역할 조회 공통 서비스. AuthService, MemberService에서 공유
 - **`LoginSessionService`** — 로그인 세션 시작·확인·종료. `app`의 인증 필터와 컨트롤러가 함께 쓴다
 - **`AuthService`** — 가입, 로그인(아이디·비밀번호 확인), 이메일 인증, 비밀번호 변경·초기화. 세션은 만들지 않는다
+- **`PasswordVerifier`·`AuthMemberStore`** — 비밀번호 계산(BCrypt)과 그 앞뒤의 DB 작업. **`@Transactional` 안에서 비밀번호를 계산하지 않는다.** 계산하는 동안(약 100ms) DB 자리를 잡아 로그인이 몰리면 예약까지 429가 된다. 회원 조회(`AuthMemberStore`) → 계산(`PasswordVerifier`) → 다시 조회해 확인·저장(`AuthMemberStore`) 순으로 나눈다(`PasswordHashLoadTest`)
+- **`AuditLogService`** — 감사 로그 기록. 저장에 실패해도 예외를 던지지 않는다. `detail`에 입력값을 넣을 때는 문자열을 이어 붙이지 말고 `auditDetail()`로 JSON을 만든다
 - **`MemberService`** — 회원 조회·수정. `findByMemberId`는 reservation 회원 재검증 포트 어댑터도 쓴다

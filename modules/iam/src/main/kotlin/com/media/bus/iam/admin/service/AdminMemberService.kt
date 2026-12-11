@@ -10,6 +10,7 @@ import com.media.bus.iam.admin.guard.AdminRegisterRequestValidator
 import com.media.bus.iam.admin.repository.MemberStatusHistoryRepository
 import com.media.bus.iam.audit.AuditAction
 import com.media.bus.iam.audit.AuditTargetType
+import com.media.bus.iam.audit.auditDetail
 import com.media.bus.iam.audit.entity.enumerated.AuditActorType
 import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.auth.entity.MemberRoleEntity
@@ -157,7 +158,7 @@ class AdminMemberService(
             action = AuditAction.MEMBER_SUSPEND,
             targetType = AuditTargetType.MEMBER,
             targetId = targetMemberId.toString(),
-            detail = """{"reason":${escapeJsonString(reason)}}""",
+            detail = auditDetail("reason" to reason),
         )
     }
 
@@ -192,13 +193,9 @@ class AdminMemberService(
             action = AuditAction.MEMBER_UNSUSPEND,
             targetType = AuditTargetType.MEMBER,
             targetId = targetMemberId.toString(),
-            detail = """{"reason":${escapeJsonString(reason)}}""",
+            detail = auditDetail("reason" to reason),
         )
     }
-
-    /** 단순 JSON 문자열 이스케이프 — detail 필드에 사용. */
-    private fun escapeJsonString(value: String): String =
-        "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
     /** 특정 회원의 상태 변경 이력을 조회한다. */
     @Transactional(readOnly = true)
