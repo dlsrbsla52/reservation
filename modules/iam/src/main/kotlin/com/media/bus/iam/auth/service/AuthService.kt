@@ -83,8 +83,7 @@ class AuthService(
             EMAIL_VERIFY_TTL,
         )
 
-        log.info("[AuthService.register] 회원가입 완료. memberId={}, email={}", member.id.value, member.email)
-        log.debug("[개발용] 이메일 인증 토큰: {}", verifyToken)
+        log.info("[AuthService.register] 회원가입 완료. memberId={}", member.id.value)
     }
 
     /** 아이디와 비밀번호를 확인하고 로그인할 회원의 인증 정보를 돌려준다. */
@@ -173,7 +172,6 @@ class AuthService(
         )
 
         log.info("[AuthService.requestPasswordReset] 비밀번호 초기화 토큰 발급. memberId={}", member.id.value)
-        log.debug("[개발용] 비밀번호 초기화 토큰: {}", resetToken)
     }
 
     /** 비밀번호 초기화 토큰 유효성 확인. */

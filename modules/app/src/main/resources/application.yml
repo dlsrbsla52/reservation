@@ -25,7 +25,8 @@ spring:
     hikari:
       maximum-pool-size: 20   # 예전 서비스 3개 × 20 → 1개 풀 20
     # 테이블이 스키마를 명시하므로("auth.member", "stop.stop" 등) ?schema= 가 필요 없다
-    url: "jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:15433}/${DB_NAME:default}"
+    # logServerErrorDetail=false: 제약 위반 오류의 상세(중복된 이메일, 실패한 행 전체)가 예외 메시지를 거쳐 로그에 남지 않게 한다
+    url: "jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:15433}/${DB_NAME:default}?logServerErrorDetail=false"
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD}
     driverClassName: "org.postgresql.Driver"

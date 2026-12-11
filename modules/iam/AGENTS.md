@@ -85,6 +85,15 @@ modules/iam/src/main/kotlin/com/media/bus/iam/
 - 로그인이 필요하거나 끝났으면 401 `A0031`이다. 프런트는 **이 코드일 때만** 로그아웃한다. 비밀번호 불일치 같은 다른 401에 이 코드를 쓰지 않는다.
 - `/api/v1/admin` 하위 컨트롤러는 `@Authorize`가 필수다. `AdminControllerAuthorizeCoverageTest`가 누락을 막는다.
 
+## 메일 토큰 확인 (로컬)
+
+메일 발송 전이라 이메일 인증·비밀번호 재설정 토큰은 Valkey에서 찾는다. 토큰만 있으면 비밀번호를 바꿀 수 있으므로 로그에 남기지 않는다.
+
+```bash
+valkey-cli --scan --pattern 'email-verify:*'      # 키의 뒷부분이 토큰, 값이 회원 ID
+valkey-cli --scan --pattern 'password-reset:*'
+```
+
 ## 주요 서비스
 
 - **`RoleResolutionService`** — 회원 역할 조회 공통 서비스. AuthService, MemberService에서 공유

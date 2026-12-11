@@ -1,12 +1,16 @@
 package com.media.bus.common.logging
 
 import jakarta.servlet.FilterChain
+import org.apache.logging.log4j.Level
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.core.LogEvent
 import org.apache.logging.log4j.core.Logger
 import org.apache.logging.log4j.core.appender.AbstractAppender
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -17,7 +21,7 @@ class AccessLoggingFilterRequestTest {
     @Test
     fun `2KB에서 잘린 비밀번호는 실제 요청 로그에 남지 않고 응답은 보존된다`() {
         capture { messages, complete ->
-            val request = MockHttpServletRequest("POST", "/api/v1/auth/login").apply {
+            val request = MockHttpServletRequest("POST", "/api/v1/stop").apply {
                 contentType = "application/json"
                 setContent(("{\"newPassword\":\"" + "secret-fragment".repeat(300) + "\"}").toByteArray())
             }
@@ -107,7 +111,78 @@ class AccessLoggingFilterRequestTest {
         }
     }
 
-    private fun capture(block: (ConcurrentLinkedQueue<String>, CountDownLatch) -> Unit) {
+    @ParameterizedTest
+    @CsvSource(
+        "POST, /api/v1/auth/register",
+        "POST, /api/v1/auth/login",
+        "POST, /api/v1/auth/admin/login",
+        "POST, /api/v1/auth/password-reset/request",
+        "GET, /api/v1/member/me",
+        "POST, /api/v1/member/modify",
+        "POST, /api/v1/admin/members",
+        "GET, /api/v1/admin/members/search",
+        "GET, /api/v1/admin/admins/search",
+        "GET, /api/v1/admin/users/search",
+        "GET, /api/v1/admin/contract/member/0190aaaa-0000-7000-8000-000000000000",
+        "PUT, /api/v1/admin/reservation/reservations/0190aaaa-0000-7000-8000-000000000000/status",
+    )
+    fun `개인정보가 오가는 경로는 실패하거나 DEBUG여도 본문과 쿼리 값을 기록하지 않는다`(method: String, path: String) {
+        val failed = exchangePersonalData(method, path, status = 400, level = Level.INFO)
+        val debugged = exchangePersonalData(method, path, status = 200, level = Level.DEBUG)
+
+        assertThat(failed).hasSize(2).contains("START $method $path?keyword=***&email=***&size=***")
+        assertThat(failed.last()).contains("-> 400")
+        assertThat(debugged.last()).contains("-> 200")
+        assertThat((failed + debugged).joinToString()).doesNotContain(*PERSONAL_DATA, "req=", "res=")
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["홍길동", "keyword=A&홍길동", "keyword=%ED%99%8D%EA%B8%B8%EB%8F%99", "keyword=a=홍길동", "홍길동&"])
+    fun `개인정보 경로의 쿼리는 형식이 어긋나도 값을 남기지 않는다`(query: String) {
+        val messages = exchange(MockHttpServletRequest("GET", "/api/v1/admin/users/search").apply { queryString = query })
+
+        assertThat(messages.joinToString()).contains("***").doesNotContain("홍길동", "%ED%99%8D")
+    }
+
+    @Test
+    fun `개인정보가 없는 경로의 쿼리는 그대로 기록한다`() {
+        val messages = exchange(MockHttpServletRequest("GET", "/api/v1/stop").apply { queryString = "keyword=강남&size=20" })
+
+        assertThat(messages).allMatch { it.contains("/api/v1/stop?keyword=강남&size=20") }
+    }
+
+    /** 개인정보가 든 쿼리·요청·응답을 필터에 흘려보내고 남은 로그를 돌려준다. */
+    private fun exchangePersonalData(method: String, path: String, status: Int, level: Level): List<String> {
+        val body = """{"memberName":"홍길동","email":"hong@example.com","phoneNumber":"01012345678","note":"상담 메모 원문"}"""
+        val request = MockHttpServletRequest(method, path).apply {
+            queryString = "keyword=홍길동&email=hong@example.com&size=20"
+            contentType = "application/json"
+            setContent(body.toByteArray())
+        }
+        return exchange(request, status, body, level)
+    }
+
+    private fun exchange(
+        request: MockHttpServletRequest,
+        status: Int = 200,
+        responseBody: String = "{}",
+        level: Level = Level.INFO,
+    ): List<String> {
+        lateinit var result: List<String>
+        capture(level) { messages, complete ->
+            AccessLoggingFilter().doFilter(request, MockHttpServletResponse(), FilterChain { req, res ->
+                req.inputStream.readAllBytes()
+                (res as jakarta.servlet.http.HttpServletResponse).status = status
+                res.contentType = "application/json"
+                res.outputStream.write(responseBody.toByteArray())
+            })
+            assertThat(complete.await(2, TimeUnit.SECONDS)).isTrue()
+            result = messages.toList()
+        }
+        return result
+    }
+
+    private fun capture(level: Level? = null, block: (ConcurrentLinkedQueue<String>, CountDownLatch) -> Unit) {
         val messages = ConcurrentLinkedQueue<String>()
         val complete = CountDownLatch(1)
         val appender = object : AbstractAppender("액세스로그검증", null, null, false, emptyArray()) {
@@ -120,6 +195,11 @@ class AccessLoggingFilterRequestTest {
         val logger = LogManager.getLogger(AccessLoggingFilter::class.java) as Logger
         appender.start()
         logger.addAppender(appender)
-        try { block(messages, complete) } finally { logger.removeAppender(appender); appender.stop() }
+        logger.level = level
+        try { block(messages, complete) } finally { logger.level = null; logger.removeAppender(appender); appender.stop() }
+    }
+
+    private companion object {
+        val PERSONAL_DATA = arrayOf("홍길동", "hong@example.com", "01012345678", "상담 메모 원문")
     }
 }

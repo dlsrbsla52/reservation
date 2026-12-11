@@ -70,6 +70,7 @@ class ExceptionAdvisor {
      * 명백한 클라이언트 입력 오류이므로 500이 아닌 400으로 응답하고 `log.warn`으로 기록한다
      * (기술적 오류가 아니므로 모니터링 알람을 발동시키지 않는다).
      * Jackson `InvalidFormatException`이 원인이면 문제 필드와 거부된 값을 함께 안내한다.
+     * 거부된 값은 개인정보일 수 있어 응답에만 넣고 로그에는 필드 이름만 남긴다.
      */
     @ExceptionHandler(HttpMessageNotReadableException::class)
     fun messageNotReadableHandler(
@@ -81,7 +82,7 @@ class ExceptionAdvisor {
             val field = ife.path.joinToString(".") { it.fieldName ?: "?" }
             listOf(ErrorView.FieldErrorDetail(field, "허용되지 않는 값입니다: ${ife.value}"))
         }
-        log.warn("messageNotReadableHandler: {} {} -> {}", request.method, request.requestURI, fieldErrors)
+        log.warn("messageNotReadableHandler: {} {} -> {}", request.method, request.requestURI, fieldErrors?.map { it.field })
         return buildErrorResponse(
             HttpStatus.BAD_REQUEST, CommonResult.VALIDATION_FAIL, "요청 본문을 해석할 수 없습니다.", request, fieldErrors,
         )
@@ -92,6 +93,7 @@ class ExceptionAdvisor {
      *
      * `@RequestParam`/`@PathVariable`에 잘못된 enum·숫자·UUID 값이 전달될 때 발생한다.
      * 명백한 클라이언트 입력 오류이므로 400으로 응답하고 `log.warn`으로 기록한다.
+     * 거부된 값은 개인정보일 수 있어 응답에만 넣고 로그에는 파라미터 이름만 남긴다.
      */
     @ExceptionHandler(MethodArgumentTypeMismatchException::class)
     fun typeMismatchHandler(
@@ -99,7 +101,7 @@ class ExceptionAdvisor {
         error: MethodArgumentTypeMismatchException,
     ): ResponseEntity<ErrorView> {
         val fieldErrors = listOf(ErrorView.FieldErrorDetail(error.name, "허용되지 않는 값입니다: ${error.value}"))
-        log.warn("typeMismatchHandler: {} {} -> {}", request.method, request.requestURI, fieldErrors)
+        log.warn("typeMismatchHandler: {} {} -> {}", request.method, request.requestURI, error.name)
         return buildErrorResponse(
             HttpStatus.BAD_REQUEST, CommonResult.VALIDATION_FAIL, "요청 파라미터 값이 올바르지 않습니다.", request, fieldErrors,
         )
@@ -183,9 +185,14 @@ class ExceptionAdvisor {
         return buildErrorResponse(HttpStatus.FORBIDDEN, CommonResult.AUTHORIZATION_FAIL, null, request)
     }
 
+    /**
+     * 인증 실패(401). 비밀번호를 틀릴 때마다 발생하므로 스택트레이스 없이 결과 코드만 `log.warn`으로 남긴다.
+     *
+     * ERROR 스택트레이스로 남기면 비밀번호 대입 공격만으로 로그 보관 용량이 밀려 다른 기록이 사라진다.
+     */
     @ExceptionHandler(NoAuthenticationException::class)
     fun noAuthenticationHandler(request: HttpServletRequest, error: NoAuthenticationException): ResponseEntity<ErrorView> {
-        log.error("noAuthenticationHandler.error: {} {}", request.method, request.requestURI, error)
+        log.warn("noAuthenticationHandler: {} {} result={}", request.method, request.requestURI, error.result.code)
         return buildErrorResponse(HttpStatus.UNAUTHORIZED, error.result, error.message, request)
     }
 
