@@ -14,8 +14,8 @@ Spring Boot 4.1 + Kotlin 2.3.20 기반의 **모듈러 모놀리스**로, 애플�
 
 | 모듈 | 역할 |
 |------|------|
-| **app** | 실행 모듈. JWT 검증, 경로 허용 목록, CORS |
-| **iam** | 회원가입 · 로그인 · 토큰 발급 · 회원/관리자 관리 |
+| **app** | 실행 모듈. 로그인 세션 확인, 경로 허용 목록, CORS |
+| **iam** | 회원가입 · 로그인 · 회원/관리자 관리 |
 | **stop** | 버스 정류소 데이터 CRUD (서울 열린데이터광장 연동) |
 | **reservation** | 정류소 광고 계약 + 예약 핵심 비즈니스 |
 | **common / auth-contract** | 공유 라이브러리 모듈 |
@@ -25,7 +25,7 @@ Spring Boot 4.1 + Kotlin 2.3.20 기반의 **모듈러 모놀리스**로, 애플�
 | 컴포넌트 | 포트 | 용도 |
 |----------|------|------|
 | PostgreSQL 18.3 | 15433 | 주 DB (모듈별 schema: `auth` / `audit` / `stop` / `reservation`) |
-| Valkey 8.1.6 (Redis 호환) | 6379 | 캐시 / Refresh Token 저장 / 분산 락 |
+| Valkey 8.1.6 (Redis 호환) | 6379 | 로그인 세션 / 캐시 / 분산 락 |
 
 > 💡 **프론트엔드 입장에서 알아둘 핵심 한 줄**
 > 클라이언트는 **8080** 하나만 호출합니다. 예전 서비스 포트(8181/8182/8183)는 더 이상 없습니다.
@@ -44,14 +44,14 @@ Spring Boot 4.1 + Kotlin 2.3.20 기반의 **모듈러 모놀리스**로, 애플�
 | 경로 패턴 | 담당 모듈 |
 |-----------|-------------|
 | `/api/v1/auth/**` | iam |
-| `/api/v1/admin/**` | iam (관리자 사이트 토큰 `aud=ADMIN`만 통과, 아니면 403) |
+| `/api/v1/admin/**` | iam (관리자 사이트 로그인만 통과, 아니면 403) |
 | `/api/v1/member/**` | iam |
 | `/api/v1/stop/**` | stop |
 | `/api/v1/reservation/**` | reservation |
 | `/api/v1/contract/**` | reservation |
 
-- 토큰이 없거나 잘못되면 **본문 없는 401**, 관리자 경로에 일반 토큰이면 **본문 없는 403**입니다(예전 gateway와 같음).
-- `X-User-*` 헤더는 보내도 무시됩니다. 회원 정보는 `Authorization: Bearer` 토큰에서만 읽습니다.
+- 로그인하지 않았으면 **401 `A0031`**, `X-Site` 헤더가 없으면 **403 `A0032`** 입니다([5. 인증 흐름](#5-인증-흐름-쿠키-세션)).
+- `X-User-*` 헤더는 보내도 무시됩니다. 회원 정보는 로그인 세션에서만 읽습니다.
 
 ---
 
@@ -82,15 +82,10 @@ API 명세, 요청/응답 스키마, 시도(Try it out)는 **모두 Swagger UI�
 3. **Mock & 시도** — Swagger UI의 `Try it out` 기능으로 실제 응답 확인 후 프론트엔드 구현 시작
 4. **변경 감지** — 백엔드 PR 머지 후 `/api-docs` 스펙을 재생성하여 타입을 동기화 (CI에 자동화 권장)
 
-### 3-3. Swagger UI에서 인증 토큰 사용하기
+### 3-3. Swagger UI에서 로그인하기
 
-대부분의 API는 JWT 인증이 필요합니다. Swagger UI 우측 상단 **Authorize** 버튼을 클릭하여 토큰을 주입할 수 있습니다.
-
-```
-Authorization: Bearer {accessToken}
-```
-
-토큰은 `POST /api/v1/auth/login` 응답 본문의 `accessToken` 필드를 사용합니다.
+1. 우측 상단 **Authorize** 버튼을 눌러 `X-Site`에 `user`(관리자는 `admin`)를 넣습니다.
+2. `POST /api/v1/auth/login`(관리자는 `/api/v1/auth/admin/login`)을 실행합니다. 세션 쿠키는 브라우저가 알아서 저장하고 보냅니다.
 
 ---
 
@@ -153,93 +148,76 @@ Authorization: Bearer {accessToken}
 | 상태 코드 | 의미 | 프론트엔드 대응 가이드 |
 |-----------|------|------------------------|
 | 400 | `BusinessException` — 유효성/비즈니스 위반 | 사용자에게 `message` 노출 |
-| 401 | 인증 누락/만료 | `/api/v1/auth/token/refresh` 호출 후 재시도. 실패 시 로그인 페이지 이동 |
+| 401 | 로그인 필요 또는 인증 실패 | **`code`가 `A0031`일 때만** 로그아웃 처리 후 로그인 페이지 이동. 비밀번호 불일치 등 다른 401은 `message` 노출 |
 | 403 | 권한 없음 | 페이지 접근 차단 / 안내 모달 |
 | 404 | 리소스 없음 | 404 화면 또는 토스트 |
 | 500 | 서버 오류 | 사용자에게는 일반 메시지, 상세는 Sentry/로그 |
+| 503 | 일시 장애(`00290`) | 로그아웃하지 말고 다시 시도 안내 |
 
 ---
 
-## 5. 인증 흐름 (JWT)
+## 5. 인증 흐름 (쿠키 세션)
 
-### 5-1. 토큰 전달 전략
+### 5-1. 프론트엔드가 지킬 것
 
-| 토큰 | 전달 방식 | 저장소 | 만료 |
-|------|-----------|--------|------|
-| **Access Token** | Response Body `data.accessToken` | 클라이언트 메모리 (XSS 방어 위해 `localStorage` 비권장) | 60분 |
-| **Refresh Token** | **HttpOnly Cookie** `refresh_token` | 서버가 자동 설정. JS 접근 불가 | 7일 |
+1. **모든 요청에 `withCredentials: true`** — 세션 쿠키가 오가려면 필요합니다.
+2. **로그인이 필요한 모든 요청과 로그인 요청에 `X-Site: user` 또는 `X-Site: admin` 헤더** — 어느 로그인을 쓸지 정하고 CSRF도 막습니다. 없으면 403 `A0032`입니다.
+3. **`code`가 `A0031`인 401일 때만 로그아웃 처리** — 비밀번호 불일치(401)나 서버 장애(503)로 로그아웃시키지 않습니다.
 
-> Refresh Token은 **자바스크립트로 읽을 수 없습니다.** 자동으로 쿠키에 저장되며, `/api/v1/auth/token/refresh` 호출 시 자동 전송됩니다.
-> 프론트엔드는 **Refresh Token을 직접 다루지 않습니다.**
+세션 ID는 **HttpOnly 쿠키**라 자바스크립트로 읽을 수 없습니다. 토큰을 저장하거나 갱신할 필요도 없습니다.
+
+| 사이트 | 쿠키 (로컬은 `__Host-` 없음) | 안 쓰면 만료 | 최대 |
+|------|------|------|------|
+| 일반 (`X-Site: user`) | `__Host-mbus_session` | 7일 | 30일 |
+| 관리자 (`X-Site: admin`) | `__Host-mbus_admin_session` | 30분 | 12시간 |
 
 ### 5-2. 인증 시퀀스
 
 ```
 [로그인]
   Client → POST /api/v1/auth/login  { loginId, password }
-  Server → 200 OK
-           Body: { code: "00000", data: { accessToken: "eyJ..." } }
-           Set-Cookie: refresh_token=...; HttpOnly; Path=/api/v1/auth; Max-Age=604800
+           Headers: X-Site: user
+  Server → 200 OK  { code: "00000" }
+           Set-Cookie: __Host-mbus_session=...; HttpOnly; Secure; SameSite=Strict; Path=/
 
-[인증 필요 API 호출]
-  Client → GET /api/v1/reservation/me
-           Headers: Authorization: Bearer eyJ...
-  Server → 200 OK / 401 (만료)
-
-[토큰 갱신]
-  Client → POST /api/v1/auth/token/refresh
-           (HttpOnly Cookie 자동 전송)
-  Server → 200 OK
-           Body: { code: "00000", data: { accessToken: "새토큰" } }
-           Set-Cookie: refresh_token=새토큰 (Token Rotation)
+[로그인 여부 확인 — 화면을 처음 열 때]
+  Client → GET /api/v1/member/me   (쿠키 자동 전송, X-Site: user)
+  Server → 200 OK (로그인 상태) / 401 A0031 (로그인 안 함)
 
 [로그아웃]
-  Client → POST /api/v1/auth/logout
-           Headers: Authorization: Bearer eyJ...
-  Server → 200 OK (Cookie 즉시 만료)
+  Client → POST /api/v1/auth/logout   (X-Site: user)
+  Server → 200 OK (쿠키 즉시 만료)
 ```
 
-### 5-3. CORS · Cookie 주의사항
+비밀번호를 바꾸면 **모든 기기가 로그아웃**되므로 다시 로그인하도록 안내합니다.
 
-- 모든 인증 관련 요청(`/api/v1/auth/**`)은 `credentials: 'include'`(fetch) 또는 `withCredentials: true`(axios) 설정이 **반드시 필요**합니다.
-- Refresh Token Cookie의 Path는 `/api/v1/auth`로 제한되어 있어, 그 외 경로로는 자동 전송되지 않습니다.
-- 운영 환경에서는 `Secure` 플래그가 활성화되어 **HTTPS 환경에서만 동작**합니다.
+### 5-3. 도메인 주의사항
 
-### 5-4. axios 인터셉터 예시
+- 쿠키가 `SameSite=Strict`라 **화면과 API가 같은 상위 도메인**(`www.mbus.co.kr` / `api.mbus.co.kr`)에 있어야 합니다. `*.cloudfront.net`이나 `*.pages.dev` 주소로 열면 로그인되지 않습니다.
+- 운영 환경에서는 `Secure` 쿠키라 **HTTPS에서만 동작**합니다.
+
+### 5-4. axios 예시
 
 ```ts
 import axios from "axios";
 
 const api = axios.create({
   baseURL: "http://localhost:8080",
-  withCredentials: true, // Refresh Cookie 송수신
+  withCredentials: true,
 });
 
-let accessToken: string | null = null;
-
 api.interceptors.request.use((config) => {
-  if (accessToken) {
-    config.headers.Authorization = `Bearer ${accessToken}`;
-  }
+  config.headers.set("X-Site", "user"); // 관리자 화면은 "admin"
   return config;
 });
 
 api.interceptors.response.use(
   (res) => res,
-  async (error) => {
-    const original = error.config;
-    if (error.response?.status === 401 && !original._retry) {
-      original._retry = true;
-      const { data } = await api.post("/api/v1/auth/token/refresh");
-      accessToken = data.data.accessToken;
-      original.headers.Authorization = `Bearer ${accessToken}`;
-      return api(original);
-    }
+  (error) => {
+    if (error.response?.data?.code === "A0031") logout();
     return Promise.reject(error);
   },
 );
-
-export default api;
 ```
 
 ---
@@ -253,9 +231,8 @@ export default api;
 | Method | Path | 설명 |
 |--------|------|------|
 | POST | `/register` | 회원가입 (이메일 인증 메일 발송) |
-| POST | `/login` | 로그인 → Access Token + Refresh Cookie |
+| POST | `/login` | 로그인 → 세션 쿠키 (본문에는 값 없음) |
 | GET  | `/verify-email?token=...` | 이메일 인증 |
-| POST | `/token/refresh` | Access Token 재발급 |
 | POST | `/verify` | 2차 본인 인증 (민감 작업 전) |
 | POST | `/logout` | 현재 세션 로그아웃 |
 | POST | `/password-reset/request` | 비밀번호 초기화 메일 요청 |
@@ -271,8 +248,8 @@ export default api;
 
 | Method | Path | 설명 |
 |--------|------|------|
-| GET  | `/me` | 내 정보 조회 (토큰 필요) |
-| POST | `/find/me` | 아이디 찾기 (토큰 불필요). 본문에 `memberName` + `phoneNumber` 또는 `email`. 응답은 `loginId`만 |
+| GET  | `/me` | 내 정보 조회 (로그인 필요) |
+| POST | `/find/me` | 아이디 찾기 (로그인 불필요). 본문에 `memberName` + `phoneNumber` 또는 `email`. 응답은 `loginId`만 |
 | POST | `/modify` | 내 정보 수정 |
 | DELETE | `/withdraw` | 회원 탈퇴 |
 | POST | `/deactivate` | 계정 비활성화 |
@@ -282,12 +259,12 @@ IP당 1분 5회, 전화번호·이메일 각각 10분 5회를 초과하면 `429 
 ACTIVE·INACTIVE 회원만 조회하며, SUSPENDED·WITHDRAWN 회원은 회원 없음으로 응답한다.
 발송 수단 도입 전까지는 로그인 아이디를 직접 반환하므로, 회원 존재 여부를 숨기는 처리는 후속 과제다.
 
-### 6-3. 관리자 (iam, `/api/v1/admin`) — 관리자 사이트 토큰 필수
+### 6-3. 관리자 (iam, `/api/v1/admin`) — 관리자 사이트 로그인 필수
 
 단건 정류소 등록은 ADMIN 카테고리 + WRITE 권한을 요구한다(ADMIN_USER 포함).
 정류소 조회·단가 관리·일괄 등록은 ADMIN_MASTER·ADMIN_DEVELOPER + MANAGE 권한을 요구한다.
 회원 생성·조회·정지 등은 ADMIN_MASTER + MANAGE, 역할·권한 관리는 ADMIN_MASTER + MANAGE다.
-메서드별 `@Authorize`가 최종 기준이며, 일반 사이트 토큰(`aud=USER`)은 사용할 수 없다.
+메서드별 `@Authorize`가 최종 기준이며, 일반 사이트 로그인으로는 사용할 수 없다.
 
 | Method | Path | 설명 |
 |--------|------|------|
@@ -337,15 +314,15 @@ ACTIVE·INACTIVE 회원만 조회하며, SUSPENDED·WITHDRAWN 회원은 회원 �
 
 ## 7. 권한 모델
 
-본 시스템은 두 축으로 권한을 표현합니다. 프론트엔드 라우팅 가드는 **JWT Payload의 클레임** 또는 `GET /api/v1/member/me` 응답을 사용해 구현합니다. `find/me`는 아이디 찾기라 `loginId`만 돌려주므로 권한 판단에 쓸 수 없습니다.
+본 시스템은 두 축으로 권한을 표현합니다. 프론트엔드 라우팅 가드는 `GET /api/v1/member/me` 응답을 사용해 구현합니다. `find/me`는 아이디 찾기라 `loginId`만 돌려주므로 권한 판단에 쓸 수 없습니다.
 
-| 클레임 | 의미 | 예시 값 |
+| 항목 | 의미 | 예시 값 |
 |--------|------|---------|
 | `memberType` | 회원 카테고리 | `MEMBER`, `ADMIN`, `ADMIN_MASTER` 등 |
 | `permissions` | 행위 권한 (쉼표 구분) | `READ,WRITE,MANAGE` |
 | `emailVerified` | 이메일 인증 여부 | `true` / `false` |
 
-> JWT Payload는 Base64URL로 인코딩되어 있을 뿐 **암호화되지 않습니다.** 클라이언트에서 디코딩하여 UI 분기로만 사용하고, **민감한 로직은 반드시 서버 응답을 신뢰**하십시오.
+> 화면의 권한 확인은 메뉴를 보이고 감추는 용도입니다. **실제 권한은 서버가 요청마다 다시 확인합니다.**
 
 ---
 
@@ -431,9 +408,9 @@ docker-compose -f docker-compose-local.yml down
 3. **에러 코드(`code`) 카탈로그가 필요합니다.**
    누락된 코드가 발견되면 백엔드와 함께 정의 후 본 문서에도 표를 보강합니다.
 4. **민감 데이터 노출 금지.**
-   `accessToken`을 `localStorage`에 저장하지 않고, 비밀번호/주민번호 등은 Payload에 절대 포함하지 않습니다.
+   로그인 정보는 HttpOnly 쿠키에만 있습니다. 비밀번호 등 민감한 값을 `localStorage`에 저장하지 않습니다.
 5. **인증이 필요한 모든 요청은 `withCredentials: true`로.**
-   Refresh Cookie 흐름이 깨지면 자동 재로그인 동작이 망가집니다.
+   빠뜨리면 세션 쿠키가 오가지 않아 로그인되지 않습니다.
 
 ---
 

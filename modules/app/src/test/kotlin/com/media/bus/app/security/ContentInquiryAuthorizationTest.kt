@@ -1,12 +1,12 @@
 package com.media.bus.app.security
 
 import com.media.bus.app.web.BusAppContextTest
+import com.media.bus.app.web.logIn
 import com.media.bus.content.entity.InquiryTable
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.entity.member.Permission
-import com.media.bus.contract.security.JwtProvider
+import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.contract.security.TokenAudience
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.jdbc.SchemaUtils
 import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
@@ -15,6 +15,8 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.session.FindByIndexNameSessionRepository
+import org.springframework.session.MapSession
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.net.URI
@@ -29,7 +31,7 @@ import java.util.*
 class ContentInquiryAuthorizationTest {
 
     @Autowired
-    private lateinit var jwtProvider: JwtProvider
+    private lateinit var sessionRepository: FindByIndexNameSessionRepository<MapSession>
 
     @Autowired
     private lateinit var transactionManager: PlatformTransactionManager
@@ -49,50 +51,39 @@ class ContentInquiryAuthorizationTest {
         }
     }
 
-    private fun adminToken(vararg permissions: Permission): String {
-        val principal = MemberPrincipal(
-            UUID.randomUUID(),
-            "admin",
-            "admin@example.com",
-            MemberType.ADMIN_USER,
-            true,
-            permissions.toSet(),
-            TokenAudience.ADMIN,
-        )
-        return jwtProvider.generateAccessToken(principal, permissions.map { it.name }.toSet(), TokenAudience.ADMIN)
-    }
+    private fun logInAdmin(vararg permissions: Permission): Map<String, String> =
+        sessionRepository.logIn(MemberPrincipal(UUID.randomUUID(), MemberType.ADMIN_USER, true, permissions.toSet(), LoginSite.ADMIN))
 
-    private fun call(method: String, path: String, token: String, body: String? = null): HttpResponse<String> {
+    private fun call(method: String, path: String, login: Map<String, String>, body: String? = null): HttpResponse<String> {
         val publisher = body?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody()
         val request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$path"))
-            .header("Authorization", "Bearer $token")
             .header("Content-Type", "application/json")
             .method(method, publisher)
-            .build()
-        return http.send(request, HttpResponse.BodyHandlers.ofString())
+        login.forEach { (name, value) -> request.header(name, value) }
+        return http.send(request.build(), HttpResponse.BodyHandlers.ofString())
     }
 
     @Test
     fun `READ 권한이 없는 관리자는 문의 목록을 볼 수 없다`() {
-        assertThat(call("GET", "/api/v1/admin/content/inquiry", adminToken()).statusCode()).isEqualTo(403)
+        assertThat(call("GET", "/api/v1/admin/content/inquiry", logInAdmin()).statusCode()).isEqualTo(403)
     }
 
     @Test
     fun `READ 권한만 있으면 목록은 보지만 처리 상태 변경과 삭제는 403이다`() {
-        val token = adminToken(Permission.READ)
+        val login = logInAdmin(Permission.READ)
 
-        assertThat(call("GET", "/api/v1/admin/content/inquiry", token).statusCode()).isEqualTo(200)
-        assertThat(call("PUT", "/api/v1/admin/content/inquiry/$missingId/status", token, """{"status":"DONE"}""").statusCode())
+        assertThat(call("GET", "/api/v1/admin/content/inquiry", login).statusCode()).isEqualTo(200)
+        assertThat(call("PUT", "/api/v1/admin/content/inquiry/$missingId/status", login, """{"status":"DONE"}""").statusCode())
             .isEqualTo(403)
-        assertThat(call("DELETE", "/api/v1/admin/content/inquiry/$missingId", token).statusCode()).isEqualTo(403)
+        assertThat(call("DELETE", "/api/v1/admin/content/inquiry/$missingId", login).statusCode()).isEqualTo(403)
     }
 
     @Test
     fun `WRITE 권한이 있으면 처리 상태 변경과 삭제가 권한 검사를 통과해 서비스까지 간다`() {
-        val token = adminToken(Permission.READ, Permission.WRITE)
+        val login = logInAdmin(Permission.READ, Permission.WRITE)
 
-        val status = call("PUT", "/api/v1/admin/content/inquiry/$missingId/status", token, """{"status":"DONE"}""")
-        val delete = call("DELETE", "/api/v1/admin/content/inquiry/$missingId", token)
+        val status = call("PUT", "/api/v1/admin/content/inquiry/$missingId/status", login, """{"status":"DONE"}""")
+        val delete = call("DELETE", "/api/v1/admin/content/inquiry/$missingId", login)
 
         assertThat(status.statusCode()).isEqualTo(404)
         assertThat(status.body()).contains("\"code\":\"W0004\"")

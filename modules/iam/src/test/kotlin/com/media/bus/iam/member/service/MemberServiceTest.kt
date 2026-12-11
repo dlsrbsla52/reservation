@@ -3,10 +3,10 @@ package com.media.bus.iam.member.service
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.NoAuthenticationException
 import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.contract.security.JwtProvider
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.auth.service.AuthService
 import com.media.bus.iam.auth.service.RoleResolutionService
+import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.dto.FindLoginIdResponse
 import com.media.bus.iam.member.dto.FindMeRequest
 import com.media.bus.iam.member.dto.MemberModifyRequest
@@ -33,7 +33,7 @@ class MemberServiceTest {
 
     @MockK private lateinit var memberRepository: MemberRepository
 
-    @MockK private lateinit var jwtProvider: JwtProvider
+    @MockK private lateinit var loginSessionService: LoginSessionService
 
     @MockK private lateinit var roleResolutionService: RoleResolutionService
 
@@ -137,13 +137,13 @@ class MemberServiceTest {
             val member = mockMember()
             every { authService.checkVerified(testMemberIdStr) } just Runs
             every { memberRepository.findById(testMemberId) } returns member
-            every { jwtProvider.deleteRefreshToken(testMemberIdStr) } just Runs
+            every { loginSessionService.endAll(testMemberId) } just Runs
             every { authService.clearVerification(testMemberIdStr) } just Runs
 
             memberService.withdraw(testMemberIdStr)
 
             verify { member.withdraw() }
-            verify { jwtProvider.deleteRefreshToken(testMemberIdStr) }
+            verify { loginSessionService.endAll(testMemberId) }
             verify { authService.clearVerification(testMemberIdStr) }
         }
 
@@ -154,7 +154,7 @@ class MemberServiceTest {
 
             assertThatThrownBy { memberService.withdraw(testMemberIdStr) }
                 .isInstanceOf(NoAuthenticationException::class.java)
-            verify(exactly = 0) { jwtProvider.deleteRefreshToken(any()) }
+            verify(exactly = 0) { loginSessionService.endAll(any()) }
         }
 
         @Test

@@ -12,13 +12,17 @@ import com.media.bus.iam.auth.repository.PermissionRepository
 import com.media.bus.iam.auth.repository.RolePermissionRepository
 import com.media.bus.iam.auth.repository.RoleRepository
 import com.media.bus.iam.auth.result.AuthResult
+import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.repository.MemberRepository
+import io.mockk.Runs
 import io.mockk.every
 import io.mockk.impl.annotations.InjectMockKs
 import io.mockk.impl.annotations.MockK
 import io.mockk.junit5.MockKExtension
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.verify
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
@@ -42,6 +46,8 @@ class AdminAuthorizationServiceTest {
     @MockK private lateinit var memberRoleRepository: MemberRoleRepository
 
     @MockK private lateinit var memberRepository: MemberRepository
+
+    @MockK private lateinit var loginSessionService: LoginSessionService
 
     @InjectMockKs private lateinit var service: AdminAuthorizationService
 
@@ -256,6 +262,21 @@ class AdminAuthorizationServiceTest {
     @Nested
     @DisplayName("changeMemberRole")
     inner class ChangeMemberRole {
+
+        @Test
+        fun `역할을 바꾸면 그 회원을 로그아웃시킨다`() {
+            val newRole = mockRole("ADMIN_USER")
+            val memberRole = mockk<MemberRoleEntity>(relaxed = true)
+            every { memberRepository.findById(testMemberId) } returns mockk<MemberEntity>(relaxed = true)
+            every { roleRepository.findByName("ADMIN_USER") } returns newRole
+            every { memberRoleRepository.findByMemberId(testMemberId) } returns memberRole
+            every { loginSessionService.endAll(testMemberId) } just Runs
+
+            service.changeMemberRole(testMemberId, ChangeMemberRoleRequest("ADMIN_USER"))
+
+            verify { memberRole.role = newRole }
+            verify { loginSessionService.endAll(testMemberId) }
+        }
 
         @Test
         fun `회원 없음`() {

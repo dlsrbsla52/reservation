@@ -1,19 +1,15 @@
 package com.media.bus.iam.auth.controller
 
-import com.media.bus.common.exceptions.NoAuthenticationException
-import com.media.bus.common.result.type.CommonResult
 import com.media.bus.common.web.response.ApiResponse
-import com.media.bus.contract.security.JwtProvider
+import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.contract.security.TokenAudience
 import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.auth.dto.*
 import com.media.bus.iam.auth.service.AuthService
-import com.media.bus.iam.auth.support.AuthCookieSupport
+import com.media.bus.iam.auth.session.LoginSessionService
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.servlet.http.HttpServletRequest
-import jakarta.servlet.http.HttpServletResponse
 import jakarta.validation.Valid
 import org.springframework.web.bind.annotation.*
 
@@ -23,12 +19,8 @@ import org.springframework.web.bind.annotation.*
 @RequestMapping("/api/v1/auth")
 class AuthController(
     private val authService: AuthService,
-    private val jwtProvider: JwtProvider,
-    private val cookieSupport: AuthCookieSupport,
+    private val loginSessionService: LoginSessionService,
 ) {
-    companion object {
-        private const val REFRESH_TOKEN_COOKIE = AuthCookieSupport.USER_REFRESH_COOKIE
-    }
 
     /** 회원가입. 이메일 인증 토큰은 보안상 응답에 포함하지 않으며 이메일로만 발송된다. */
     @Operation(summary = "회원가입", description = "새로운 회원을 가입시킵니다. 이메일 인증 안내 메일이 발송됩니다.")
@@ -39,20 +31,14 @@ class AuthController(
     }
 
     /** 로그인. */
-    @Operation(summary = "로그인", description = "아이디와 비밀번호로 로그인합니다. Access Token은 응답 바디, Refresh Token은 HttpOnly Cookie로 전달됩니다.")
+    @Operation(summary = "로그인", description = "아이디와 비밀번호로 로그인합니다. 로그인 세션은 HttpOnly Cookie로 전달됩니다.")
     @PostMapping("/login")
     fun login(
         @RequestBody @Valid request: LoginRequest,
         httpRequest: HttpServletRequest,
-        response: HttpServletResponse,
-    ): ApiResponse<TokenResponse> {
-        val result = authService.login(
-            request = request,
-            deviceInfo = cookieSupport.extractDeviceInfo(httpRequest),
-            ip = cookieSupport.extractClientIp(httpRequest),
-        )
-        cookieSupport.setRefreshTokenCookie(response, result.refreshToken, TokenAudience.USER)
-        return ApiResponse.success(TokenResponse.of(result.accessToken))
+    ): ApiResponse<Unit?> {
+        loginSessionService.start(httpRequest, authService.login(request, LoginSite.USER))
+        return ApiResponse.success()
     }
 
     /** 이메일 인증. */
@@ -61,21 +47,6 @@ class AuthController(
     fun verifyEmail(@RequestParam token: String): ApiResponse<Unit?> {
         authService.verifyEmail(token)
         return ApiResponse.successWithMessage("이메일 인증이 완료되었습니다.")
-    }
-
-    /** Access Token 재발급. */
-    @Operation(summary = "토큰 재발급(Refresh)", description = "HttpOnly Cookie의 Refresh Token으로 새로운 Access Token과 Refresh Token을 발급받습니다.")
-    @PostMapping("/token/refresh")
-    fun refreshToken(
-        @CookieValue(name = REFRESH_TOKEN_COOKIE, required = false) refreshToken: String?,
-        response: HttpServletResponse,
-    ): ApiResponse<TokenResponse> {
-        if (refreshToken == null) {
-            throw NoAuthenticationException(CommonResult.ACCESS_TOKEN_EXPIRED_FAIL)
-        }
-        val result = authService.refreshAccessToken(refreshToken, TokenAudience.USER)
-        cookieSupport.setRefreshTokenCookie(response, result.refreshToken, TokenAudience.USER)
-        return ApiResponse.success(TokenResponse.of(result.accessToken))
     }
 
     @Operation(summary = "2차 본인 인증", description = "회원정보 수정, 비밀번호 변경, 탈퇴 등 민감한 작업 전 비밀번호로 본인을 재확인한다.")
@@ -89,18 +60,10 @@ class AuthController(
     }
 
     /** 로그아웃. */
-    @Operation(summary = "로그아웃", description = "서버에서 사용자의 Refresh Token을 삭제하고 Cookie를 만료시켜 로그아웃 처리합니다.")
+    @Operation(summary = "로그아웃", description = "현재 세션을 끝내고 Cookie를 만료시킵니다. 다른 기기의 로그인은 유지됩니다.")
     @PostMapping("/logout")
-    fun logout(
-        @CurrentMember member: MemberPrincipal,
-        @CookieValue(name = REFRESH_TOKEN_COOKIE, required = false) refreshToken: String?,
-        response: HttpServletResponse,
-    ): ApiResponse<Unit?> {
-        val sessionId = refreshToken?.let { token ->
-            jwtProvider.tryParseClaims(token)?.get(JwtProvider.SESSION_ID_CLAIM) as? String
-        }
-        authService.logout(member.id.toString(), sessionId)
-        cookieSupport.expireRefreshTokenCookie(response, TokenAudience.USER)
+    fun logout(@CurrentMember member: MemberPrincipal, httpRequest: HttpServletRequest): ApiResponse<Unit?> {
+        loginSessionService.end(httpRequest, member)
         return ApiResponse.success()
     }
 
@@ -140,20 +103,14 @@ class AuthController(
     }
 
     /** 비활성화(INACTIVE) 계정 재활성화. */
-    @Operation(summary = "계정 재활성화", description = "사용자가 본인이 비활성화한 계정을 다시 활성화합니다.")
+    @Operation(summary = "계정 재활성화", description = "사용자가 본인이 비활성화한 계정을 다시 활성화하고 로그인합니다.")
     @PostMapping("/reactivate")
     fun reactivate(
         @RequestBody @Valid request: LoginRequest,
         httpRequest: HttpServletRequest,
-        response: HttpServletResponse,
-    ): ApiResponse<TokenResponse> {
-        val result = authService.reactivate(
-            request = request,
-            deviceInfo = cookieSupport.extractDeviceInfo(httpRequest),
-            ip = cookieSupport.extractClientIp(httpRequest),
-        )
-        cookieSupport.setRefreshTokenCookie(response, result.refreshToken, TokenAudience.USER)
-        return ApiResponse.success(TokenResponse.of(result.accessToken))
+    ): ApiResponse<Unit?> {
+        loginSessionService.start(httpRequest, authService.reactivate(request, LoginSite.USER))
+        return ApiResponse.success()
     }
 
     /** 내 활성 세션 목록을 조회한다. 현재 요청 세션은 `current=true`로 표시된다. */
@@ -161,11 +118,8 @@ class AuthController(
     @GetMapping("/sessions")
     fun listSessions(
         @CurrentMember member: MemberPrincipal,
-        @CookieValue(name = REFRESH_TOKEN_COOKIE, required = false) refreshToken: String?,
-    ): ApiResponse<List<SessionResponse>> {
-        val currentSessionId = refreshToken?.let { jwtProvider.tryParseClaims(it)?.get(JwtProvider.SESSION_ID_CLAIM) as? String }
-        return ApiResponse.success(authService.listMySessions(member.id.toString(), currentSessionId))
-    }
+        httpRequest: HttpServletRequest,
+    ): ApiResponse<List<SessionResponse>> = ApiResponse.success(loginSessionService.list(httpRequest, member.id))
 
     /** 특정 세션을 로그아웃 시킨다. */
     @Operation(summary = "특정 세션 로그아웃", description = "지정된 세션만 강제 로그아웃합니다. 다른 디바이스는 유지됩니다.")
@@ -174,7 +128,7 @@ class AuthController(
         @CurrentMember member: MemberPrincipal,
         @PathVariable sessionId: String,
     ): ApiResponse<Unit?> {
-        authService.revokeSession(member.id.toString(), sessionId)
+        loginSessionService.revoke(member, sessionId)
         return ApiResponse.successWithMessage("세션이 로그아웃되었습니다.")
     }
 
@@ -183,11 +137,9 @@ class AuthController(
     @DeleteMapping("/sessions")
     fun revokeOtherSessions(
         @CurrentMember member: MemberPrincipal,
-        @CookieValue(name = REFRESH_TOKEN_COOKIE, required = false) refreshToken: String?,
+        httpRequest: HttpServletRequest,
     ): ApiResponse<Unit?> {
-        val currentSessionId = refreshToken?.let { jwtProvider.tryParseClaims(it)?.get(JwtProvider.SESSION_ID_CLAIM) as? String }
-            ?: throw NoAuthenticationException(CommonResult.ACCESS_TOKEN_EXPIRED_FAIL)
-        authService.revokeOtherSessions(member.id.toString(), currentSessionId)
+        loginSessionService.revokeOthers(httpRequest, member)
         return ApiResponse.successWithMessage("다른 디바이스 세션이 모두 로그아웃되었습니다.")
     }
 }

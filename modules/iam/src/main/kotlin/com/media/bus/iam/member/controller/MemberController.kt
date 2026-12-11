@@ -24,7 +24,7 @@ class MemberController(
 
     /** 현재 로그인한 회원 본인 정보 조회. */
     @Authorize
-    @Operation(summary = "내 정보 조회", description = "JWT 인증된 본인의 회원 정보를 조회합니다.")
+    @Operation(summary = "내 정보 조회", description = "로그인한 본인의 회원 정보를 조회합니다.")
     @GetMapping("/me")
     fun me(@CurrentMember member: MemberPrincipal): ApiResponse<MemberResponse> =
         ApiResponse.success(memberService.findByMemberId(member.id.toString()))
@@ -32,7 +32,7 @@ class MemberController(
     /** 이름으로 아이디 찾기 */
     @Operation(
         summary = "아이디 찾기",
-        description = "회원 이름과 전화번호 또는 email로 로그인 아이디를 찾습니다. 토큰 없이 호출하는 공개 API라 로그인 아이디만 돌려줍니다.",
+        description = "회원 이름과 전화번호 또는 email로 로그인 아이디를 찾습니다. 로그인 없이 호출하는 공개 API라 로그인 아이디만 돌려줍니다.",
     )
     @PostMapping("/find/me")
     fun findMe(

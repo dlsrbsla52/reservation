@@ -7,11 +7,11 @@
 ## 현재 구현 상태
 
 - [x] 회원가입 (이메일 인증 토큰 생성, Redis 저장)
-- [x] 로그인 (JWT 발급, Refresh Token Rotation)
+- [x] 로그인 (Spring Session + Valkey, HttpOnly 쿠키)
 - [x] 이메일 인증 (Redis 토큰 검증)
-- [x] Access Token 재발급
-- [x] 로그아웃 (Redis Refresh Token 삭제)
-- [x] 회원 조회 (JWT/memberId/loginId/email)
+- [x] 로그아웃 (세션 삭제)
+- [x] 내 세션 목록·특정 세션·나머지 세션 로그아웃 (`/api/v1/auth/sessions`)
+- [x] 회원 조회 (내 정보/memberId/loginId/email)
 - [x] 역할-권한 체계 (MEMBER / BUSINESS / ADMIN_*)
 - [ ] 이메일 실제 발송 (`AuthService.kt:91` — AWS SES 미연결)
 - [ ] 이메일 인증 조건 (`AuthorizeHandlerInterceptor.kt:99` — 서버 구축 후 활성화 예정)
@@ -52,9 +52,6 @@
 | 기능 | 설명 |
 |------|------|
 | 로그인 실패 횟수 제한 | Redis로 실패 횟수 추적, N회 초과 시 계정 일시 잠금 |
-| 세션 목록 조회 | `GET /api/v1/member/sessions` — 현재 발급된 Refresh Token 목록 |
-| 특정 세션 강제 만료 | `DELETE /api/v1/member/sessions/{sessionId}` — 특정 기기 로그아웃 |
-| 전체 세션 만료 | `DELETE /api/v1/member/sessions` — 모든 기기 로그아웃 |
 
 ### 5. 소셜 로그인 (우선순위: 낮음)
 

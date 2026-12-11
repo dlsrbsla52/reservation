@@ -8,6 +8,8 @@ import com.media.bus.common.web.response.ErrorView
 import io.github.resilience4j.bulkhead.BulkheadFullException
 import jakarta.servlet.http.HttpServletRequest
 import org.slf4j.LoggerFactory
+import org.springframework.dao.DataAccessResourceFailureException
+import org.springframework.dao.QueryTimeoutException
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -156,6 +158,17 @@ class ExceptionAdvisor {
     ): ResponseEntity<ErrorView> {
         log.warn("mediaTypeNotSupportedHandler: {} {} contentType={}", request.method, request.requestURI, error.contentType)
         return buildErrorResponse(HttpStatus.UNSUPPORTED_MEDIA_TYPE, CommonResult.UNSUPPORTED_MEDIA_TYPE_FAIL, null, request)
+    }
+
+    /**
+     * 저장소(Valkey·DB)에 연결하지 못하거나 응답이 늦은 경우(503).
+     *
+     * 세션을 Valkey에 두므로 장애를 401로 알리면 화면이 로그아웃시킨다. "잠시 후 다시"로 구분해 알린다.
+     */
+    @ExceptionHandler(DataAccessResourceFailureException::class, QueryTimeoutException::class)
+    fun storeUnavailableHandler(request: HttpServletRequest, error: Exception): ResponseEntity<ErrorView> {
+        log.error("storeUnavailableHandler.error: {} {}", request.method, request.requestURI, error)
+        return buildErrorResponse(HttpStatus.SERVICE_UNAVAILABLE, CommonResult.SERVICE_UNAVAILABLE_FAIL, null, request)
     }
 
     @ExceptionHandler(StorageException::class)

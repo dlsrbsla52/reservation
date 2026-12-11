@@ -3,15 +3,12 @@ package com.media.bus.contract.security
 import com.media.bus.contract.entity.member.MemberCategory
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.entity.member.Permission
-import io.jsonwebtoken.Claims
-import jakarta.servlet.http.HttpServletRequest
-import org.slf4j.LoggerFactory
 import java.util.*
 
 /**
- * ## JWT 클레임에서 복원되는 인증된 회원 정보 객체
+ * ## 인증된 회원 정보
  *
- * 생성 경로: `app`의 인증 필터가 검증한 액세스 토큰의 Claims에서 [fromClaims]로 복원한다.
+ * 생성 경로: `app`의 인증 필터가 로그인 세션에서 복원한다.
  * 클라이언트가 보낸 `X-User-*` 헤더로는 만들지 않는다(모듈러 모놀리스 전환 후 헤더 신뢰 경로 제거).
  *
  * request attribute key([REQUEST_ATTRIBUTE_KEY])로 HttpServletRequest에 저장되어
@@ -20,21 +17,18 @@ import java.util.*
  * 설계 의도: HttpServletRequest.setAttribute()는 요청 객체에 직접 저장이므로
  * ThreadLocal 없이 Virtual Thread 안전하게 사용할 수 있습니다.
  *
- * 권한(permissions)은 로그인 시 DB(auth.role_permission)에서 조회되어
- * JWT claim에서 바로 복원됩니다.
- * DB가 단일 source of truth이며, Access Token TTL(60분) 내 stale 허용.
+ * 회원 유형과 권한은 DB(auth.member_role, auth.role_permission)가 단일 source of truth다.
+ * 세션에 복사해 두고 짧은 주기(`auth.session.recheck-interval`)로 다시 읽는다.
+ * 아이디·이메일 같은 개인정보는 세션 저장소에 남기지 않으려고 담지 않는다. 필요하면 [id]로 DB에서 조회한다.
  */
 data class MemberPrincipal(
     val id: UUID,
-    val loginId: String?,
-    val email: String?,
     val memberType: MemberType,
     val emailVerified: Boolean,
     val permissions: Set<Permission>,
-    val audience: TokenAudience = TokenAudience.USER,
+    val site: LoginSite,
 ) {
     companion object {
-        private val log = LoggerFactory.getLogger(MemberPrincipal::class.java)
 
         // ──────────────────────────────────────────────────────────────
         // 예전 gateway가 하위 서비스에 주입하던 신뢰 헤더 이름.
@@ -59,73 +53,6 @@ data class MemberPrincipal(
 
         /** HttpServletRequest attribute 키 — Filter/Interceptor/Resolver가 공유합니다. */
         const val REQUEST_ATTRIBUTE_KEY = "authenticatedMember"
-
-        // JWT 클레임 키 (JwtProvider와의 계약)
-        const val CLAIM_LOGIN_ID = "loginId"
-        const val CLAIM_EMAIL = "email"
-        const val CLAIM_MEMBER_TYPE = "memberType"
-        const val CLAIM_EMAIL_VERIFIED = "emailVerified"
-
-        /** JWT claim 키 — 권한 목록. 쉼표 구분 예: "READ,WRITE" */
-        const val CLAIM_PERMISSIONS = "permissions"
-
-        // ──────────────────────────────────────────────────────────────
-        // 정적 팩토리 메서드
-        // ──────────────────────────────────────────────────────────────
-
-        /**
-         * HttpServletRequest의 Authorization 헤더에서 Bearer 토큰 문자열을 추출합니다.
-         * Bearer 접두사가 없거나 헤더가 없으면 null을 반환합니다.
-         *
-         * @param request 현재 HTTP 요청
-         * @return Bearer 접두사를 제거한 JWT 문자열, 없으면 null
-         */
-        fun extractBearerToken(request: HttpServletRequest): String? {
-            val authHeader = request.getHeader("Authorization")
-            if (authHeader != null && authHeader.startsWith("Bearer ")) {
-                return authHeader.substring(7)
-            }
-            return null
-        }
-
-        /**
-         * JWT Claims에서 MemberPrincipal을 복원합니다.
-         * JwtProvider 내부 전용 팩토리입니다.
-         */
-        fun fromClaims(claims: Claims): MemberPrincipal = MemberPrincipal(
-            id = UUID.fromString(claims.subject),
-            loginId = claims.get(CLAIM_LOGIN_ID, String::class.java),
-            email = claims.get(CLAIM_EMAIL, String::class.java),
-            memberType = MemberType.valueOf(claims.get(CLAIM_MEMBER_TYPE, String::class.java)),
-            emailVerified = claims.get(CLAIM_EMAIL_VERIFIED, Boolean::class.javaObjectType) ?: false,
-            permissions = parsePermissions(claims.get(CLAIM_PERMISSIONS, String::class.java)),
-            audience = TokenAudience.fromClaims(claims),
-        )
-
-        // ──────────────────────────────────────────────────────────────
-        // 내부 유틸
-        // ──────────────────────────────────────────────────────────────
-
-        /**
-         * "READ,WRITE" 형태의 문자열을 `Set<Permission>`으로 파싱합니다.
-         * null 또는 빈 문자열이면 빈 Set을 반환합니다.
-         * 알 수 없는 권한 이름은 warn 로그 후 무시합니다.
-         */
-        private fun parsePermissions(permissionsStr: String?): Set<Permission> {
-            if (permissionsStr.isNullOrBlank()) {
-                return Collections.emptySet()
-            }
-            val result = EnumSet.noneOf(Permission::class.java)
-            for (name in permissionsStr.split(",")) {
-                val trimmed = name.trim()
-                try {
-                    result.add(Permission.valueOf(trimmed))
-                } catch (e: IllegalArgumentException) {
-                    log.warn("[MemberPrincipal] 알 수 없는 권한 무시: {}", trimmed)
-                }
-            }
-            return result
-        }
     }
 
     // ──────────────────────────────────────────────────────────────

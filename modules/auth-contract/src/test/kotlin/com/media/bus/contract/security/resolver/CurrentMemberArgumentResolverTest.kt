@@ -2,6 +2,7 @@ package com.media.bus.contract.security.resolver
 
 import com.media.bus.common.exceptions.NoAuthenticationException
 import com.media.bus.contract.entity.member.MemberType
+import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.contract.security.annotation.CurrentMember
 import org.assertj.core.api.Assertions.assertThat
@@ -35,9 +36,7 @@ class CurrentMemberArgumentResolverTest {
 
     @Test
     fun `required true principal 있으면 반환`() {
-        val principal = MemberPrincipal(
-            UUID.randomUUID(), "user", "user@test.com", MemberType.ADMIN_USER, true, emptySet()
-        )
+        val principal = MemberPrincipal(UUID.randomUUID(), MemberType.ADMIN_USER, true, emptySet(), LoginSite.ADMIN)
         request.setAttribute(MemberPrincipal.REQUEST_ATTRIBUTE_KEY, principal)
 
         val result = resolver.resolveArgument(param("required"), null, webRequest, null)
@@ -58,9 +57,7 @@ class CurrentMemberArgumentResolverTest {
 
     @Test
     fun `required false principal 있으면 반환`() {
-        val principal = MemberPrincipal(
-            UUID.randomUUID(), "user", "user@test.com", MemberType.MEMBER, false, emptySet()
-        )
+        val principal = MemberPrincipal(UUID.randomUUID(), MemberType.MEMBER, false, emptySet(), LoginSite.USER)
         request.setAttribute(MemberPrincipal.REQUEST_ATTRIBUTE_KEY, principal)
 
         val result = resolver.resolveArgument(param("optional"), null, webRequest, null)

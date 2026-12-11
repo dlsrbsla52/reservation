@@ -41,11 +41,11 @@ docker compose -f docker-compose-local.yml up -d database valkey   # 앱은 IDE�
 | 모듈 | 역할 | 지침 |
 |---|---|---|
 | `app` | 실행 모듈(8080, Actuator 127.0.0.1:8081). 보안 필터 체인, 통합 설정, 모듈 간 포트 어댑터 | `modules/app/AGENTS.md` |
-| `iam` | JWT 발급·갱신·회원 관리, 관리자 API | `modules/iam/AGENTS.md` |
+| `iam` | 로그인 세션·회원 관리, 관리자 API | `modules/iam/AGENTS.md` |
 | `stop` | 버스 정류소 CRUD | `modules/stop/AGENTS.md` |
 | `reservation` | 예약 핵심 비즈니스 | `modules/reservation/AGENTS.md` |
 | `content` | 홈페이지 콘텐츠(포트폴리오·공지·FAQ·온라인 문의), 이미지 저장소(R2) | `modules/content/AGENTS.md` |
-| `auth-contract` | JWT/인증 계약 공유 라이브러리 | `modules/auth-contract/AGENTS.md` |
+| `auth-contract` | 인증 계약(회원 정보·권한·사이트) 공유 라이브러리 | `modules/auth-contract/AGENTS.md` |
 | `common` | 공통 인프라 라이브러리 | `modules/common/AGENTS.md` |
 
 인프라: PostgreSQL 18.3 (port **15433**), Valkey 8.1.6 / Redis (port **6379**)
@@ -53,8 +53,9 @@ docker compose -f docker-compose-local.yml up -d database valkey   # 앱은 IDE�
 공개 경로: `/api/v1/{auth,member,admin,stop,reservation,contract,content}/**`만 8080에서 받는다. 그 밖의 경로(`/actuator`, `/error`, swagger 등)는 `app`의 인증 필터가 404로 끝낸다(로컬 프로필은 swagger 허용).
 - **모듈 간 호출은 포트·어댑터로만 한다.** 소비 모듈이 포트 인터페이스를 정의하고(`iam.port.*`, `reservation.*.port.*`), `app`의 어댑터(`com.media.bus.app.adapter`)가 제공 모듈의 Service·Facade를 호출해 구현한다. HTTP internal API(`/api/v1/internal/**`)는 만들지 않는다 — `WebSurfaceArchitectureTest`가 막는다.
 - 어댑터는 제공 모듈의 공개 진입점(Service·Facade)만 부른다. Repository·Exposed Entity를 받지 않고, `@Transactional`을 붙이지 않는다. 입력 검증은 제공 모듈 진입점에 둔다(`InputValidator`).
-- `/api/v1/admin/**`는 인증 필터가 관리자 사이트 토큰(`aud=ADMIN`) + 관리자 회원 유형만 통과시킨다. 관리자 화면이 쓰는 기능은 서비스 공개 API를 직접 부르지 말고 iam admin API → 포트로 위임한다.
+- `/api/v1/admin/**`는 인증 필터가 관리자 사이트 로그인(`X-Site: admin` + 관리자 쿠키) + 관리자 회원 유형만 통과시킨다. 관리자 화면이 쓰는 기능은 서비스 공개 API를 직접 부르지 말고 iam admin API → 포트로 위임한다.
 - 회원 정보는 `@CurrentMember MemberPrincipal`로만 받는다. `X-User-*` 헤더를 읽지 않는다(인증 필터가 모든 요청에서 제거한다).
+- 로그인은 Spring Session + Valkey다. **세션 ID는 그 자체가 로그인 자격이므로 응답·URL·로그·감사 로그에 남기지 않는다.** 밖에는 표시용 ID(`displayId`)만 내보낸다. 상세는 `modules/iam/AGENTS.md`.
 
 ## 코드 규칙 (반드시 지킨다)
 
@@ -80,7 +81,7 @@ docker compose -f docker-compose-local.yml up -d database valkey   # 앱은 IDE�
 
 ## 비밀값
 
-- 비밀값(`JWT_SECRET`, `SEOUL_API_KEY` 등)은 **프로젝트 루트 `.env`에만** 둔다. `.env`는 git·docker 빌드 컨텍스트에서 제외돼 있고, `.env.example`이 템플릿이다.
+- 비밀값(`POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `SEOUL_API_KEY` 등)은 **프로젝트 루트 `.env`에만** 둔다. `.env`는 git·docker 빌드 컨텍스트에서 제외돼 있고, `.env.example`이 템플릿이다.
 - 읽는 경로: docker compose는 `.env`를 자동으로 읽어 `${VAR}`를 치환하고, 로컬 실행은 `modules/app`의 `application.yml` `spring.config.import`가 읽는다. 환경변수가 `.env`보다 우선한다. 설정 파일(`application*.yml`)은 `modules/app`에만 둔다.
 - yml·compose·테스트에 실제 값이나 운영에 쓰일 수 있는 기본값을 넣지 않는다. 테스트는 명백한 더미 값을 쓴다.
 - IntelliJ HTTP Client의 계정 비밀번호는 `HTTP/env/http-client.private.env.json`(git 제외)에 두고 `.http`에서는 `{{password}}`로 참조한다.

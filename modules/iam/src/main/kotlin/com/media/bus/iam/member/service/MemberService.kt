@@ -2,7 +2,6 @@ package com.media.bus.iam.member.service
 
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.result.type.CommonResult
-import com.media.bus.contract.security.JwtProvider
 import com.media.bus.iam.admin.entity.MemberStatusHistoryEntity
 import com.media.bus.iam.audit.AuditAction
 import com.media.bus.iam.audit.AuditTargetType
@@ -11,6 +10,7 @@ import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.auth.service.AuthService
 import com.media.bus.iam.auth.service.RoleResolutionService
+import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.dto.FindLoginIdResponse
 import com.media.bus.iam.member.dto.FindMeRequest
 import com.media.bus.iam.member.dto.MemberModifyRequest
@@ -26,25 +26,12 @@ import java.util.*
 @Service
 class MemberService(
     private val memberRepository: MemberRepository,
-    private val jwtProvider: JwtProvider,
     private val roleResolutionService: RoleResolutionService,
     private val authService: AuthService,
+    private val loginSessionService: LoginSessionService,
     private val auditLogService: AuditLogService,
 ) {
     private val log = LoggerFactory.getLogger(MemberService::class.java)
-
-    /** 로그인시 사용된 jwt 토큰으로 회원 조회. */
-    @Transactional(readOnly = true)
-    fun findByJwtMember(jwt: String): MemberResponse {
-        val principal = jwtProvider.getPrincipalFromClaims(
-            jwtProvider.parseClaimsFromToken(jwt),
-        )
-
-        log.debug("요청 ID : {}", principal.id)
-        val member = memberRepository.findById(principal.id)
-            ?: throw BusinessException(CommonResult.USER_NOT_FOUND_FAIL)
-        return toResponse(member)
-    }
 
     /** memberId를 통한 회원 조회. */
     @Transactional(readOnly = true)
@@ -92,7 +79,7 @@ class MemberService(
             ?: throw BusinessException(CommonResult.USER_NOT_FOUND_FAIL)
 
         member.withdraw()
-        jwtProvider.deleteRefreshToken(memberId)
+        loginSessionService.endAll(member.id.value)
         authService.clearVerification(memberId)
         log.debug("[MemberService.withdraw] 회원 탈퇴 처리 완료. memberId={}", memberId)
         auditLogService.success(
@@ -150,7 +137,7 @@ class MemberService(
             changedBy = member,
         )
 
-        jwtProvider.deleteRefreshToken(memberId)
+        loginSessionService.endAll(member.id.value)
         authService.clearVerification(memberId)
 
         log.info("[MemberService.deactivate] 계정 비활성화 완료. memberId={}", memberId)

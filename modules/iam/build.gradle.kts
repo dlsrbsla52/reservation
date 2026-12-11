@@ -3,5 +3,8 @@
 dependencies {
     implementation(project(":modules:common"))
     implementation(project(":modules:auth-contract"))
+    implementation("org.springframework.boot:spring-boot-starter-data-redis")
+    // 로그인 세션. 저장소(Valkey) 연결과 쿠키 설정은 modules/app 이 맡는다
+    implementation("org.springframework.session:spring-session-core")
     testRuntimeOnly("com.h2database:h2")
 }

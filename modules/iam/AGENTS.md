@@ -2,7 +2,7 @@
 
 <!-- 이 모듈 지침의 원본. CLAUDE.md는 @AGENTS.md로 가져오고 GEMINI.md는 심볼릭 링크다. -->
 
-`modules/iam`는 JWT 발급·갱신·회원 관리, 관리자 API를 담당하는 도메인 라이브러리 모듈이다. 실행은 `modules/app`이 한다.
+`modules/iam`는 로그인 세션·회원 관리, 관리자 API를 담당하는 도메인 라이브러리 모듈이다. 실행은 `modules/app`이 한다.
 Base package: `com.media.bus.iam`
 
 ## Build
@@ -15,7 +15,8 @@ Base package: `com.media.bus.iam`
 ## Dependencies
 
 - `modules/common` — 공통 인프라
-- `modules/auth-contract` — `JwtProvider`, `MemberPrincipal`, `MemberType`
+- `modules/auth-contract` — `MemberPrincipal`, `LoginSite`, `MemberType`
+- `spring-session-core` — 세션 저장소 인터페이스. Valkey 연결·쿠키 설정은 `app`에 있다
 
 ## 패키지 구조
 
@@ -26,14 +27,16 @@ modules/iam/src/main/kotlin/com/media/bus/iam/
     service/AdminMemberService
     guard/AdminRegisterRequestValidator
     dto/CreateAdminMemberRequest
-  auth/                  # 인증 (로그인, 가입, 토큰)
+  auth/                  # 인증 (로그인, 가입)
     controller/AuthController
     service/AuthService
     service/RoleResolutionService   # 회원 역할 조회 공통 서비스
+    service/MemberPrincipalService  # DB의 상태·역할·권한으로 MemberPrincipal 생성
+    session/             # LoginSessionService(세션 시작·확인·종료), LoginSession(세션에 담는 값), LoginSessionProperties
     entity/              # RoleEntity, PermissionEntity, MemberRoleEntity, RolePermissionEntity (Exposed DAO)
     repository/          # RoleRepository, MemberRoleRepository, RolePermissionRepository
     guard/               # RegisterRequestValidator
-    dto/                 # LoginRequest, RegisterRequest, TokenResponse
+    dto/                 # LoginRequest, RegisterRequest, SessionResponse
     result/AuthResult    # IAM 전용 Result 코드 (A 접두사)
   member/                # 회원 관리
     controller/MemberController   # 회원 본인 조회·수정·탈퇴
@@ -51,12 +54,11 @@ modules/iam/src/main/kotlin/com/media/bus/iam/
 | Method | Path | 설명 |
 |--------|------|------|
 | POST | `/api/v1/auth/register` | 회원 가입 (이메일 인증 토큰 발급) |
-| POST | `/api/v1/auth/login` | 로그인 → Access Token(body) + Refresh Token(HttpOnly Cookie) |
+| POST | `/api/v1/auth/login` | 로그인 → 세션 쿠키(HttpOnly). 본문에는 아무 값도 주지 않는다 |
 | GET  | `/api/v1/auth/verify-email` | 이메일 인증 (Redis 1회성 토큰) |
-| POST | `/api/v1/auth/token/refresh` | Refresh Token으로 Access Token 재발급 (Token Rotation) |
-| POST | `/api/v1/auth/logout` | 로그아웃 (Redis Refresh Token 삭제) |
-| POST | `/api/v1/auth/admin/login` | 관리자 사이트 로그인. 관리자 계정만 허용, `aud=ADMIN` 토큰 + `admin_refresh_token` 쿠키 |
-| POST | `/api/v1/auth/admin/token/refresh` | 관리자 토큰 재발급 (`admin_refresh_token` 쿠키, Path `/api/v1/auth/admin`) |
+| POST | `/api/v1/auth/logout` | 로그아웃 (현재 세션 삭제) |
+| GET·DELETE | `/api/v1/auth/sessions` | 내 세션 목록 · 나머지 기기 로그아웃 |
+| POST | `/api/v1/auth/admin/login` | 관리자 사이트 로그인. 관리자 계정만 허용, 관리자 전용 쿠키 |
 | POST | `/api/v1/auth/admin/logout` | 관리자 세션 로그아웃 |
 | POST | `/api/v1/auth/admin/reactivate` | INACTIVE 관리자 계정 재활성화 (일반 재활성화는 관리자 계정을 받지 않음) |
 
@@ -72,18 +74,20 @@ modules/iam/src/main/kotlin/com/media/bus/iam/
 - ORM: Exposed DAO 패턴
 - Migration: Liquibase (`src/main/resources/db/changelog/`)
 
-## 토큰 정책
+## 로그인 세션 정책
 
+- **세션 ID를 밖으로 내보내지 않는다.** 세션 ID만 알면 그 회원으로 로그인된다. 응답·URL·로그·감사 로그에는 `LoginSession.displayId`를 쓴다.
+- 세션에는 JSON 문자열만 담는다(`LoginSession.toAttributes`). 비밀번호·이메일·아이디 같은 개인정보는 담지 않는다.
+- 유지 시간은 `auth.session`(application.yml)이 정한다: 일반 7일(최대 30일), 관리자 30분(최대 12시간). 최대 시간은 로그인할 때 세션에 적어 두고 `findMember`가 확인한다.
+- **로그인을 바로 끊어야 하는 기능은 `LoginSessionService.endAll(memberId)`를 부른다.** 탈퇴·정지·비활성화·비밀번호 변경·역할 변경이 부르고 있다. 빠뜨려도 5분(`recheck-interval`)마다 DB의 상태·역할·권한을 다시 확인해 끊지만, 그동안은 계속 쓸 수 있다.
+- 역할의 권한 목록을 바꾸면(회원이 아니라 역할 전체) 최대 5분 늦게 반영된다.
 - 관리자 계정은 일반 로그인(`/api/v1/auth/login`)과 재활성화를 쓸 수 없다(403 `A0019`). 관리자 로그인은 관리자 계정만 받는다(403 `A0020`).
-- 갱신 API는 refresh 토큰의 `aud`가 자기 사이트와 다르거나, 세션 중 역할이 바뀌어 사이트 규칙에 어긋나면 401 `A0021`로 재로그인시킨다.
-- 갱신 API는 회원이 `ACTIVE`가 아니면 그 회원의 세션을 모두 지우고 401을 준다. 탈퇴·정지·비활성화·비밀번호 변경은 처리하면서 세션을 지운다. 이미 발급한 액세스 토큰은 만료까지 유효하다.
-- 로그아웃은 호출한 사이트의 refresh 쿠키로 세션 id를 찾아 그 세션만 지운다. 쿠키가 없으면 **세션을 지우지 않는다**(전체 삭제는 `revokeOtherSessions`나 관리자 강제 로그아웃 경로).
+- 로그인이 필요하거나 끝났으면 401 `A0031`이다. 프런트는 **이 코드일 때만** 로그아웃한다. 비밀번호 불일치 같은 다른 401에 이 코드를 쓰지 않는다.
 - `/api/v1/admin` 하위 컨트롤러는 `@Authorize`가 필수다. `AdminControllerAuthorizeCoverageTest`가 누락을 막는다.
-
-토큰 상세(TTL, 검증 방식, 알려진 제약) → `modules/auth-contract/AGENTS.md` 참조.
 
 ## 주요 서비스
 
 - **`RoleResolutionService`** — 회원 역할 조회 공통 서비스. AuthService, MemberService에서 공유
-- **`AuthService`** — 가입, 로그인, 이메일 인증, 토큰 갱신, 로그아웃
+- **`LoginSessionService`** — 로그인 세션 시작·확인·종료. `app`의 인증 필터와 컨트롤러가 함께 쓴다
+- **`AuthService`** — 가입, 로그인(아이디·비밀번호 확인), 이메일 인증, 비밀번호 변경·초기화. 세션은 만들지 않는다
 - **`MemberService`** — 회원 조회·수정. `findByMemberId`는 reservation 회원 재검증 포트 어댑터도 쓴다

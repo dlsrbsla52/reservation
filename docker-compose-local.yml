@@ -36,13 +36,15 @@ services:
     container_name: msa-valkey
     environment:
       TZ: ${TZ:-Asia/Seoul}
-    command: ["valkey-server", "--appendonly", "yes"]
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-}
+    # 로컬은 REDIS_PASSWORD 를 비우면 비밀번호 없이 뜬다
+    command: ["valkey-server", "--appendonly", "yes", "--notify-keyspace-events", "Egx", "--requirepass", "${REDIS_PASSWORD:-}"]
     ports:
       - "${VALKEY_HOST_PORT:-6379}:6379"
     volumes:
       - valkey_data:/data
     healthcheck:
-      test: ["CMD", "valkey-cli", "ping"]
+      test: ["CMD-SHELL", "valkey-cli ping | grep -q PONG"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -68,12 +70,11 @@ services:
       DB_NAME: ${POSTGRES_DB:-default}
       DB_USERNAME: ${POSTGRES_USER:-postgres}
       DB_PASSWORD: ${POSTGRES_PASSWORD:?루트 .env에 POSTGRES_PASSWORD를 설정하세요}
-      # 비밀값은 프로젝트 루트 .env 에서 읽는다(git 제외, .env.example 참고). 없으면 기동을 막는다.
-      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET 이 없습니다. 프로젝트 루트 .env 를 확인하세요}
-      JWT_CLAIM_ENCRYPTION_KEY: ${JWT_CLAIM_ENCRYPTION_KEY:?JWT_CLAIM_ENCRYPTION_KEY 가 없습니다. 프로젝트 루트 .env 를 확인하세요}
+      # 비밀값은 프로젝트 루트 .env 에서 읽는다(git 제외, .env.example 참고).
       SEOUL_API_KEY: ${SEOUL_API_KEY:-}
       REDIS_HOST: valkey
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       COOKIE_SECURE: "false"
       CORS_ALLOWED_ORIGIN: ${CORS_ALLOWED_ORIGIN:-http://localhost:3000}
       # 관리자 사이트 origin. 비우면 CORS_ALLOWED_ORIGIN 과 같게 동작한다(로컬 단일 Next 앱).

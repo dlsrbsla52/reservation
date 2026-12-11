@@ -5,8 +5,8 @@ import com.media.bus.common.exceptions.NoAuthorizationException
 import com.media.bus.contract.entity.member.MemberCategory
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.entity.member.Permission
+import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.contract.security.TokenAudience
 import com.media.bus.contract.security.annotation.Authorize
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -108,7 +108,7 @@ class AuthorizeHandlerInterceptorTest {
     }
 
     private fun principal(type: MemberType, permissions: Set<Permission> = emptySet()) =
-        MemberPrincipal(UUID.randomUUID(), "user", "user@test.com", type, true, permissions, if (type.isAdmin) TokenAudience.ADMIN else TokenAudience.USER)
+        MemberPrincipal(UUID.randomUUID(), type, true, permissions, if (type.isAdmin) LoginSite.ADMIN else LoginSite.USER)
 
     @Suppress("unused")
     class DummyController {
@@ -134,9 +134,9 @@ class AuthorizeHandlerInterceptorTest {
     }
 
     @Test
-    fun `일반 사이트 토큰은 관리자 카테고리와 MANAGE 단독 규칙을 통과하지 못한다`() {
+    fun `일반 사이트 로그인은 관리자 카테고리와 MANAGE 단독 규칙을 통과하지 못한다`() {
         val admin = principal(MemberType.ADMIN_MASTER, setOf(Permission.MANAGE))
-        request.setAttribute(MemberPrincipal.REQUEST_ATTRIBUTE_KEY, admin.copy(audience = TokenAudience.USER))
+        request.setAttribute(MemberPrincipal.REQUEST_ATTRIBUTE_KEY, admin.copy(site = LoginSite.USER))
         listOf("adminOnly", "manageOnly", "composedAdmin").forEach { method ->
             assertThatThrownBy { interceptor.preHandle(request, response, handlerMethod(method)) }
                 .isInstanceOf(NoAuthorizationException::class.java)

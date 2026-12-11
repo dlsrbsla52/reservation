@@ -17,7 +17,8 @@ import org.springframework.context.annotation.Configuration
 class SwaggerConfig {
 
     companion object {
-        private const val SECURITY_SCHEME_NAME = "BearerAuth"
+        private const val SITE_HEADER_SCHEME = "SiteHeader"
+        private const val SITE_HEADER = "X-Site"
     }
 
     @Bean
@@ -29,17 +30,17 @@ class SwaggerConfig {
                     .description("API 명세서")
                     .version("v1.0.0")
             )
-            // JWT 인증 설정 (헤더에 Bearer Token 추가 기능)
-            .addSecurityItem(SecurityRequirement().addList(SECURITY_SCHEME_NAME))
+            // 로그인 세션은 HttpOnly 쿠키라 브라우저가 알아서 보낸다. 문서에서는 사이트 구분 헤더(user/admin)만 입력받는다.
+            .addSecurityItem(SecurityRequirement().addList(SITE_HEADER_SCHEME))
             .components(
                 Components()
                     .addSecuritySchemes(
-                        SECURITY_SCHEME_NAME,
+                        SITE_HEADER_SCHEME,
                         SecurityScheme()
-                            .name(SECURITY_SCHEME_NAME)
-                            .type(SecurityScheme.Type.HTTP)
-                            .scheme("bearer")
-                            .bearerFormat("JWT")
+                            .name(SITE_HEADER)
+                            .type(SecurityScheme.Type.APIKEY)
+                            .`in`(SecurityScheme.In.HEADER)
+                            .description("로그인한 사이트. 일반 사이트는 user, 관리자 사이트는 admin")
                     )
             )
 }

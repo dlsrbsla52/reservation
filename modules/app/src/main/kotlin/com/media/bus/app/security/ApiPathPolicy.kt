@@ -1,5 +1,7 @@
 package com.media.bus.app.security
 
+import com.media.bus.contract.security.LoginSite
+
 /** 공개 포트(8080) 경로 정책 */
 object ApiPathPolicy {
 
@@ -19,9 +21,7 @@ object ApiPathPolicy {
     private val PUBLIC_ENDPOINTS: Set<String> = setOf(
         "POST /api/v1/auth/register",
         "POST /api/v1/auth/login",
-        "POST /api/v1/auth/token/refresh",
         "POST /api/v1/auth/admin/login",
-        "POST /api/v1/auth/admin/token/refresh",
         "POST /api/v1/auth/admin/reactivate",
         "POST /api/v1/auth/reactivate",
         "POST /api/v1/auth/password-reset/request",
@@ -37,7 +37,15 @@ object ApiPathPolicy {
         "POST /api/v1/content/inquiry",
     )
 
+    private val SESSION_START_ENDPOINTS: Set<String> = setOf(
+        "POST /api/v1/auth/login",
+        "POST /api/v1/auth/reactivate",
+        "POST /api/v1/auth/admin/login",
+        "POST /api/v1/auth/admin/reactivate",
+    )
+
     private const val ADMIN_PREFIX = "/api/v1/admin"
+    private const val ADMIN_AUTH_PREFIX = "/api/v1/auth/admin"
 
     fun isRoutable(path: String, exposeApiDocs: Boolean): Boolean =
         ROUTED_PREFIXES.any { matchesPrefix(path, it) } || (exposeApiDocs && isApiDoc(path))
@@ -48,6 +56,20 @@ object ApiPathPolicy {
     fun isPublic(method: String, path: String): Boolean = "$method $path" in PUBLIC_ENDPOINTS
 
     fun isAdmin(path: String): Boolean = matchesPrefix(path, ADMIN_PREFIX)
+
+    /** 로그인 세션을 만드는 공개 API인지 확인한다. */
+    fun startsSession(method: String, path: String): Boolean = "$method $path" in SESSION_START_ENDPOINTS
+
+    /** 로그인 세션을 읽거나 만드는 API인지 확인한다. 아니면 Valkey가 멈춰도 동작해야 한다. */
+    fun usesSession(method: String, path: String): Boolean =
+        startsSession(method, path) || !(isPublic(method, path) || isApiDoc(path))
+
+    /** 이 사이트에서 부를 수 있는 API인지 확인한다. 두 사이트가 함께 쓰는 API는 모두 허용한다. */
+    fun isSiteAllowed(method: String, path: String, site: LoginSite): Boolean = when {
+        isAdmin(path) || matchesPrefix(path, ADMIN_AUTH_PREFIX) -> site == LoginSite.ADMIN
+        startsSession(method, path) -> site == LoginSite.USER
+        else -> true
+    }
 
     private fun matchesPrefix(path: String, prefix: String): Boolean =
         path == prefix || path.startsWith("$prefix/")
