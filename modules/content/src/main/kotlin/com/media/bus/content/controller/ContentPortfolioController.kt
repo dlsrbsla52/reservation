@@ -4,6 +4,7 @@ import com.media.bus.common.web.response.ApiResponse
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.content.dto.PortfolioResponse
 import com.media.bus.content.service.PortfolioService
+import io.github.resilience4j.bulkhead.annotation.Bulkhead
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.web.bind.annotation.GetMapping
@@ -15,6 +16,7 @@ import java.util.*
 /** 공개 포트폴리오 API */
 @Tag(name = "홈페이지 포트폴리오 API", description = "로그인 없이 조회하는 공개 포트폴리오")
 @RestController
+@Bulkhead(name = "publicContent")
 @RequestMapping("/api/v1/content/portfolio")
 class ContentPortfolioController(private val portfolioService: PortfolioService) {
 
