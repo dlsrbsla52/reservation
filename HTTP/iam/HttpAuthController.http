@@ -1,15 +1,12 @@
 ### 로그인
 POST {{domain-gateway}}/api/v1/auth/login
+X-Site: user
 Content-Type: application/json
 
 {
   "loginId" : "vhkdrb521",
   "password" : "{{password}}"
 }
-
-> {%
-  client.global.set("accessToken", response.body.data.accessToken);
-%}
 
 ### 회원가입
 POST {{domain-gateway}}/api/v1/auth/register
@@ -23,19 +20,10 @@ Content-Type: {{json}}
     "memberType" : "MEMBER"
 }
 
-### 토큰 재발급
-# Refresh Token은 쿠키에서 자동으로 전송됩니다 — Request Body 불필요
-# IntelliJ HTTP Client가 Set-Cookie로 저장된 refresh_token을 자동으로 함께 전송합니다
-POST {{domain-gateway}}/api/v1/auth/token/refresh
-
-> {%
-  client.global.set("accessToken", response.body.data.accessToken);
-%}
-
 ### 이메일 인증
 GET {{domain-gateway}}/api/v1/auth/verify-email?token={이메일로_받은_토큰}
 
 ### 로그아웃
-# Redis의 Refresh Token 삭제 + Cookie 즉시 만료
+# 세션 삭제 + 쿠키 즉시 만료
 POST {{domain-gateway}}/api/v1/auth/logout
-Authorization: Bearer {{accessToken}}
+X-Site: user

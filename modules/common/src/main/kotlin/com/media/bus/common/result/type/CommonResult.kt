@@ -43,18 +43,8 @@ enum class CommonResult(
     AUTHENTICATION_FAIL("00220", "인증에 실패하였습니다.", HttpStatus.FORBIDDEN),
     BAD_CREDENTIAL_FAIL("00221", "아이디 또는 비밀번호가 잘못되었습니다."),
     USERNAME_NOT_FOUND_FAIL("00222", "유효한 사용자 또는 토큰 정보가 존재하지 않습니다."),
-    ACCESS_TOKEN_EXPIRED_FAIL("00223", "토큰 유효기간이 만료되었습니다."),
-    ACCESS_TOKEN_VERIFICATION_FAIL("00224", "토큰이 유효하지 않습니다."),
     WHITE_LIST_FAIL("00225", "로그인을 허용하는 IP 또는 클라이언트가 아닙니다."),
     AUTHORIZATION_FAIL("00230", "권한이 없습니다."),
-    TOKEN_GENERATE_FAIL("00240", "토큰 생성에 실패하였습니다."),
-    TOKEN_VERIFICATION_FAIL("00241", "검증 토큰이 유효하지 않거나 기간이 만료되었습니다."),
-    TOKEN_NOEXIST_REVOKE_FAIL("00242", "제거 대상 토큰이 저장소에 존재하지 않습니다."),
-    CLAIM_ENCRYPTION_KEY_NOT_BASE64("00243", "jwt.claim-encryption-key 가 Base64 형식이 아닙니다.", HttpStatus.INTERNAL_SERVER_ERROR),
-    CLAIM_ENCRYPTION_KEY_INVALID_LENGTH("00244", "jwt.claim-encryption-key 는 32바이트(AES-256)여야 합니다. `openssl rand -base64 32`로 생성하세요.", HttpStatus.INTERNAL_SERVER_ERROR),
-    CLAIM_DECRYPTION_FAIL("00245", "암호화 클레임 복호화에 실패하였습니다."),
-    CLAIM_FORMAT_FAIL("00246", "암호화 클레임 형식이 올바르지 않습니다."),
-    TOKEN_SUBJECT_MISSING_FAIL("00247", "토큰에 sub 클레임이 없습니다."),
     DUPLICATE_USERNAME_FAIL("00250", "이미 사용 중인 아이디입니다.", HttpStatus.CONFLICT),
     DUPLICATE_EMAIL_FAIL("00251", "이미 사용 중인 이메일입니다.", HttpStatus.CONFLICT),
     BUSINESS_NUMBER_REQUIRED_FAIL("00252", "비즈니스 회원 가입 시 사업자 번호는 필수입니다."),
@@ -72,6 +62,9 @@ enum class CommonResult(
     ROUTE_NOT_FOUND_FAIL("00280", "요청한 경로를 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
     METHOD_NOT_ALLOWED_FAIL("00281", "지원하지 않는 요청 메서드입니다.", HttpStatus.METHOD_NOT_ALLOWED),
     UNSUPPORTED_MEDIA_TYPE_FAIL("00282", "지원하지 않는 요청 본문 형식입니다.", HttpStatus.UNSUPPORTED_MEDIA_TYPE),
+
+    // 외부 저장소(Valkey 등) 장애
+    SERVICE_UNAVAILABLE_FAIL("00290", "일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.", HttpStatus.SERVICE_UNAVAILABLE),
     ;
 
     override fun httpStatus(): HttpStatus = httpStatus

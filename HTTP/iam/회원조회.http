@@ -1,6 +1,7 @@
 ### 로그인
-# 응답: Access Token → Body, Refresh Token → HttpOnly Cookie(refresh_token) 자동 저장
+# 로그인 세션은 HttpOnly 쿠키로 오고, HTTP Client가 다음 요청부터 알아서 보낸다
 POST {{domain-gateway}}/api/v1/auth/login
+X-Site: user
 Content-Type: {{json}}
 
 {
@@ -8,23 +9,10 @@ Content-Type: {{json}}
     "password" : "{{password}}"
 }
 
-> {%
-    client.global.set("accessToken", response.body.data.accessToken);
-%}
-
-### JWT로 회원 조회
-POST {{domain-gateway}}/api/v1/member/jwt
-Content-Type: {{json}}
-Authorization: Bearer {{accessToken}}
-
-{
-    "jwt": "{{accessToken}}"
-}
-
 ### memberId로 회원 조회
 POST {{domain-gateway}}/api/v1/member/id
 Content-Type: {{json}}
-Authorization: Bearer {{accessToken}}
+X-Site: user
 
 {
     "memberId": "ac150006-9ce7-193d-819c-e759d6340000"
@@ -33,7 +21,7 @@ Authorization: Bearer {{accessToken}}
 ### loginId 로 회원 조회
 POST {{domain-gateway}}/api/v1/member/login-id
 Content-Type: {{json}}
-Authorization: Bearer {{accessToken}}
+X-Site: user
 
 {
     "loginId": "vhkdrb521"
@@ -42,7 +30,7 @@ Authorization: Bearer {{accessToken}}
 ### email 로 회원 조회
 POST {{domain-gateway}}/api/v1/member/email
 Content-Type: {{json}}
-Authorization: Bearer {{accessToken}}
+X-Site: user
 
 {
     "email": "vhkdrb521@gmail.com"

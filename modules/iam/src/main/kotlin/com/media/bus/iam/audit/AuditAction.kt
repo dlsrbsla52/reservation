@@ -4,7 +4,6 @@ package com.media.bus.iam.audit
 object AuditAction {
     const val LOGIN = "LOGIN"
     const val LOGOUT = "LOGOUT"
-    const val TOKEN_REFRESH = "TOKEN_REFRESH"
     const val REGISTER = "REGISTER"
 
     const val PASSWORD_CHANGE = "PASSWORD_CHANGE"

@@ -1,5 +1,6 @@
 ### 로그인
 POST {{domain-gateway}}/api/v1/auth/login
+X-Site: user
 Content-Type: {{json}}
 
 {
@@ -7,27 +8,20 @@ Content-Type: {{json}}
     "password" : "{{password}}"
 }
 
-> {%
-  client.global.set("accessToken", response.body.data.accessToken);
-%}
-
-### 관리자 로그인 (정류소 등록은 관리자 API 라 관리자 사이트 토큰이 필요하다)
+### 관리자 로그인 (정류소 등록은 관리자 API 라 관리자 로그인이 필요하다)
 POST {{domain-gateway}}/api/v1/auth/admin/login
+X-Site: admin
 Content-Type: {{json}}
 
 {
     "loginId" : "vhkdrb521",
     "password" : "{{password}}"
 }
-
-> {%
-  client.global.set("adminAccessToken", response.body.data.accessToken);
-%}
 
 ### 단건 수기 등록 (관리자)
 POST {{domain-gateway}}/api/v1/admin/stop/simple
 Content-Type: {{json}}
-Authorization: Bearer {{adminAccessToken}}
+X-Site: admin
 
 {
     "stopId" : "99999",
@@ -41,8 +35,8 @@ Authorization: Bearer {{adminAccessToken}}
 ### 초기 bulk 등록 (관리자)
 POST {{domain-gateway}}/api/v1/admin/stop/register/bulk
 Content-Type: {{json}}
-Authorization: Bearer {{adminAccessToken}}
+X-Site: admin
 
 ### 정류소 이름 검색 (전방 일치)
 GET {{domain-gateway}}/api/v1/stop/name/중계?page=0&size=20
-Authorization: Bearer {{accessToken}}
+X-Site: user

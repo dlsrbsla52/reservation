@@ -4,10 +4,10 @@ import com.media.bus.common.exceptions.NoAuthenticationException
 import com.media.bus.common.exceptions.NoAuthorizationException
 import com.media.bus.contract.entity.member.MemberCategory
 import com.media.bus.contract.entity.member.MemberType
+import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.contract.security.TokenAudience
 import com.media.bus.contract.security.annotation.Authorize
-import com.media.bus.contract.security.annotation.requiresAdminAudience
+import com.media.bus.contract.security.annotation.requiresAdminSite
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.core.annotation.AnnotatedElementUtils
@@ -57,7 +57,7 @@ class AuthorizeHandlerInterceptor : HandlerInterceptor {
         val principal = request.getAttribute(MemberPrincipal.REQUEST_ATTRIBUTE_KEY) as? MemberPrincipal
             ?: throw NoAuthenticationException()
 
-        if (authorize.requiresAdminAudience() && principal.audience != TokenAudience.ADMIN) {
+        if (authorize.requiresAdminSite() && principal.site != LoginSite.ADMIN) {
             throw NoAuthorizationException()
         }
 

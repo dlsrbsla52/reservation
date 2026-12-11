@@ -3,7 +3,6 @@ package com.media.bus.iam.admin.service
 import com.media.bus.common.exceptions.BaseException
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.contract.security.JwtProvider
 import com.media.bus.iam.admin.entity.MemberStatusHistoryEntity
 import com.media.bus.iam.admin.guard.AdminRegisterRequestValidator
 import com.media.bus.iam.admin.repository.MemberStatusHistoryRepository
@@ -16,6 +15,7 @@ import com.media.bus.iam.auth.repository.RolePermissionRepository
 import com.media.bus.iam.auth.repository.RoleRepository
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.auth.service.RoleResolutionService
+import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.dto.MemberWithRole
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
@@ -50,7 +50,7 @@ class AdminMemberServiceTest {
 
     @MockK private lateinit var roleResolutionService: RoleResolutionService
 
-    @MockK private lateinit var jwtProvider: JwtProvider
+    @MockK private lateinit var loginSessionService: LoginSessionService
 
     @MockK private lateinit var memberRoleRepository: MemberRoleRepository
 
@@ -178,7 +178,7 @@ class AdminMemberServiceTest {
             every { memberRepository.findById(targetMemberId) } returns member
             every { memberRepository.findById(requesterId) } returns requester
             every { roleResolutionService.resolveMemberType(targetMemberId) } returns MemberType.MEMBER
-            every { jwtProvider.deleteRefreshToken(targetMemberId.toString()) } just Runs
+            every { loginSessionService.endAll(targetMemberId) } just Runs
 
             mockkObject(MemberStatusHistoryEntity.Companion)
             every { MemberStatusHistoryEntity.create(any(), any(), any(), any(), any()) } returns mockk(relaxed = true)
@@ -186,7 +186,7 @@ class AdminMemberServiceTest {
             adminMemberService.suspendMember(requesterId, targetMemberId, "이용약관 위반")
 
             verify { member.suspend() }
-            verify { jwtProvider.deleteRefreshToken(targetMemberId.toString()) }
+            verify { loginSessionService.endAll(targetMemberId) }
 
             unmockkObject(MemberStatusHistoryEntity.Companion)
         }

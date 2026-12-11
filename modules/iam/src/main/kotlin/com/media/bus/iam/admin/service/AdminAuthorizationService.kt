@@ -9,6 +9,7 @@ import com.media.bus.iam.auth.repository.PermissionRepository
 import com.media.bus.iam.auth.repository.RolePermissionRepository
 import com.media.bus.iam.auth.repository.RoleRepository
 import com.media.bus.iam.auth.result.AuthResult
+import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.repository.MemberRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -23,6 +24,7 @@ class AdminAuthorizationService(
     private val rolePermissionRepository: RolePermissionRepository,
     private val memberRoleRepository: MemberRoleRepository,
     private val memberRepository: MemberRepository,
+    private val loginSessionService: LoginSessionService,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -106,7 +108,7 @@ class AdminAuthorizationService(
         return MemberRoleResponse.of(memberId, role, permissions)
     }
 
-    /** 회원의 역할을 변경한다. 기존 역할이 없으면 새로 할당한다. */
+    /** 회원의 역할을 변경하고 로그아웃시킨다. 기존 역할이 없으면 새로 할당한다. */
     @Transactional
     fun changeMemberRole(memberId: UUID, request: ChangeMemberRoleRequest) {
         val member = memberRepository.findById(memberId)
@@ -122,6 +124,8 @@ class AdminAuthorizationService(
         } else {
             MemberRoleEntity.create(member, newRole)
         }
+
+        loginSessionService.endAll(memberId)
 
         log.info(
             "[AdminAuthorizationService.changeMemberRole] 회원 역할 변경 완료. memberId={}, roleName={}",

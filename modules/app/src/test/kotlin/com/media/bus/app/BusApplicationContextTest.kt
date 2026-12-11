@@ -5,11 +5,12 @@ import com.media.bus.app.adapter.IamStopAdminAdapter
 import com.media.bus.app.adapter.ReservationMemberLookupAdapter
 import com.media.bus.app.adapter.ReservationStopLookupAdapter
 import com.media.bus.app.security.ApiPathPolicy
-import com.media.bus.app.security.JwtAuthenticationFilter
+import com.media.bus.app.security.SessionAuthenticationFilter
+import com.media.bus.app.web.logIn
+import com.media.bus.app.web.siteHeader
 import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.contract.security.JwtProvider
+import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.contract.security.TokenAudience
 import com.media.bus.iam.port.ReservationAdminPort
 import com.media.bus.iam.port.StopAdminPort
 import com.media.bus.reservation.contract.port.MemberLookupPort
@@ -23,6 +24,8 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.ApplicationContext
 import org.springframework.security.web.SecurityFilterChain
+import org.springframework.session.FindByIndexNameSessionRepository
+import org.springframework.session.MapSession
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping
 import java.net.URI
 import java.net.http.HttpClient
@@ -45,8 +48,7 @@ import java.util.*
         "management.health.redis.enabled=false",
         "reservation.hold.expiry-enabled=false",
         "cookie.secure=false",
-        "jwt.secret=context-test-only-secret-key-at-least-32-bytes-long",
-        "jwt.claim-encryption-key=dGVzdC1vbmx5LWR1bW15LWNsYWltLWtleS0zMmJ5dGU=",
+        "app.session.in-memory=true",
         "cors.allowed-origin=http://localhost:3000",
         "cors.admin-allowed-origin=http://admin.localhost:3001",
         "seoul.api.key=dummy",
@@ -64,7 +66,7 @@ class BusApplicationContextTest {
     private lateinit var handlerMapping: RequestMappingHandlerMapping
 
     @Autowired
-    private lateinit var jwtProvider: JwtProvider
+    private lateinit var sessionRepository: FindByIndexNameSessionRepository<MapSession>
 
     @Value("\${local.server.port}")
     private var publicPort: Int = 0
@@ -74,9 +76,9 @@ class BusApplicationContextTest {
 
     private val http = HttpClient.newHttpClient()
 
-    private fun get(port: Int, path: String, token: String? = null): HttpResponse<String> {
+    private fun get(port: Int, path: String, headers: Map<String, String> = emptyMap()): HttpResponse<String> {
         val request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$path")).GET()
-        token?.let { request.header("Authorization", "Bearer $it") }
+        headers.forEach { (name, value) -> request.header(name, value) }
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString())
     }
 
@@ -85,7 +87,7 @@ class BusApplicationContextTest {
         val chains = context.getBeansOfType(SecurityFilterChain::class.java).values
 
         assertThat(chains).hasSize(1)
-        assertThat(chains.single().filters).anyMatch { it is JwtAuthenticationFilter }
+        assertThat(chains.single().filters).anyMatch { it is SessionAuthenticationFilter }
     }
 
     @Test
@@ -115,12 +117,11 @@ class BusApplicationContextTest {
     }
 
     @Test
-    fun `토큰 없는 보호 API 는 401, 토큰이 있어도 없는 경로는 500 이 아니라 404 다`() {
-        assertThat(get(publicPort, "/api/v1/member/me").statusCode()).isEqualTo(401)
+    fun `로그인하지 않은 보호 API 는 401, 로그인했어도 없는 경로는 500 이 아니라 404 다`() {
+        assertThat(get(publicPort, "/api/v1/member/me", siteHeader(LoginSite.USER)).statusCode()).isEqualTo(401)
 
-        val principal = MemberPrincipal(UUID.randomUUID(), "login", "a@b.c", MemberType.MEMBER, true, emptySet())
-        val token = jwtProvider.generateAccessToken(principal, emptySet(), TokenAudience.USER)
-        val response = get(publicPort, "/api/v1/stop/no-such-path", token)
+        val principal = MemberPrincipal(UUID.randomUUID(), MemberType.MEMBER, true, emptySet(), LoginSite.USER)
+        val response = get(publicPort, "/api/v1/stop/no-such-path", sessionRepository.logIn(principal))
 
         assertThat(response.statusCode()).isEqualTo(404)
         assertThat(response.body()).contains("\"code\":\"00280\"")

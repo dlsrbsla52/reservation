@@ -1,5 +1,6 @@
 ### 로그인
 POST {{domain-gateway}}/api/v1/auth/admin/login
+X-Site: admin
 Content-Type: {{json}}
 
 {
@@ -7,14 +8,10 @@ Content-Type: {{json}}
     "password" : "{{password}}"
 }
 
-> {%
-  client.global.set("accessToken", response.body.data.accessToken);
-%}
-
-### 계약 생성 (관리자 사이트 토큰 필요 — iam admin API 경유)
+### 계약 생성 (관리자 로그인 필요 — iam admin API 경유)
 POST {{domain-gateway}}/api/v1/admin/contract
 Content-Type: {{json}}
-Authorization: Bearer {{accessToken}}
+X-Site: admin
 
 {
     "stopId": "018f1e2a-0000-7000-8000-000000000001",

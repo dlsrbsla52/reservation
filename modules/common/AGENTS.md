@@ -23,8 +23,6 @@ Base package: `com.media.bus.common`
 | `CommonLoggingAutoConfiguration` | Servlet 환경 | `MdcLoggingFilter` (requestId + memberId → MDC) |
 | `ThreadPoolConfig` | 항상 | 공유 Executor 설정 (`getForkJoinPoolExecutor`, `getIoBoundExecutor`) |
 
-`JwtProvider` 빈은 `auth-contract`의 `AuthContractAutoConfiguration`이 제공한다.
-
 보안 필터 체인은 등록하지 않는다. 체인은 `modules/app`의 `SecurityConfig` 하나뿐이다. 예전에 두던 "체인이 없으면 permitAll" 기본 체인은 `app` 체인이 빠졌을 때 인증 없이 열리는 구조라 지웠다.
 
 ## 소비 모듈 필수 설정
@@ -133,7 +131,7 @@ UUID v7은 시간 정렬 가능한 monotonically increasing UUID. B-tree 인덱�
 ## 로깅
 
 - **Log4j2** + **LMAX Disruptor 4.0** — `AsyncRoot` 락프리 비동기 로깅 (Virtual Thread 핀닝 방지)
-- **`MdcLoggingFilter`** — `requestId` MDC 주입, 요청 끝에 `requestId`·`memberId` 제거. `memberId`는 `app` 인증 필터가 토큰 검증 후 `MDC_MEMBER_ID`로 넣는다(헤더를 읽지 않는다)
+- **`MdcLoggingFilter`** — `requestId` MDC 주입, 요청 끝에 `requestId`·`memberId` 제거. `memberId`는 `app` 인증 필터가 로그인 세션 확인 후 `MDC_MEMBER_ID`로 넣는다(헤더를 읽지 않는다)
 
 MDC는 ThreadLocal 기반이므로 새 스레드에서 자동 전파 안 됨.
 `@Async` 메서드는 `mdcTaskDecorator`가 자동 처리. 수동 스레드 생성 시 `MdcContextUtil.wrap()` 사용.

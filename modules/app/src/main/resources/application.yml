@@ -12,7 +12,7 @@ server:
 
 spring:
   config:
-    # 비밀값(JWT_SECRET, SEOUL_API_KEY 등)은 프로젝트 루트 .env(git 제외)에서 읽는다.
+    # 비밀값(DB_PASSWORD, REDIS_PASSWORD, SEOUL_API_KEY 등)은 프로젝트 루트 .env(git 제외)에서 읽는다.
     # bootRun 은 모듈 디렉터리, IDE 는 프로젝트 루트에서 실행되므로 두 위치를 모두 둔다.
     # 컨테이너에는 .env 가 없고(optional) compose 가 환경변수로 주입한다 — 환경변수가 이 파일보다 우선한다.
     import: "optional:file:.env[.properties],optional:file:../../.env[.properties]"
@@ -44,9 +44,16 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:} # 로그인 세션이 들어 있으므로 운영에서는 반드시 지정한다. 비우면 비밀번호 없이 연결한다(로컬)
       # 외부 호출 제한(문의 호출 제한 등)이 요청 스레드를 오래 붙잡지 않게 짧게 둔다
       timeout: 500ms
       connect-timeout: 500ms
+  # 로그인 세션(Spring Session). 유지 시간은 아래 auth.session 에서 사이트별로 정한다.
+  session:
+    data:
+      redis:
+        repository-type: indexed # 회원별 세션 조회·삭제(강제 로그아웃)에 필요하다
+        namespace: bus:session
 
 # Actuator 는 공개 포트(8080)와 분리해 루프백 8081 에만 연다.
 # 공개 포트에 두면 POST /actuator/loggers 로 외부에서 로그 레벨을 바꿀 수 있다.
@@ -113,11 +120,16 @@ seoul:
     key: ${SEOUL_API_KEY:}
     base-url: http://openapi.seoul.go.kr:8088
 
-# JWT 설정. 운영 환경에서는 반드시 AWS Secrets Manager 또는 환경변수로 주입해야 합니다.
-jwt:
-  secret: ${JWT_SECRET}
-  # 클레임 값(sub·loginId·email·memberType·emailVerified·permissions) AES-256-GCM 암호화 키. Base64 32바이트(openssl rand -base64 32)
-  claim-encryption-key: ${JWT_CLAIM_ENCRYPTION_KEY}
+# 로그인 유지 시간. idle-timeout 동안 쓰지 않으면, 또는 계속 써도 max-lifetime 이 지나면 다시 로그인해야 한다.
+auth:
+  session:
+    user:
+      idle-timeout: 7d
+      max-lifetime: 30d
+    admin:
+      idle-timeout: 30m
+      max-lifetime: 12h
+    recheck-interval: 5m # 세션에 복사해 둔 회원 상태·권한을 DB 에서 다시 읽는 주기
 
 # Cookie 설정. HTTPS 환경에서는 COOKIE_SECURE=true 환경변수로 주입해야 합니다.
 cookie:

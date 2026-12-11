@@ -15,7 +15,7 @@ Base package: `com.media.bus.reservation`
 ## Dependencies
 
 - `modules/common` — 공통 인프라
-- `modules/auth-contract` — `JwtProvider`, `MemberPrincipal`, `MemberType`
+- `modules/auth-contract` — `MemberPrincipal`, `MemberType`, `@Authorize`
 
 ## 패키지 구조
 

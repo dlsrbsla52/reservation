@@ -10,7 +10,7 @@
 | 컴포넌트 | 서비스명 | 외부 노출 | 용도 |
 |----------|----------|-----------|------|
 | PostgreSQL 18.3 | `database` | 없음 | 모듈별 schema(`auth`, `audit`, `stop`, `reservation`)를 쓰는 주 데이터베이스 |
-| Valkey 8.1.6 | `valkey` | 없음 | Redis 호환 캐시/세션 저장소 |
+| Valkey 8.1.6 | `valkey` | 없음 | Redis 호환 로그인 세션·캐시 저장소. 꺼져 있으면 앱이 시작되지 않고, 실행 중 꺼지면 로그인이 필요한 API가 503이 된다 |
 | App | `app` | `${APP_PORT:-8080}` | iam·stop·reservation을 한 JVM에서 실행. 인증·라우트 허용 목록은 앱의 보안 필터가 맡는다 |
 
 Actuator는 컨테이너 안 `127.0.0.1:8081`에만 열린다. compose healthcheck가 이 포트를 쓴다. 공개 8080에서 `/actuator/**`는 404다.
@@ -26,12 +26,12 @@ Actuator는 컨테이너 안 `127.0.0.1:8081`에만 열린다. compose healthche
 
 비밀값은 프로젝트 루트의 `.env`에서 읽는다. `.env`는 `.gitignore`·`.dockerignore` 대상이라 커밋되지도, 빌드 컨텍스트에 실리지도 않는다. `.env.example`을 복사해 만든다.
 
-- `JWT_SECRET`은 기본값이 없다. 없으면 `docker compose`가 기동을 거부한다(`${JWT_SECRET:?...}`).
+- `REDIS_PASSWORD`는 기본값이 없다. 없으면 `docker compose`가 기동을 거부한다(`${REDIS_PASSWORD:?...}`). Valkey에 로그인 세션이 들어 있어, 읽을 수 있으면 남의 로그인을 쓸 수 있기 때문이다.
 - `SEOUL_API_KEY`는 선택이다. 비우면 정류소 일괄 등록만 실패한다.
 - 운영에서는 서버의 `.env` 대신 배포 파이프라인 환경변수(AWS Secrets Manager 연동)를 권장한다. 환경변수가 `.env`보다 우선한다.
 
 ```env
-JWT_SECRET=<openssl rand -base64 48 로 생성, 로컬과 다른 값>
+REDIS_PASSWORD=<openssl rand -hex 32 로 생성, 로컬과 다른 값>
 SEOUL_API_KEY=<서울 열린데이터광장 키>
 POSTGRES_PASSWORD=change-me
 CORS_ALLOWED_ORIGIN=http://<server-host>:3000
@@ -47,7 +47,7 @@ COOKIE_SECURE=true
 CORS_ADMIN_ALLOWED_ORIGIN=https://admin.example.com
 ```
 
-`JWT_SECRET`은 HS256 서명에 사용되므로 반드시 32바이트 이상으로 설정한다. HTTPS가 적용되기 전까지는 `COOKIE_SECURE=false`를 사용하고, 도메인과 TLS를 붙인 뒤 `COOKIE_SECURE=true`로 전환한다.
+HTTPS가 적용되기 전까지는 `COOKIE_SECURE=false`를 사용하고, 도메인과 TLS를 붙인 뒤 `COOKIE_SECURE=true`로 전환한다.
 
 ## 메모리와 복구
 
@@ -124,7 +124,7 @@ docker compose -f docker-compose-local.yml up -d database valkey rustfs rustfs-i
 ## 로그 확인
 
 로그는 애플리케이션 stdout → Docker json-file 로그로만 남긴다. 모든 프로파일이 사람이 읽기 쉬운 패턴 로그를 출력한다.
-로그 줄의 `[user:...]`는 인증 필터가 토큰을 검증한 뒤 넣은 회원 ID다(클라이언트 헤더로는 바뀌지 않는다).
+로그 줄의 `[user:...]`는 인증 필터가 로그인 세션을 확인한 뒤 넣은 회원 ID다(클라이언트 헤더로는 바뀌지 않는다).
 
 ## 운영 주의사항
 

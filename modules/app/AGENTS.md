@@ -23,7 +23,11 @@ Base package: `com.media.bus.app` (진입점 `com.media.bus.BusApplication`)
 |---|---|
 | `BusApplication` | 스캔 범위를 `app`·`iam`·`stop`·`reservation`·`content`로 한정. `common`·`auth-contract`는 자동 구성으로만 빈 등록 |
 | `security/SecurityConfig` | 단일 `SecurityFilterChain`. 인가 규칙은 `permitAll`이고 인증·경로 정책은 아래 필터가 한다. 인가(카테고리·권한)는 컨트롤러 `@Authorize` |
-| `security/JwtAuthenticationFilter` | 예전 gateway 역할: 신뢰 헤더 제거, 라우트 허용 목록(밖이면 404), 공개 경로 정확 일치, Bearer 검증(401), `/api/v1/admin` 발급처 검사(403), `MemberPrincipal`·MDC `memberId` 설정 |
+| `security/SessionAuthenticationFilter` | 예전 gateway 역할: 신뢰 헤더 제거, 라우트 허용 목록(밖이면 404), 공개 경로 정확 일치, `X-Site` 헤더 확인(없으면 403 `A0032`), 로그인 세션 확인(401 `A0031`), `/api/v1/admin` 사이트·회원 유형 검사(403), `MemberPrincipal`·MDC `memberId` 설정 |
+| `security/SiteSessionIdResolver` | `X-Site`에 맞는 쿠키에서만 세션 ID를 읽고 쓴다. 헤더가 없거나 공개 API면 찾지 않는다 |
+| `security/SessionConfig` | Spring Session의 쿠키·JSON 저장 형식, 503 필터 등록 |
+| `security/SessionStoreFailureFilter` | Valkey 장애를 401이 아니라 503 `00290`으로 응답(로그아웃 방지). Spring Session 필터보다 바깥 |
+| `security/InMemorySessionConfig` | Valkey 없이 띄우는 문서 생성·테스트 전용(`app.session.in-memory=true`). 운영에서 켜지 않는다 |
 | `security/ApiPathPolicy` | 라우트 prefix·공개 엔드포인트(메서드+경로 정확 일치)·문서 경로 목록 |
 | `security/CorsConfig` | 관리자 경로는 관리자 origin만 허용 |
 | `adapter/*` | 소비 모듈 포트 구현. 제공 모듈 Service·Facade 호출 + DTO 변환 + 예외 변환(`callProvider`) |
@@ -34,6 +38,11 @@ Base package: `com.media.bus.app` (진입점 `com.media.bus.BusApplication`)
 
 - **공개 경로를 추가하면** `ApiPathPolicy.PUBLIC_ENDPOINTS`에 메서드+정확한 경로로 넣는다. 접두 비교를 쓰지 않는다.
 - **새 URL prefix**(`/api/v1/<new>`)를 만들면 `ApiPathPolicy.ROUTED_PREFIXES`에 넣는다. 안 넣으면 404다.
+- **로그인 세션(Spring Session + Valkey)**
+  - 세션을 읽거나 만드는 요청은 `X-Site: user|admin` 헤더가 필수다. 어느 쿠키를 쓸지 정하고, 다른 사이트는 붙일 수 없어 **CSRF도 막는다.** CORS 허용 origin을 `*`로 넓히면 이 방어가 깨진다.
+  - 세션이 필요 없는 공개 API는 Valkey가 멈춰도 동작해야 한다. Spring Security·MVC가 내부에서 `getSession`을 부르므로 `SiteSessionIdResolver`가 `ApiPathPolicy.usesSession`으로 한 번에 막는다.
+  - `repository-type: indexed`라 **Valkey가 꺼져 있으면 앱이 시작되지 않는다.**
+  - ElastiCache처럼 `CONFIG` 명령을 막는 Valkey를 쓰면 `spring.session.data.redis.configure-action: none`으로 두고, 서버 파라미터에 `notify-keyspace-events=Egx`를 설정한다.
 - **인증 필터를 빈으로 등록하지 않는다.** 빈이면 Spring Boot가 서블릿 필터로도 등록해 체인 밖에서 한 번 더 돈다.
 - **어댑터**
   - 제공 모듈의 공개 진입점(Service·Facade)만 부른다. Facade가 있으면 Facade를 부른다(회원 재검증·정류소 결합·선점 캐시 해제 보존).
@@ -51,10 +60,12 @@ Base package: `com.media.bus.app` (진입점 `com.media.bus.BusApplication`)
 | 테스트 | 고정하는 것 |
 |---|---|
 | `BusApplicationContextTest` | 앱 전체 기동(H2, Redis 불필요): 빈 충돌, 포트당 어댑터 1개, 보안 체인 1개에 인증 필터 포함, 실제 매핑이 라우트 허용 목록 안, 8080/8081 포트 정책, 없는 경로 404 |
-| `JwtAuthenticationFilterTest` | 헤더 위조 차단, 토큰 검증, 관리자 발급처, 라우트 허용 목록 |
+| `SessionAuthenticationFilterTest` | 헤더 위조 차단, 로그인 확인, `X-Site` 헤더, 관리자 경계, 라우트 허용 목록 |
+| `SiteSessionIdResolverTest` | 사이트별 쿠키 선택, 쿠키 속성(`__Host-`·HttpOnly·Secure·Strict), 형식이 다른 세션 ID 거절 |
+| `LoginSessionValkeyTest` | **실제 Valkey(Testcontainers, Docker 필요)** 로 로그인·로그아웃·강제 로그아웃·동시 로그인·장애(503) 확인. Docker가 없으면 건너뛴다 |
 | `WebSurfaceArchitectureTest` | internal 매핑 0개, 관리자 핸들러 `@Authorize`, 관리자 전용 `@Authorize` 핸들러는 `/api/v1/admin` 하위에만, 신뢰 헤더 `@RequestHeader` 금지, OpenAPI 스키마 이름 중복 금지 |
 | `ModuleBoundaryTest` | iam·stop·reservation 사이 Gradle 의존 금지 |
 | `*AdapterTest` | DTO 변환(필드 누락, enum 문자열), 오류 변환. `IamContentAdminAdapterTest`는 content 어댑터(생략 Boolean·List 기본값, 메모 null 유지, 문의 삭제) |
 | `web/ForwardedClientIpTest` | `X-Forwarded-For`는 신뢰 프록시(`TRUSTED_PROXIES`, 기본 루프백)가 보낼 때만 `remoteAddr`에 반영, 신뢰 밖 주소는 무시(`UntrustedForwardedClientIpTest`) |
-| `security/MemberAccountProtectionTest` | 비활성·정지·탈퇴 회원의 토큰 갱신 401과 세션 삭제, 회원 정보 수정(이메일 변경 400, 전화번호 형식), 비밀번호 재설정 요청을 실제 DB(H2)로 확인. Redis·감사 로그는 `web/RedisAuditMockTestConfig`로 목 처리 |
+| `security/MemberAccountProtectionTest` | 비활성·정지·탈퇴 회원의 401과 세션 삭제, 회원 정보 수정(이메일 변경 400, 전화번호 형식), 비밀번호 재설정 요청을 실제 DB(H2)로 확인. Redis·감사 로그는 `web/RedisAuditMockTestConfig`로 목 처리 |
 | `web/RequestBodyDeserializationTest` | Spring이 쓰는 `JsonMapper`로 관리자 content 요청 DTO의 생략 필드 역직렬화, 모든 `@RequestBody` DTO에 null 아닌 기본값 필드가 없는지 검사 |

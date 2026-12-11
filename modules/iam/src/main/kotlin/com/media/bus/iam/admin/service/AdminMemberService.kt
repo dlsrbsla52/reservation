@@ -4,7 +4,6 @@ import com.media.bus.common.exceptions.BaseException
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.contract.security.JwtProvider
 import com.media.bus.iam.admin.dto.*
 import com.media.bus.iam.admin.entity.MemberStatusHistoryEntity
 import com.media.bus.iam.admin.guard.AdminRegisterRequestValidator
@@ -19,6 +18,7 @@ import com.media.bus.iam.auth.repository.RolePermissionRepository
 import com.media.bus.iam.auth.repository.RoleRepository
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.auth.service.RoleResolutionService
+import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.iam.member.repository.MemberRepository
@@ -36,7 +36,7 @@ class AdminMemberService(
     private val adminRegisterRequestValidator: AdminRegisterRequestValidator,
     private val memberRepository: MemberRepository,
     private val roleResolutionService: RoleResolutionService,
-    private val jwtProvider: JwtProvider,
+    private val loginSessionService: LoginSessionService,
     private val memberRoleRepository: MemberRoleRepository,
     private val rolePermissionRepository: RolePermissionRepository,
     private val memberStatusHistoryRepository: MemberStatusHistoryRepository,
@@ -148,7 +148,7 @@ class AdminMemberService(
             changedBy = requester,
         )
 
-        jwtProvider.deleteRefreshToken(targetMemberId.toString())
+        loginSessionService.endAll(targetMemberId)
 
         log.info("[AdminMemberService.suspendMember] 회원 정지 완료. targetMemberId={}, reason={}", targetMemberId, reason)
         auditLogService.success(

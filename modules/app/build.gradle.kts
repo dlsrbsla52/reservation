@@ -21,8 +21,12 @@ dependencies {
     // 도메인 모듈의 common·auth-contract 의존은 implementation 이라 전이되지 않으므로 직접 선언한다
     implementation(project(":modules:auth-contract"))
     implementation(project(":modules:common"))
+    // 로그인 세션을 Valkey 에 저장한다(Spring Session)
+    implementation("org.springframework.boot:spring-boot-starter-session-data-redis")
     "developmentOnly"("com.h2database:h2")
     testRuntimeOnly("com.h2database:h2")
+    // 세션 만료·회원별 삭제처럼 실제 Valkey 에서만 확인되는 동작을 테스트한다
+    testImplementation("org.testcontainers:testcontainers-junit-jupiter")
 }
 
 // 통합 OpenAPI 명세. 앱을 openapi 프로필(H2, 127.0.0.1:8090)로 띄운 뒤 내려받는다.

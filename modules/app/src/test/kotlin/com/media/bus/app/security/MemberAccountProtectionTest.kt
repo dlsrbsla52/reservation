@@ -2,10 +2,10 @@ package com.media.bus.app.security
 
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.app.web.RedisAuditMockTestConfig
+import com.media.bus.app.web.logIn
 import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.contract.security.JwtProvider
+import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.contract.security.TokenAudience
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.MemberTable
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
@@ -23,9 +23,10 @@ import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Import
-import org.springframework.data.redis.core.HashOperations
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.data.redis.core.ValueOperations
+import org.springframework.session.FindByIndexNameSessionRepository
+import org.springframework.session.MapSession
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.net.URI
@@ -33,6 +34,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
+import java.time.Instant
 import java.util.*
 
 /** 탈퇴·정지 회원 차단, 회원 정보 수정, 비밀번호 재설정을 실제 DB와 요청으로 확인한다 */
@@ -42,7 +44,7 @@ import java.util.*
 class MemberAccountProtectionTest {
 
     @Autowired
-    private lateinit var jwtProvider: JwtProvider
+    private lateinit var sessionRepository: FindByIndexNameSessionRepository<MapSession>
 
     @Autowired
     private lateinit var redisTemplate: StringRedisTemplate
@@ -56,7 +58,6 @@ class MemberAccountProtectionTest {
     private val http = HttpClient.newHttpClient()
 
     private val valueOps = mockk<ValueOperations<String, String>>(relaxed = true)
-    private val hashOps = mockk<HashOperations<String, String, String>>(relaxed = true)
 
     private lateinit var memberId: UUID
     private lateinit var loginId: String
@@ -66,7 +67,6 @@ class MemberAccountProtectionTest {
     fun setUp() {
         clearMocks(redisTemplate)
         every { redisTemplate.opsForValue() } returns valueOps
-        every { redisTemplate.opsForHash<String, String>() } returns hashOps
 
         loginId = "user_${UUID.randomUUID().toString().take(8)}"
         email = "$loginId@example.com"
@@ -87,7 +87,7 @@ class MemberAccountProtectionTest {
 
     private fun savedStatus(): MemberStatus = inTransaction { MemberEntity[memberId].status }
 
-    private fun send(method: String, path: String, body: String? = null, vararg headers: Pair<String, String>): HttpResponse<String> {
+    private fun send(method: String, path: String, body: String? = null, headers: Map<String, String> = emptyMap()): HttpResponse<String> {
         val publisher = body?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody()
         val request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$path"))
             .header("Content-Type", "application/json")
@@ -96,12 +96,10 @@ class MemberAccountProtectionTest {
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString())
     }
 
-    private fun bearer(): Pair<String, String> {
-        val principal = MemberPrincipal(memberId, loginId, email, MemberType.MEMBER, true, emptySet())
-        return "Authorization" to "Bearer ${jwtProvider.generateAccessToken(principal, emptySet(), TokenAudience.USER)}"
-    }
+    private fun logInMember(checkedAt: Instant = Instant.now()): Map<String, String> =
+        sessionRepository.logIn(MemberPrincipal(memberId, MemberType.MEMBER, true, emptySet(), LoginSite.USER), checkedAt)
 
-    private fun modify(body: String): HttpResponse<String> = send("POST", "/api/v1/member/modify", body, bearer())
+    private fun modify(body: String): HttpResponse<String> = send("POST", "/api/v1/member/modify", body, logInMember())
 
     @Nested
     @DisplayName("회원 정보 수정")
@@ -174,43 +172,39 @@ class MemberAccountProtectionTest {
     @DisplayName("활성 상태가 아닌 회원 차단")
     inner class InactiveMember {
 
-        private fun issueRefreshToken(): String {
-            val session = slot<String>()
-            every { hashOps.get("refresh:$memberId", SESSION_ID) } answers { if (session.isCaptured) session.captured else null }
-            every { hashOps.put("refresh:$memberId", SESSION_ID, capture(session)) } just Runs
-            return jwtProvider.generateRefreshToken(memberId.toString(), SESSION_ID, null, null, TokenAudience.USER)
-        }
-
-        private fun refresh(token: String): HttpResponse<String> =
-            send("POST", "/api/v1/auth/token/refresh", null, "Cookie" to "refresh_token=$token")
+        private fun sessions() = sessionRepository.findByPrincipalName(memberId.toString())
 
         @ParameterizedTest
         @EnumSource(MemberStatus::class, names = ["ACTIVE"], mode = EnumSource.Mode.EXCLUDE)
-        fun `활성 상태가 아니면 토큰 갱신이 401이고 세션을 모두 지운다`(status: MemberStatus) {
-            val token = issueRefreshToken()
+        fun `세션을 지우지 못하고 상태만 바뀌었어도 다음 확인 때 401이고 세션이 끝난다`(status: MemberStatus) {
+            val login = logInMember(checkedAt = Instant.now() - Duration.ofMinutes(6))
             inTransaction { MemberEntity[memberId].status = status }
 
-            val response = refresh(token)
+            val response = send("GET", "/api/v1/auth/sessions", headers = login)
 
             assertThat(response.statusCode()).isEqualTo(401)
-            assertThat(response.headers().firstValue("Set-Cookie")).isEmpty
-            verify { redisTemplate.delete("refresh:$memberId") }
-            verify(exactly = 1) { hashOps.put(any(), any(), any()) }
+            assertThat(response.body()).contains("\"code\":\"A0031\"")
+            assertThat(sessions()).isEmpty()
         }
 
         @Test
-        fun `탈퇴하면 세션을 모두 지운다`() {
-            val response = send("DELETE", "/api/v1/member/withdraw", null, bearer())
+        fun `탈퇴하면 모든 세션이 끝나 바로 다음 요청이 401이다`() {
+            val login = logInMember()
+            val otherDevice = logInMember()
+
+            val response = send("DELETE", "/api/v1/member/withdraw", headers = login)
 
             assertThat(response.statusCode()).isEqualTo(200)
             assertThat(savedStatus()).isEqualTo(MemberStatus.WITHDRAWN)
-            verify { redisTemplate.delete("refresh:$memberId") }
+            assertThat(sessions()).isEmpty()
+            listOf(login, otherDevice).forEach {
+                assertThat(send("GET", "/api/v1/auth/sessions", headers = it).statusCode()).isEqualTo(401)
+            }
         }
     }
 
     private companion object {
         const val OLD_PHONE = "01012345678"
         const val NEW_PHONE = "01099998888"
-        const val SESSION_ID = "session-1"
     }
 }

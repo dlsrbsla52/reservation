@@ -3,8 +3,8 @@ package com.media.bus.iam.admin.facade
 import com.media.bus.common.exceptions.NoAuthorizationException
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.entity.member.Permission
+import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.contract.security.TokenAudience
 import com.media.bus.iam.admin.dto.CreateAdminContractRequest
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.iam.member.service.MemberService
@@ -23,7 +23,7 @@ class AdminBusinessContractFacadeTest {
     private val memberService = mockk<MemberService>()
     private val facade = AdminBusinessContractFacade(port, memberService)
     private val admin = MemberPrincipal(
-        UUID.randomUUID(), null, null, MemberType.ADMIN_USER, true, setOf(Permission.WRITE), TokenAudience.ADMIN,
+        UUID.randomUUID(), MemberType.ADMIN_USER, true, setOf(Permission.WRITE), LoginSite.ADMIN,
     )
     private val request = CreateAdminContractRequest(
         stopId = UUID.randomUUID(),

@@ -1,7 +1,7 @@
 package com.media.bus.app.architecture
 
 import com.media.bus.contract.security.annotation.Authorize
-import com.media.bus.contract.security.annotation.requiresAdminAudience
+import com.media.bus.contract.security.annotation.requiresAdminSite
 import io.swagger.v3.oas.annotations.media.Schema
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -131,7 +131,7 @@ class WebSurfaceArchitectureTest {
             ?: AnnotatedElementUtils.findMergedAnnotation(h.controller, Authorize::class.java)
 
     /** 런타임 인가와 동일한 기준으로 관리자 전용 규칙을 식별한다. */
-    private fun isAdminOnly(authorize: Authorize?): Boolean = authorize?.requiresAdminAudience() == true
+    private fun isAdminOnly(authorize: Authorize?): Boolean = authorize?.requiresAdminSite() == true
 
     private fun schemaName(type: Class<*>): String =
         type.getAnnotation(Schema::class.java)?.name?.takeIf { it.isNotBlank() } ?: type.simpleName

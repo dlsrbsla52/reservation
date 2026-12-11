@@ -10,16 +10,16 @@
 
 | 모듈 | 종류 | 역할 |
 |------|------|------|
-| **app** | 실행 | 진입점(`BusApplication`), 단일 보안 필터 체인·JWT 인증 필터, 통합 설정(`application*.yml`), Liquibase 루트 master, 모듈 간 포트 어댑터 |
-| **iam** | 도메인 | JWT 발급·갱신, 인증·인가, 회원 라이프사이클(가입·조회·수정·제재·탈퇴), 관리자 API |
+| **app** | 실행 | 진입점(`BusApplication`), 단일 보안 필터 체인·세션 인증 필터, 통합 설정(`application*.yml`), Liquibase 루트 master, 모듈 간 포트 어댑터 |
+| **iam** | 도메인 | 로그인 세션, 인증·인가, 회원 라이프사이클(가입·조회·수정·제재·탈퇴), 관리자 API |
 | **stop** | 도메인 | 정류소·단가 관리, 서울 열린데이터광장 일괄 등록, 지도 조회 |
 | **reservation** | 도메인 | 예약 생성·변경·취소, 정류소 광고면 선점, 계약 |
-| **auth-contract** | 라이브러리 | `JwtProvider`, `MemberPrincipal`, `@Authorize`·`@CurrentMember` |
+| **auth-contract** | 라이브러리 | `MemberPrincipal`, `LoginSite`, `@Authorize`·`@CurrentMember` |
 | **common** | 라이브러리 | `ApiResponse`, 글로벌 예외 처리, Exposed 기반 엔티티, Bulkhead, 로깅, 진입점 입력 검증 |
 
 ```
                      ┌──────────────────────── app (8080) ────────────────────────┐
- Client ──HTTPS──▶   │ SecurityFilterChain → JwtAuthenticationFilter → Controller │
+ Client ──HTTPS──▶   │ SecurityFilter → SessionAuthenticationFilter → Controller  │
                      │                                                            │
                      │   iam  ◀──port──  adapter  ──port──▶  stop                 │
                      │   reservation ──port──▶ adapter ──▶ stop / iam            │
@@ -48,7 +48,7 @@ iam ✕ stop, iam ✕ reservation, reservation ✕ stop   (서로 컴파일 의�
 | **ORM** | Exposed 1.6.1 (DAO + DSL) | Kotlin 친화적 type-safe SQL, JPA 대비 가벼움 |
 | **DB** | PostgreSQL 18.3 | DataSource 1개, 모듈별 schema 격리 (`auth`·`audit` / `stop` / `reservation`) |
 | **캐시/세션** | Valkey 8.1.6 (Redis 호환) | Redis BSL 라이선스 회피, BSD-3-Clause |
-| **인증** | JWT (jjwt 0.13.0, HMAC-SHA) | 발급·검증이 한 애플리케이션 안에 있어 대칭키로 충분 |
+| **인증** | Spring Session + Valkey (HttpOnly 쿠키) | 로그아웃·정지가 바로 적용되고, 서버를 늘려도 세션을 공유 |
 | **회복성** | Resilience4j 2.4.0 (Bulkhead, Semaphore) | DB connection pool 고갈 사전 차단 |
 | **로깅** | Log4j2 + LMAX Disruptor 4.0 | 비동기 락프리 로깅, Virtual Thread 핀닝 회피 |
 | **API 문서** | springdoc-openapi 3.2.0 | 통합 OpenAPI 3 명세 + Swagger UI |
@@ -64,7 +64,7 @@ iam ✕ stop, iam ✕ reservation, reservation ✕ stop   (서로 컴파일 의�
 ./gradlew :modules:app:bootRun --args='--spring.profiles.active=local'
 ```
 
-로컬에서 앱을 직접 실행할 때는 인프라만 컨테이너로 올립니다. 비밀값(`JWT_SECRET` 등)은 프로젝트 루트 `.env`에 둡니다(`.env.example` 참고, git 제외).
+로컬에서 앱을 직접 실행할 때는 인프라만 컨테이너로 올립니다. 비밀값(`POSTGRES_PASSWORD` 등)은 프로젝트 루트 `.env`에 둡니다(`.env.example` 참고, git 제외).
 
 ```bash
 docker compose -f docker-compose-local.yml up -d database valkey
@@ -104,7 +104,7 @@ docker compose up -d --build --no-deps app                 # 앱만 재배포
 |----------|------|------|------|
 | app | — | 8080 (Actuator는 컨테이너 안 `127.0.0.1:8081`) | 전체 API. 운영 compose는 `mem_limit: 1g`, `-Xmx640m` |
 | PostgreSQL | 18.3 | 15433 (로컬만 노출) | 주 데이터베이스 (모듈별 schema 격리) |
-| Valkey (Redis 호환) | 8.1.6 | 6379 (로컬만 노출) | 캐시 / Refresh Token / 분산 락 |
+| Valkey (Redis 호환) | 8.1.6 | 6379 (로컬만 노출) | 로그인 세션 / 캐시 / 분산 락 |
 
 ---
 
@@ -144,80 +144,53 @@ class ReservationStopLookupAdapter(private val stopService: StopService) : StopL
 
 ---
 
-## JWT & 인증 아키텍처
+## 로그인 세션과 인증 아키텍처
 
-### JWT 구조: Header.Payload.Signature
+로그인 정보는 서버(Valkey)에 두고, 브라우저에는 세션 ID만 **HttpOnly 쿠키**로 준다. 자바스크립트가 읽을 수 없어 XSS로 로그인을 빼 갈 수 없다.
 
-JWT는 `.`으로 구분된 3개의 Base64URL 인코딩 파트로 구성됩니다.
+| 사이트 | 쿠키 (HTTPS) | 안 쓰면 만료 | 최대 |
+|--------|------|------|------|
+| 일반 | `__Host-mbus_session` | 7일 | 30일 |
+| 관리자 | `__Host-mbus_admin_session` (브라우저를 닫으면 삭제) | 30분 | 12시간 |
 
-```
-eyJhbGciOiJIUzUxMiJ9  .  eyJzdWIiOiI1NTJmLi4uIn0  .  xK9mT2...
-       Header                     Payload                Signature
-```
-
-**Payload** — 이 프로젝트의 Access Token 클레임 구성
-```json
-{
-  "sub":           "550e8400-e29b-41d4-a716-446655440000",
-  "aud":           ["USER"],
-  "loginId":       "user01",
-  "email":         "user@example.com",
-  "memberType":    "MEMBER",
-  "emailVerified": true,
-  "permissions":   "READ,WRITE",
-  "iat":           1713000000,
-  "exp":           1713003600
-}
-```
-
-- `aud`는 발급처입니다. 일반 사이트 `USER`, 관리자 사이트 `ADMIN`.
-- Refresh Token에는 `type: "refresh"` 클레임이 있고, 인증 필터는 `type`이 있는 토큰을 액세스 토큰으로 받지 않습니다(401).
-
-> ⚠️ **Payload는 암호화가 아닌 인코딩입니다.** 비밀번호·개인식별정보 등 민감 데이터를 절대 포함하지 마십시오. Signature는 위·변조 감지용이며 기밀성을 제공하지 않습니다.
-
-### 왜 비대칭키(RS256)가 아닌 HMAC인가?
-
-토큰 발급(iam)과 검증(인증 필터)이 **같은 애플리케이션 안**에 있습니다. 외부 서비스에 검증을 위임하지 않으므로 공개키 배포(JWKS)가 필요 없고, secret 하나만 관리하면 됩니다. `jwt.secret`은 **반드시 256bit(32byte) 이상**이어야 합니다.
+- 쿠키 속성은 `HttpOnly; Secure; SameSite=Strict; Path=/`다. 로컬(`COOKIE_SECURE=false`)에서는 `__Host-`와 `Secure`를 뗀다.
+- 유지 시간은 `application.yml`의 `auth.session`에서 바꾼다.
+- 세션에는 회원 ID·유형·권한·사이트·기기 정보만 JSON 문자열로 저장한다.
 
 ### 인증 흐름
 
 ```
 [로그인]
-  Client → POST /api/v1/auth/login
-         → JwtAuthenticationFilter: 공개 경로(메서드+경로 정확 일치) → 토큰 검증 생략
-         → iam: 자격증명 검증 → Access Token(body) + Refresh Token(HttpOnly Cookie)
+  Client → POST /api/v1/auth/login  (X-Site: user)
+         → iam: 아이디·비밀번호 확인 → 이전 세션 삭제 → 새 세션을 Valkey에 저장
+         → Set-Cookie: 세션 ID
 
 [인증이 필요한 API 호출]
-  Client → Authorization: Bearer <access_token>
+  Client → 쿠키(자동) + X-Site: user | admin
+         → SessionStoreFailureFilter: Valkey 장애면 503
+         → SessionRepositoryFilter(Spring Session): X-Site 에 맞는 쿠키로 세션 조회 준비
          → StrictHttpFirewall: `;`, `%2F`, `//`, `..` 경로 거절(400)
          → CorsFilter: preflight 처리
-         → JwtAuthenticationFilter
+         → SessionAuthenticationFilter
               1. 신뢰 헤더(X-User-* 등 6개) 제거 — 클라이언트가 보낸 회원 헤더는 무시
-              2. 허용 prefix(/api/v1/{auth,member,admin,stop,reservation,contract}) 밖 → 404
-              3. 토큰 서명·만료 검증, 액세스 토큰 여부 확인 → 실패 시 본문 없는 401
-              4. /api/v1/admin/** → aud=ADMIN + 관리자 회원 유형이 아니면 본문 없는 403
-              5. MemberPrincipal 을 request attribute 로, 회원 ID 를 MDC 로
-         → AuthorizeHandlerInterceptor: @Authorize 평가 → 미인증 401, 권한 불일치 403
+              2. 허용 prefix 밖 → 404
+              3. X-Site 헤더 없음 → 403 A0032 (CSRF 방어)
+              4. 세션 확인. 5분마다 DB에서 회원 상태·권한을 다시 확인 → 로그인 아님 401 A0031
+              5. /api/v1/admin/** → 관리자 사이트 + 관리자 회원 유형이 아니면 403
+              6. MemberPrincipal 을 request attribute 로, 회원 ID 를 MDC 로
+         → AuthorizeHandlerInterceptor: @Authorize 평가 → 권한 불일치 403
          → CurrentMemberArgumentResolver: @CurrentMember 파라미터 주입
 
-[토큰 갱신]
-  Client → POST /api/v1/auth/token/refresh
-         → iam: Redis 저장 토큰과 비교 → 새 Access Token + 새 Refresh Token (Token Rotation)
-
-[로그아웃]
-  Client → POST /api/v1/auth/logout
-         → iam: Redis에서 해당 세션 Refresh Token 삭제 → 서버 측 즉시 무효화
+[로그아웃·강제 로그아웃]
+  로그아웃, 탈퇴·정지·비밀번호 변경·역할 변경 → Valkey에서 세션 삭제 → 다음 요청부터 바로 401
 ```
 
-### 토큰 정책
+### CSRF 방어
 
-| 토큰 종류 | TTL | 저장소 | 특징 |
-|-----------|-----|--------|------|
-| Access Token (일반, `aud=USER`) | 60분 | 없음 (Stateless) | 서명 검증만 수행. 권한 변경 시 최대 60분 지연 허용 (의도적 설계) |
-| Access Token (관리자, `aud=ADMIN`) | 15분 | 없음 (Stateless) | 탈취 시 피해가 커서 짧게 둔다. `/api/v1/admin/**`은 이 토큰만 통과 |
-| Refresh Token | 7일 | Redis (`refresh:{memberId}` Hash, 세션 단위) | 서버 측 무효화 가능. 재발급 시 Token Rotation, 발급처(`aud`) 유지 |
+쿠키는 브라우저가 자동으로 붙이므로, 다른 사이트가 몰래 보낸 요청을 두 겹으로 막는다.
 
-> Access Token에 Redis 블랙리스트를 적용하지 않은 것은 의도적 결정입니다. 권한 변경의 즉시 반영이 필요해지면 `JwtProvider`에 블랙리스트 조회 로직을 추가하십시오.
+1. `SameSite=Strict` — 다른 사이트에서 시작된 요청에는 쿠키가 붙지 않는다.
+2. `X-Site` 헤더 필수 — 다른 사이트는 CORS에서 막혀 이 헤더를 붙일 수 없다. **CORS 허용 origin을 넓히면 이 방어가 깨진다.**
 
 ### Spring Security 설계 원칙
 
@@ -226,15 +199,15 @@ Spring Security는 **필터 체인·방화벽·CORS·세션 정책 등 인프라
 ```
 SecurityFilterChain (app, 하나)
   ├─ StrictHttpFirewall / CorsFilter
-  ├─ JwtAuthenticationFilter       인증 + 경로 허용 목록 + 관리자 발급처 (예전 gateway 역할)
+  ├─ SessionAuthenticationFilter   인증 + 경로 허용 목록 + 사이트 구분 (예전 gateway 역할)
   └─ authorizeHttpRequests: anyRequest().permitAll()   (판정은 필터와 인터셉터가 끝낸다)
 HandlerInterceptor
   └─ AuthorizeHandlerInterceptor + @Authorize           인가 (카테고리·권한·이메일 인증)
 ```
 
-- **회원 정보는 토큰에서만 만든다.** 예전 MSA는 gateway가 넣은 `X-User-*` 헤더를 하위 서비스가 그대로 믿었습니다. 모놀리스에서는 앱의 모든 핸들러가 8080에 열리므로 헤더 신뢰 경로(`MemberPrincipalExtractFilter`, 컨트롤러의 `@RequestHeader("X-User-Id")`)를 없앴습니다. 컨트롤러는 `@CurrentMember MemberPrincipal`로만 받습니다(`WebSurfaceArchitectureTest`가 강제).
+- **회원 정보는 로그인 세션에서만 만든다.** 예전 MSA는 gateway가 넣은 `X-User-*` 헤더를 하위 서비스가 그대로 믿었습니다. 모놀리스에서는 앱의 모든 핸들러가 8080에 열리므로 헤더 신뢰 경로(`MemberPrincipalExtractFilter`, 컨트롤러의 `@RequestHeader("X-User-Id")`)를 없앴습니다. 컨트롤러는 `@CurrentMember MemberPrincipal`로만 받습니다(`WebSurfaceArchitectureTest`가 강제).
 - **인증 필터는 빈으로 등록하지 않는다.** 빈이면 Spring Boot가 서블릿 필터로도 등록해 체인 밖에서 한 번 더 돕니다.
-- **관리자 API는 2중 방어.** 인증 필터의 발급처 검사 + 모든 관리자 핸들러의 `@Authorize`(테스트로 누락 방지).
+- **관리자 API는 2중 방어.** 인증 필터의 사이트 검사 + 모든 관리자 핸들러의 `@Authorize`(테스트로 누락 방지).
 
 **AOP 대신 HandlerInterceptor를 사용하는 이유**
 
@@ -250,7 +223,7 @@ AOP(`@Around`)는 내부적으로 `RequestContextHolder`(ThreadLocal 기반)를 
 | 필드 | 주입 주체 | 설명 |
 |------|-----------|------|
 | `requestId` | `MdcLoggingFilter` | HTTP 요청 단위 고유 ID (`X-Request-ID` 헤더 또는 UUID 자동 생성, 응답 헤더로도 반환) |
-| `memberId` | `JwtAuthenticationFilter` | 토큰 검증에 성공한 회원 ID. 클라이언트 헤더로는 바뀌지 않는다. 요청 끝에 `MdcLoggingFilter`가 제거 |
+| `memberId` | `SessionAuthenticationFilter` | 로그인한 회원 ID. 클라이언트 헤더로는 바뀌지 않는다. 요청 끝에 `MdcLoggingFilter`가 제거 |
 
 ### 실제 사용법
 
@@ -291,7 +264,7 @@ CompletableFuture.runAsync(MdcContextUtil.wrap {
 | 파일 | 역할 |
 |------|------|
 | `common/logging/MdcLoggingFilter.kt` | requestId MDC 주입, 요청 끝에 MDC 정리 |
-| `app/security/JwtAuthenticationFilter.kt` | 검증된 회원 ID → MDC `memberId` |
+| `app/security/SessionAuthenticationFilter.kt` | 로그인한 회원 ID → MDC `memberId` |
 | `common/logging/MdcContextUtil.kt` | 수동 비동기 MDC 전파 유틸 (`wrap(Runnable)`, `wrap(Callable)`) |
 | `common/core/aop/AsyncMdcAspect.kt` | `@Async` 자동 MDC 전파 Aspect |
 | `common/configuration/ThreadPoolConfig.kt` | MDC `TaskDecorator` + 기본 Executor (`AsyncConfigurer`) |
@@ -363,11 +336,12 @@ Prometheus, Tempo, Loki, Alloy, Grafana는 현재 Compose 구성에 포함하지
 - **단점**: 한 모듈의 메모리 누수·스레드 고갈이 전체 API를 멈춘다. Bulkhead 퍼밋도 공유한다
 - **회수 시점**: 특정 모듈만 따로 확장해야 하거나 장애 격리가 필요해지면, 그 모듈의 포트 어댑터를 HTTP 구현으로 바꾸고 별도 실행 모듈로 분리한다(스키마·URL은 이미 분리돼 있음)
 
-### 2. Access Token 무상태 (권한 반영 지연)
+### 2. 로그인 세션을 Valkey에 둔다 (즉시 로그아웃 vs Valkey 의존)
 
-- **선택**: TTL 일반 60분·관리자 15분 + Redis 블랙리스트 없음
-- **단점**: 권한 박탈/계정 정지가 토큰 만료까지 지연된다(관리자 토큰 갱신은 iam이 거부)
-- **회수 시점**: 즉시 반영이 필요해지면 `JwtProvider`에 `jti` 블랙리스트 또는 `iat` 비교 로직 추가
+- **선택**: JWT 대신 Spring Session + Valkey (2026-12 전환)
+- **장점**: 로그아웃·정지·비밀번호 변경이 바로 적용되고, 토큰 갱신·재사용 감지를 직접 만들지 않아도 된다
+- **단점**: Valkey가 꺼져 있으면 앱이 시작되지 않고, 실행 중 꺼지면 로그인이 필요한 API가 모두 503이 된다(공개 API는 동작)
+- **회수 시점**: Valkey 단일 장애가 문제가 되면 복제본을 두거나 관리형(ElastiCache)으로 옮긴다
 
 ### 3. Bulkhead는 Semaphore 카운터 (Hikari pool과 자동 동기화 X)
 
@@ -391,7 +365,7 @@ Prometheus, Tempo, Loki, Alloy, Grafana는 현재 Compose 구성에 포함하지
 
 ### 7. AWS Aurora / Secrets Manager 통합 미적용
 
-- `JWT_SECRET` 등 시크릿이 환경변수(`.env`) 의존
+- `POSTGRES_PASSWORD`·`REDIS_PASSWORD` 등 시크릿이 환경변수(`.env`) 의존
 
 ### 8. 부하/내구성 테스트 도구 미포함
 

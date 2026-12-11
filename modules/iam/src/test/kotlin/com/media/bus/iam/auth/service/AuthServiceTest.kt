@@ -4,18 +4,17 @@ import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.NoAuthenticationException
 import com.media.bus.common.exceptions.NoAuthorizationException
 import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.contract.security.JwtProvider
-import com.media.bus.contract.security.TokenAudience
+import com.media.bus.contract.security.LoginSite
+import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.iam.auth.dto.*
 import com.media.bus.iam.auth.guard.PasswordResetValidator
 import com.media.bus.iam.auth.guard.RegisterRequestValidator
-import com.media.bus.iam.auth.repository.RolePermissionRepository
 import com.media.bus.iam.auth.repository.RoleRepository
 import com.media.bus.iam.auth.result.AuthResult
+import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.iam.member.repository.MemberRepository
-import io.jsonwebtoken.Claims
 import io.mockk.*
 import io.mockk.impl.annotations.InjectMockKs
 import io.mockk.impl.annotations.MockK
@@ -26,8 +25,6 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.EnumSource
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.data.redis.core.ValueOperations
 import org.springframework.security.crypto.password.PasswordEncoder
@@ -42,11 +39,7 @@ class AuthServiceTest {
 
     @MockK private lateinit var passwordEncoder: PasswordEncoder
 
-    @MockK private lateinit var jwtProvider: JwtProvider
-
     @MockK private lateinit var redisTemplate: StringRedisTemplate
-
-    @MockK private lateinit var rolePermissionRepository: RolePermissionRepository
 
     @MockK private lateinit var roleRepository: RoleRepository
 
@@ -55,6 +48,10 @@ class AuthServiceTest {
     @MockK private lateinit var passwordResetValidator: PasswordResetValidator
 
     @MockK private lateinit var roleResolutionService: RoleResolutionService
+
+    @MockK private lateinit var memberPrincipalService: MemberPrincipalService
+
+    @MockK private lateinit var loginSessionService: LoginSessionService
 
     @MockK(relaxed = true) private lateinit var auditLogService: com.media.bus.iam.audit.service.AuditLogService
 
@@ -89,32 +86,18 @@ class AuthServiceTest {
 
         @Test
         fun `정상 로그인`() {
-            val member = mockMember()
-            every { memberRepository.findByLoginId("testuser") } returns member
-            every { passwordEncoder.matches("Password123!", "encodedPassword") } returns true
-            every { roleResolutionService.resolveMemberType(testMemberId) } returns MemberType.MEMBER
-            every { rolePermissionRepository.findPermissionNamesByRoleName("MEMBER") } returns setOf("READ")
-            every { jwtProvider.generateAccessToken(any(), any()) } returns "accessToken"
-            every {
-                jwtProvider.generateRefreshToken(
-                    memberId = eq(testMemberIdStr),
-                    sessionId = any(),
-                    deviceInfo = any(),
-                    ip = any(),
-                )
-            } returns "refreshToken"
+            val member = givenValidCredential(MemberType.MEMBER)
+            val principal = MemberPrincipal(testMemberId, MemberType.MEMBER, true, emptySet(), LoginSite.USER)
+            every { memberPrincipalService.create(member, MemberType.MEMBER, LoginSite.USER) } returns principal
 
-            val result = authService.login(loginRequest)
-
-            assertThat(result.accessToken).isEqualTo("accessToken")
-            assertThat(result.refreshToken).isEqualTo("refreshToken")
+            assertThat(authService.login(loginRequest, LoginSite.USER)).isEqualTo(principal)
         }
 
         @Test
         fun `존재하지 않는 아이디`() {
             every { memberRepository.findByLoginId("testuser") } returns null
 
-            assertThatThrownBy { authService.login(loginRequest) }
+            assertThatThrownBy { authService.login(loginRequest, LoginSite.USER) }
                 .isInstanceOf(NoAuthenticationException::class.java)
         }
 
@@ -124,7 +107,7 @@ class AuthServiceTest {
             every { memberRepository.findByLoginId("testuser") } returns member
             every { passwordEncoder.matches("Password123!", "encodedPassword") } returns false
 
-            assertThatThrownBy { authService.login(loginRequest) }
+            assertThatThrownBy { authService.login(loginRequest, LoginSite.USER) }
                 .isInstanceOf(NoAuthenticationException::class.java)
         }
 
@@ -134,7 +117,7 @@ class AuthServiceTest {
             every { memberRepository.findByLoginId("testuser") } returns member
             every { passwordEncoder.matches("Password123!", "encodedPassword") } returns true
 
-            assertThatThrownBy { authService.login(loginRequest) }
+            assertThatThrownBy { authService.login(loginRequest, LoginSite.USER) }
                 .isInstanceOf(NoAuthenticationException::class.java)
         }
 
@@ -144,49 +127,45 @@ class AuthServiceTest {
             every { memberRepository.findByLoginId("testuser") } returns member
             every { passwordEncoder.matches("Password123!", "encodedPassword") } returns true
 
-            assertThatThrownBy { authService.login(loginRequest) }
+            assertThatThrownBy { authService.login(loginRequest, LoginSite.USER) }
                 .isInstanceOf(NoAuthenticationException::class.java)
         }
 
-        private fun givenValidCredential(memberType: MemberType) {
-            every { memberRepository.findByLoginId("testuser") } returns mockMember()
+        private fun givenValidCredential(memberType: MemberType): MemberEntity {
+            val member = mockMember()
+            every { memberRepository.findByLoginId("testuser") } returns member
             every { passwordEncoder.matches("Password123!", "encodedPassword") } returns true
             every { roleResolutionService.resolveMemberType(testMemberId) } returns memberType
+            return member
         }
 
         @Test
         fun `관리자 계정의 일반 사이트 로그인 거부`() {
             givenValidCredential(MemberType.ADMIN_MASTER)
 
-            assertThatThrownBy { authService.login(loginRequest, audience = TokenAudience.USER) }
+            assertThatThrownBy { authService.login(loginRequest, LoginSite.USER) }
                 .isInstanceOf(NoAuthorizationException::class.java)
                 .extracting("result").isEqualTo(AuthResult.ADMIN_SITE_LOGIN_REQUIRED)
-            verify(exactly = 0) { jwtProvider.generateAccessToken(any(), any(), any()) }
+            verify(exactly = 0) { memberPrincipalService.create(any(), any(), any()) }
         }
 
         @Test
         fun `일반 계정의 관리자 사이트 로그인 거부`() {
             givenValidCredential(MemberType.BUSINESS)
 
-            assertThatThrownBy { authService.login(loginRequest, audience = TokenAudience.ADMIN) }
+            assertThatThrownBy { authService.login(loginRequest, LoginSite.ADMIN) }
                 .isInstanceOf(NoAuthorizationException::class.java)
                 .extracting("result").isEqualTo(AuthResult.ADMIN_ACCOUNT_REQUIRED)
-            verify(exactly = 0) { jwtProvider.generateAccessToken(any(), any(), any()) }
+            verify(exactly = 0) { memberPrincipalService.create(any(), any(), any()) }
         }
 
         @Test
-        fun `관리자 로그인 발급처`() {
-            givenValidCredential(MemberType.ADMIN_USER)
-            every { rolePermissionRepository.findPermissionNamesByRoleName("ADMIN_USER") } returns setOf("READ")
-            every { jwtProvider.generateAccessToken(any(), any(), TokenAudience.ADMIN) } returns "adminAccess"
-            every {
-                jwtProvider.generateRefreshToken(any(), any(), any(), any(), TokenAudience.ADMIN)
-            } returns "adminRefresh"
+        fun `관리자 계정은 관리자 사이트로 로그인한다`() {
+            val member = givenValidCredential(MemberType.ADMIN_USER)
+            val principal = MemberPrincipal(testMemberId, MemberType.ADMIN_USER, true, emptySet(), LoginSite.ADMIN)
+            every { memberPrincipalService.create(member, MemberType.ADMIN_USER, LoginSite.ADMIN) } returns principal
 
-            val result = authService.login(loginRequest, audience = TokenAudience.ADMIN)
-
-            assertThat(result.accessToken).isEqualTo("adminAccess")
-            assertThat(result.refreshToken).isEqualTo("adminRefresh")
+            assertThat(authService.login(loginRequest, LoginSite.ADMIN)).isEqualTo(principal)
         }
     }
 
@@ -213,136 +192,6 @@ class AuthServiceTest {
 
             assertThatThrownBy { authService.verifyEmail("invalid-token") }
                 .isInstanceOf(NoAuthenticationException::class.java)
-        }
-    }
-
-    @Nested
-    @DisplayName("refreshAccessToken")
-    inner class RefreshAccessToken {
-
-        @Test
-        fun `정상 갱신`() {
-            val claims = mockk<Claims>()
-            every { claims.subject } returns testMemberIdStr
-            every { claims[com.media.bus.contract.security.JwtProvider.SESSION_ID_CLAIM] } returns "session-A"
-            every { claims.audience } returns setOf("USER")
-            every { jwtProvider.tryParseClaims("refreshToken") } returns claims
-            every { jwtProvider.validateRefreshToken(testMemberIdStr, "session-A", "refreshToken") } returns true
-
-            val member = mockMember()
-            every { memberRepository.findById(testMemberId) } returns member
-            every { roleResolutionService.resolveMemberType(testMemberId) } returns MemberType.MEMBER
-            every { rolePermissionRepository.findPermissionNamesByRoleName("MEMBER") } returns setOf("READ")
-            every { jwtProvider.generateAccessToken(any(), any()) } returns "newAccess"
-            every {
-                jwtProvider.generateRefreshToken(
-                    memberId = eq(testMemberIdStr),
-                    sessionId = eq("session-A"),
-                    deviceInfo = any(),
-                    ip = any(),
-                )
-            } returns "newRefresh"
-
-            val result = authService.refreshAccessToken("refreshToken", TokenAudience.USER)
-
-            assertThat(result.accessToken).isEqualTo("newAccess")
-            assertThat(result.refreshToken).isEqualTo("newRefresh")
-        }
-
-        @Test
-        fun `파싱 실패`() {
-            every { jwtProvider.tryParseClaims("badToken") } returns null
-
-            assertThatThrownBy { authService.refreshAccessToken("badToken", TokenAudience.USER) }
-                .isInstanceOf(NoAuthenticationException::class.java)
-        }
-
-        @Test
-        fun `Redis 불일치`() {
-            val claims = mockk<Claims>()
-            every { claims.subject } returns testMemberIdStr
-            every { claims[com.media.bus.contract.security.JwtProvider.SESSION_ID_CLAIM] } returns "session-X"
-            every { claims.audience } returns setOf("USER")
-            every { jwtProvider.tryParseClaims("stolenToken") } returns claims
-            every { jwtProvider.validateRefreshToken(testMemberIdStr, "session-X", "stolenToken") } returns false
-
-            assertThatThrownBy { authService.refreshAccessToken("stolenToken", TokenAudience.USER) }
-                .isInstanceOf(NoAuthenticationException::class.java)
-        }
-
-        private fun refreshClaims(audience: Set<String>?): Claims {
-            val claims = mockk<Claims>()
-            every { claims.subject } returns testMemberIdStr
-            every { claims[com.media.bus.contract.security.JwtProvider.SESSION_ID_CLAIM] } returns "session-A"
-            every { claims.audience } returns audience
-            every { jwtProvider.tryParseClaims("refreshToken") } returns claims
-            return claims
-        }
-
-        @Test
-        fun `발급처 불일치`() {
-            refreshClaims(setOf("USER"))
-
-            assertThatThrownBy { authService.refreshAccessToken("refreshToken", TokenAudience.ADMIN) }
-                .isInstanceOf(NoAuthenticationException::class.java)
-                .extracting("result").isEqualTo(AuthResult.TOKEN_AUDIENCE_MISMATCH)
-            verify(exactly = 0) { jwtProvider.validateRefreshToken(any(), any(), any()) }
-        }
-
-        @Test
-        fun `구버전 토큰은 관리자 갱신 불가`() {
-            refreshClaims(null)
-
-            assertThatThrownBy { authService.refreshAccessToken("refreshToken", TokenAudience.ADMIN) }
-                .isInstanceOf(NoAuthenticationException::class.java)
-                .extracting("result").isEqualTo(AuthResult.TOKEN_AUDIENCE_MISMATCH)
-        }
-
-        @Test
-        fun `역할 변경 후 갱신 거부`() {
-            refreshClaims(setOf("ADMIN"))
-            every { jwtProvider.validateRefreshToken(testMemberIdStr, "session-A", "refreshToken") } returns true
-            every { memberRepository.findById(testMemberId) } returns mockMember()
-            every { roleResolutionService.resolveMemberType(testMemberId) } returns MemberType.MEMBER
-            every { jwtProvider.deleteSession(testMemberIdStr, "session-A") } just Runs
-
-            assertThatThrownBy { authService.refreshAccessToken("refreshToken", TokenAudience.ADMIN) }
-                .isInstanceOf(NoAuthenticationException::class.java)
-                .extracting("result").isEqualTo(AuthResult.TOKEN_AUDIENCE_MISMATCH)
-            verify { jwtProvider.deleteSession(testMemberIdStr, "session-A") }
-        }
-
-        @ParameterizedTest
-        @EnumSource(MemberStatus::class, names = ["ACTIVE"], mode = EnumSource.Mode.EXCLUDE)
-        fun `활성 상태가 아닌 회원은 갱신을 거절하고 세션을 모두 지운다`(status: MemberStatus) {
-            refreshClaims(setOf("USER"))
-            every { jwtProvider.validateRefreshToken(testMemberIdStr, "session-A", "refreshToken") } returns true
-            every { memberRepository.findById(testMemberId) } returns mockMember(status = status)
-            every { jwtProvider.deleteRefreshToken(testMemberIdStr) } just Runs
-
-            assertThatThrownBy { authService.refreshAccessToken("refreshToken", TokenAudience.USER) }
-                .isInstanceOf(NoAuthenticationException::class.java)
-            verify { jwtProvider.deleteRefreshToken(testMemberIdStr) }
-            verify(exactly = 0) { jwtProvider.generateAccessToken(any(), any(), any()) }
-            verify(exactly = 0) { jwtProvider.generateRefreshToken(any(), any(), any(), any(), any()) }
-        }
-
-        @Test
-        fun `관리자 갱신 발급처 유지`() {
-            refreshClaims(setOf("ADMIN"))
-            every { jwtProvider.validateRefreshToken(testMemberIdStr, "session-A", "refreshToken") } returns true
-            every { memberRepository.findById(testMemberId) } returns mockMember()
-            every { roleResolutionService.resolveMemberType(testMemberId) } returns MemberType.ADMIN_MASTER
-            every { rolePermissionRepository.findPermissionNamesByRoleName("ADMIN_MASTER") } returns setOf("MANAGE")
-            every { jwtProvider.generateAccessToken(any(), any(), TokenAudience.ADMIN) } returns "adminAccess"
-            every {
-                jwtProvider.generateRefreshToken(testMemberIdStr, "session-A", any(), any(), TokenAudience.ADMIN)
-            } returns "adminRefresh"
-
-            val result = authService.refreshAccessToken("refreshToken", TokenAudience.ADMIN)
-
-            assertThat(result.accessToken).isEqualTo("adminAccess")
-            assertThat(result.refreshToken).isEqualTo("adminRefresh")
         }
     }
 
@@ -405,24 +254,6 @@ class AuthServiceTest {
         }
     }
 
-    @Test
-    fun `logout 세션 단위`() {
-        every { jwtProvider.deleteSession(testMemberIdStr, "session-A") } just Runs
-
-        authService.logout(testMemberIdStr, "session-A")
-
-        verify { jwtProvider.deleteSession(testMemberIdStr, "session-A") }
-        verify(exactly = 0) { jwtProvider.deleteRefreshToken(any()) }
-    }
-
-    @Test
-    fun `logout 세션 id 없음`() {
-        authService.logout(testMemberIdStr, null)
-
-        verify(exactly = 0) { jwtProvider.deleteRefreshToken(any()) }
-        verify(exactly = 0) { jwtProvider.deleteSession(any(), any()) }
-    }
-
     @Nested
     @DisplayName("비밀번호 초기화")
     inner class PasswordReset {
@@ -478,13 +309,13 @@ class AuthServiceTest {
             every { memberRepository.findById(testMemberId) } returns member
             every { passwordEncoder.encode("NewPass123!") } returns "newEncodedPassword"
             every { redisTemplate.delete("password-reset:reset-token") } returns true
-            every { jwtProvider.deleteRefreshToken(testMemberIdStr) } just Runs
+            every { loginSessionService.endAll(testMemberId) } just Runs
 
             assertThatNoException().isThrownBy { authService.confirmPasswordReset(request) }
 
             verify { member.changePassword("newEncodedPassword") }
             verify { redisTemplate.delete("password-reset:reset-token") }
-            verify { jwtProvider.deleteRefreshToken(testMemberIdStr) }
+            verify { loginSessionService.endAll(testMemberId) }
         }
 
         @Test
@@ -517,12 +348,12 @@ class AuthServiceTest {
             every { passwordEncoder.matches("Current123!", "encodedCurrent") } returns true
             every { passwordEncoder.matches("NewPass123!", "encodedCurrent") } returns false
             every { passwordEncoder.encode("NewPass123!") } returns "encodedNew"
-            every { jwtProvider.deleteRefreshToken(testMemberIdStr) } just Runs
+            every { loginSessionService.endAll(testMemberId) } just Runs
 
             assertThatNoException().isThrownBy { authService.changePassword(testMemberIdStr, request) }
 
             verify { member.changePassword("encodedNew") }
-            verify { jwtProvider.deleteRefreshToken(testMemberIdStr) }
+            verify { loginSessionService.endAll(testMemberId) }
         }
 
         @Test
@@ -538,7 +369,7 @@ class AuthServiceTest {
                 })
 
             verify(exactly = 0) { member.changePassword(any()) }
-            verify(exactly = 0) { jwtProvider.deleteRefreshToken(any()) }
+            verify(exactly = 0) { loginSessionService.endAll(any()) }
         }
 
         @Test
@@ -555,7 +386,7 @@ class AuthServiceTest {
                 })
 
             verify(exactly = 0) { member.changePassword(any()) }
-            verify(exactly = 0) { jwtProvider.deleteRefreshToken(any()) }
+            verify(exactly = 0) { loginSessionService.endAll(any()) }
         }
 
         @Test
@@ -569,7 +400,7 @@ class AuthServiceTest {
 
     @Nested
     @DisplayName("reactivate 사이트 규칙")
-    inner class ReactivateAudience {
+    inner class ReactivateSite {
 
         private val request = LoginRequest(loginId = "testuser", password = "Password123!")
 
@@ -585,7 +416,7 @@ class AuthServiceTest {
         fun `관리자 일반 재활성화 거부`() {
             val member = givenInactive(MemberType.ADMIN_MASTER)
 
-            assertThatThrownBy { authService.reactivate(request, audience = TokenAudience.USER) }
+            assertThatThrownBy { authService.reactivate(request, LoginSite.USER) }
                 .isInstanceOf(NoAuthorizationException::class.java)
                 .extracting("result").isEqualTo(AuthResult.ADMIN_SITE_LOGIN_REQUIRED)
             verify(exactly = 0) { member.reactivate() }
@@ -595,7 +426,7 @@ class AuthServiceTest {
         fun `일반 계정 관리자 재활성화 거부`() {
             val member = givenInactive(MemberType.MEMBER)
 
-            assertThatThrownBy { authService.reactivate(request, audience = TokenAudience.ADMIN) }
+            assertThatThrownBy { authService.reactivate(request, LoginSite.ADMIN) }
                 .isInstanceOf(NoAuthorizationException::class.java)
                 .extracting("result").isEqualTo(AuthResult.ADMIN_ACCOUNT_REQUIRED)
             verify(exactly = 0) { member.reactivate() }

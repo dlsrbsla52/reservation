@@ -18,7 +18,7 @@ Base package: `com.media.bus.stop`
 ## Dependencies
 
 - `modules/common` — 공통 인프라 (예외 처리, 응답 래핑, 입력 검증 `InputValidator`, Bulkhead)
-- `modules/auth-contract` — JWT 토큰 검증 (`JwtProvider`), `MemberPrincipal`, `MemberType`
+- `modules/auth-contract` — `MemberPrincipal`, `MemberType`, `@Authorize`
 
 ## Database
 

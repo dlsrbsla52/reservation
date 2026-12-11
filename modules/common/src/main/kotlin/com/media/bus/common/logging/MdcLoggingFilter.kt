@@ -12,7 +12,7 @@ import java.util.*
  *
  * 주입 필드:
  *   - `requestId` -- X-Request-ID 요청 헤더 값, 없으면 UUID v4 생성
- *   - `memberId` -- 이 필터는 넣지 않는다. 인증 필터가 토큰 검증에 성공한 뒤 [MDC_MEMBER_ID]로 넣고,
+ *   - `memberId` -- 이 필터는 넣지 않는다. 인증 필터가 로그인 세션을 확인한 뒤 [MDC_MEMBER_ID]로 넣고,
  *     이 필터(가장 바깥)의 `finally`가 지운다. 그래야 `AccessLoggingFilter`의 `ACCESS` 로그에도 회원 ID가 남는다.
  *
  * 예전에는 gateway가 넣어 준 `X-User-Id` 헤더를 그대로 MDC에 넣었다. 이 필터는 Spring Security보다 먼저 실행되므로,
