@@ -186,6 +186,8 @@ class InputLimitTest {
         @ParameterizedTest
         @CsvSource("/api/v1/reservation/me", "/api/v1/contract/me", "/api/v1/admin/members")
         fun `음수 페이지는 첫 페이지로, 큰 크기는 100건으로 줄이고 큰 페이지 번호도 오류가 아니다`(path: String) {
+            saveMembers(100)
+
             val normalized = page("$path?page=-1&size=100000")
             assertThat(normalized.path("pageNum").asInt()).isZero()
             assertThat(normalized.path("pageRows").asInt()).isEqualTo(100)
@@ -196,16 +198,19 @@ class InputLimitTest {
 
         @Test
         fun `관리자 회원 검색은 100건까지만 준다`() {
-            TransactionTemplate(transactionManager).executeWithoutResult {
-                val role = role(MemberType.MEMBER)
-                val prefix = "bulk_${UUID.randomUUID().toString().take(6)}"
-                repeat(101) {
-                    val id = "${prefix}_$it"
-                    MemberRoleEntity.create(MemberEntity.create(id, "encoded", "$id@example.com", "01012345678", null, "홍길동"), role)
-                }
-            }
+            saveMembers(101)
 
             assertThat(page("/api/v1/admin/members/search?keyword=bulk_")).hasSize(100)
+        }
+
+        /** 다른 테스트가 만든 역할 없는 회원이 첫 페이지에 섞이지 않게, 역할이 있는 회원을 가장 최근에 만든다. */
+        private fun saveMembers(count: Int) = TransactionTemplate(transactionManager).executeWithoutResult {
+            val role = role(MemberType.MEMBER)
+            val prefix = "bulk_${UUID.randomUUID().toString().take(6)}"
+            repeat(count) {
+                val id = "${prefix}_$it"
+                MemberRoleEntity.create(MemberEntity.create(id, "encoded", "$id@example.com", "01012345678", null, "홍길동"), role)
+            }
         }
 
         private fun page(path: String): JsonNode {
