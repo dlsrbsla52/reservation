@@ -42,12 +42,14 @@ class ProdSecretsTest {
     fun `운영 프로필은 Secrets Manager의 값을 쓴다`() {
         givenSecret(
             "DB_HOST" to "db.internal", "DB_PASSWORD" to "db-secret", "REDIS_PASSWORD" to "redis-secret",
-            "iam.rate-limit.login-ip.count" to "0",
+            "DB_OWNER_USERNAME" to "owner", "DB_OWNER_PASSWORD" to "owner-secret", "iam.rate-limit.login-ip.count" to "0",
         )
 
         run("prod").use {
             assertThat(it.environment.getProperty("spring.datasource.password")).isEqualTo("db-secret")
             assertThat(it.environment.getProperty("spring.datasource.url")).contains("//db.internal:")
+            assertThat(it.environment.getProperty("spring.liquibase.user")).isEqualTo("owner")
+            assertThat(it.environment.getProperty("spring.liquibase.password")).isEqualTo("owner-secret")
             assertThat(it.environment.getProperty("spring.data.redis.password")).isEqualTo("redis-secret")
             assertThat(it.environment.getProperty("iam.rate-limit.login-ip.count")).isEqualTo("0")
             assertThat(it.environment.getProperty("cookie.secure")).isEqualTo("true")

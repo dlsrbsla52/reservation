@@ -40,6 +40,20 @@
 - 운영 DB로 Aurora PostgreSQL을 채택하면 Compose의 로컬 DB 주소를 클러스터 엔드포인트로 바꾸고, 선택한 엔진 버전에서 Liquibase와 PostgreSQL 확장 호환성, TLS 인증서 검증, 백업 복원을 확인한다. Valkey 운영 방식은 컨테이너 또는 ElastiCache 중 별도로 결정한다.
 - 운영 값은 앱이 시작할 때 Secrets Manager의 비밀 `bus/prod`에서 직접 읽는다(`application-prod.yml`).
 
+### DB 계정
+
+앱을 처음 띄우기 전, 빈 운영 DB에서 [`create-db-accounts.sql`](../infra/create-db-accounts.sql)을 한 번 실행한다. 테이블을 만드는 계정(`bus_owner`)과 앱이 쓰는 계정(`bus_app`)을 나눠, 앱이 뚫려도 테이블을 지우거나 감사 로그를 고치지 못하게 한다. 앱이 먼저 떠서 스키마가 생긴 DB에는 쓸 수 없다.
+
+### 이미지
+
+1. `docker build --pull --no-cache --platform linux/arm64 -t bus-app:<커밋> .`으로 만든다. 캐시를 쓰면 새로 나온 보안 패치가 빠진다.
+2. 배포 전에 취약점을 검사해 심각(CRITICAL)·높음(HIGH)이 0건인지 확인한다. 검사 도구에는 Docker 소켓 대신 이미지 파일만 넘긴다.
+
+```bash
+docker save bus-app:<커밋> -o app.tar
+docker run --rm -v "$PWD/app.tar:/app.tar:ro" aquasec/trivy:0.77.0 image --input /app.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1
+```
+
 ### 운영 값 준비
 
 1. Secrets Manager에 `bus/prod`를 만들고 아래 값을 JSON으로 넣는다. 로컬 값을 재사용하지 않는다.
@@ -48,10 +62,12 @@
 
 | 이름 | 필수 | 내용 |
 | --- | --- | --- |
-| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` | O | DB 접속. 기본값은 로컬용이다 |
+| `DB_HOST`, `DB_PORT`, `DB_NAME` | O | DB 주소. 기본값은 로컬용이다 |
+| `DB_USERNAME`, `DB_PASSWORD` | O | 앱 계정 `bus_app` |
+| `DB_OWNER_USERNAME`, `DB_OWNER_PASSWORD` | O | 테이블을 만드는 계정 `bus_owner`. 시작할 때 Liquibase만 쓴다 |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | O | Valkey 접속 |
 | `CORS_ALLOWED_ORIGIN` | O | `https://www.mbus.co.kr` |
-| `TRUSTED_PROXIES` | O | 리버스 프록시 IP 하나(정규식). 빠지면 모든 방문자가 같은 IP로 세어져 로그인이 1분 20회로 막힌다 |
+| `TRUSTED_PROXIES` | O | 앱이 보는 리버스 프록시 IP 하나(정규식). 프록시가 같은 서버에 있고 앱이 컨테이너면 Docker 게이트웨이 IP(예: `172\.18\.0\.1`)다. 빠지면 모든 방문자가 같은 IP로 세어져 로그인이 1분 20회로 막힌다 |
 | `SEOUL_API_KEY`, `CONTENT_STORAGE_*` | | 정류소 일괄 등록, 이미지 저장소 |
 | `iam.rate-limit.login-ip.count` 등 | | 호출 한도를 급히 풀 때만 `"0"` |
 

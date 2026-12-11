@@ -9,6 +9,9 @@ spring:
         static: ap-northeast-2
       secretsmanager:
         enabled: true
+  liquibase: # 테이블을 만드는 계정. 앱이 평소에 쓰는 계정(DB_USERNAME)은 데이터만 읽고 쓴다(docs/infra/create-db-accounts.sql)
+    user: ${DB_OWNER_USERNAME}
+    password: ${DB_OWNER_PASSWORD}
   data:
     redis:
       password: ${REDIS_PASSWORD} # 로그인 세션이 들어 있으므로 비밀번호 없이 연결하지 않는다

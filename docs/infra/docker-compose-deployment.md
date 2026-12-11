@@ -5,7 +5,7 @@
 
 ## 구성 개요
 
-운영 배포의 기본 파일은 루트의 `docker-compose.yml`이다. DB/Valkey는 외부에 직접 노출하지 않고, 외부에는 `app`의 8080만 연다.
+운영 배포의 기본 파일은 루트의 `docker-compose.yml`이다. DB/Valkey는 외부에 직접 노출하지 않고, `app`의 8080도 서버 자신(127.0.0.1)에게만 연다. 외부 요청은 같은 서버의 HTTPS 리버스 프록시가 받아 넘긴다.
 
 | 컴포넌트 | 서비스명 | 외부 노출 | 용도 |
 |----------|----------|-----------|------|
@@ -19,7 +19,7 @@ Actuator는 컨테이너 안 `127.0.0.1:8081`에만 열린다. compose healthche
 
 | 파일 | 용도 |
 |------|------|
-| `docker-compose.yml` | 단일 서버 운영 배포용. DB/Valkey는 내부망 전용, app 8080만 공개. `mem_limit: 1g`, `-Xmx640m` |
+| `docker-compose.yml` | 단일 서버 운영 배포용. DB/Valkey는 내부망 전용, app 8080은 127.0.0.1에만 공개. `mem_limit: 1g`, `-Xmx640m` |
 | `docker-compose-local.yml` | 로컬 전체 스택 실행용. 운영과 같은 토폴로지지만 DB/Valkey/디버그 포트를 호스트에 노출, `local` 프로필 |
 
 ## 운영 환경 변수
@@ -128,6 +128,6 @@ docker compose -f docker-compose-local.yml up -d database valkey rustfs rustfs-i
 
 ## 운영 주의사항
 
-- 서버 보안 그룹 또는 방화벽에서는 기본적으로 `8080`만 열고, PostgreSQL/Valkey 포트는 열지 않는다.
+- 서버 보안 그룹에서는 리버스 프록시의 443만 열고, 8080·PostgreSQL·Valkey 포트는 열지 않는다.
 - `postgres_data`, `valkey_data`는 Docker named volume으로 유지된다. compose 프로젝트 이름을 바꾸면 새 빈 볼륨이 생기니 바꾸지 않는다. 데이터를 지울 때만 `docker compose down -v`를 사용한다.
 - 단일 서버·단일 JVM 구성은 단순하고 저렴하지만, 서버나 JVM 장애가 전체 장애로 이어진다. 운영 중요도가 올라가면 DB 백업(`docs/infra/postgres-backup-plan.md`), 볼륨 스냅샷, 이미지 태그 고정, 배포 롤백 절차를 마련한다.
