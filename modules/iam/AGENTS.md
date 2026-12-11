@@ -76,6 +76,7 @@ modules/iam/src/main/kotlin/com/media/bus/iam/
 
 - 관리자 계정은 일반 로그인(`/api/v1/auth/login`)과 재활성화를 쓸 수 없다(403 `A0019`). 관리자 로그인은 관리자 계정만 받는다(403 `A0020`).
 - 갱신 API는 refresh 토큰의 `aud`가 자기 사이트와 다르거나, 세션 중 역할이 바뀌어 사이트 규칙에 어긋나면 401 `A0021`로 재로그인시킨다.
+- 갱신 API는 회원이 `ACTIVE`가 아니면 그 회원의 세션을 모두 지우고 401을 준다. 탈퇴·정지·비활성화·비밀번호 변경은 처리하면서 세션을 지운다. 이미 발급한 액세스 토큰은 만료까지 유효하다.
 - 로그아웃은 호출한 사이트의 refresh 쿠키로 세션 id를 찾아 그 세션만 지운다. 쿠키가 없으면 **세션을 지우지 않는다**(전체 삭제는 `revokeOtherSessions`나 관리자 강제 로그아웃 경로).
 - `/api/v1/admin` 하위 컨트롤러는 `@Authorize`가 필수다. `AdminControllerAuthorizeCoverageTest`가 누락을 막는다.
 

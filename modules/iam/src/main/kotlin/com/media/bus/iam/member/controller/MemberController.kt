@@ -45,9 +45,9 @@ class MemberController(
 
     /** 회원 정보 수정 2차 본인 인증 완료 후에만 호출 가능하다. */
     @Authorize
-    @Operation(summary = "회원 정보 수정", description = "회원 정보를 수정합니다.")
+    @Operation(summary = "회원 정보 수정", description = "전화번호를 수정합니다. 이메일은 변경할 수 없어 지금과 다른 값을 보내면 400(A0030)입니다.")
     @PostMapping("/modify")
-    fun modify(@CurrentMember member: MemberPrincipal, @RequestBody request: MemberModifyRequest): ApiResponse<Unit?> =
+    fun modify(@CurrentMember member: MemberPrincipal, @RequestBody @Valid request: MemberModifyRequest): ApiResponse<Unit?> =
         ApiResponse.success(memberService.modify(member.id.toString(), request))
 
     /** 회원 탈퇴. */

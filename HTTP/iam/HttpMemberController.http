@@ -26,8 +26,7 @@ POST {{domain-gateway}}/api/v1/member/modify
 Content-Type: application/json
 
 {
-  "phoneNumber": "",
-  "email": ""
+  "phoneNumber": "01012345678"
 }
 
 ### 회원 탈퇴
