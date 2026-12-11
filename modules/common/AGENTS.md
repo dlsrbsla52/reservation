@@ -53,6 +53,7 @@ hig:
 | `NoResourceFoundException` · `NoHandlerFoundException` (매핑 없는 경로) | 404 (`00280`) |
 | `HttpRequestMethodNotSupportedException` | 405 (`00281`, `Allow` 헤더) |
 | `HttpMediaTypeNotSupportedException` | 415 (`00282`) |
+| 1MB를 넘는 본문 (`app`의 `RequestBodyLimitFilter`) | 413 (`00283`) |
 | `BulkheadFullException` | 429 (`00270`, `Retry-After: 1`) |
 | `NoAuthenticationException` | 401 (로그는 WARN + 결과 코드만) |
 | `NoAuthorizationException` / `AccessDeniedException` | 403 |

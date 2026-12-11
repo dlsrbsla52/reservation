@@ -62,6 +62,7 @@ enum class CommonResult(
     ROUTE_NOT_FOUND_FAIL("00280", "요청한 경로를 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
     METHOD_NOT_ALLOWED_FAIL("00281", "지원하지 않는 요청 메서드입니다.", HttpStatus.METHOD_NOT_ALLOWED),
     UNSUPPORTED_MEDIA_TYPE_FAIL("00282", "지원하지 않는 요청 본문 형식입니다.", HttpStatus.UNSUPPORTED_MEDIA_TYPE),
+    CONTENT_TOO_LARGE_FAIL("00283", "요청 본문이 너무 큽니다.", HttpStatus.CONTENT_TOO_LARGE),
 
     // 외부 저장소(Valkey 등) 장애
     SERVICE_UNAVAILABLE_FAIL("00290", "일시적으로 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.", HttpStatus.SERVICE_UNAVAILABLE),

@@ -29,7 +29,7 @@ class ContractRepository {
             .where { predicate }
             .orderBy(ContractTable.createdAt to SortOrder.DESC)
             .limit(size)
-            .offset(start = (page * size).toLong())
+            .offset(start = page.toLong() * size)
             .map { ContractEntity.wrapRow(it) }
     }
 
@@ -112,6 +112,6 @@ class ContractRepository {
         ContractEntity.find { ContractTable.memberId eq memberId }
             .orderBy(ContractTable.createdAt to SortOrder.DESC)
             .limit(size)
-            .offset(start = (page * size).toLong())
+            .offset(start = page.toLong() * size)
             .toList()
 }

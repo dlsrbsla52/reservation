@@ -62,10 +62,10 @@ class MemberRepository {
         MemberTable.selectAll()
             .orderBy(MemberTable.createdAt to SortOrder.DESC)
             .limit(size)
-            .offset((page * size).toLong())
+            .offset(page.toLong() * size)
             .map { MemberEntity.wrapRow(it) }
 
-    /** loginId, email, memberName 키워드 검색 (전방 일치 LIKE — 인덱스 활용). */
+    /** loginId, email, memberName 키워드 검색 (전방 일치 LIKE — 인덱스 활용). 최근 가입한 순서로 100건까지만 준다. */
     fun searchByKeyword(keyword: String): List<MemberWithRole> {
         val pattern = startsWithPattern(keyword)
         return (MemberTable innerJoin MemberRoleTable innerJoin RoleTable)
@@ -75,6 +75,8 @@ class MemberRepository {
                     (MemberTable.email like pattern) or
                     (MemberTable.memberName like pattern)
             }
+            .orderBy(MemberTable.createdAt to SortOrder.DESC)
+            .limit(MAX_KEYWORD_RESULTS)
             .map { MemberWithRole(MemberEntity.wrapRow(it), it[RoleTable.name]) }
     }
 
@@ -140,5 +142,9 @@ class MemberRepository {
     private fun startsWithPattern(keyword: String): LikePattern {
         val escaped = LikePattern.ofLiteral(keyword).pattern
         return LikePattern("$escaped%", escapeChar = '\\')
+    }
+
+    private companion object {
+        const val MAX_KEYWORD_RESULTS = 100
     }
 }

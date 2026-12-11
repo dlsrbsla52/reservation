@@ -71,12 +71,19 @@ class ExceptionAdvisor {
      * (기술적 오류가 아니므로 모니터링 알람을 발동시키지 않는다).
      * Jackson `InvalidFormatException`이 원인이면 문제 필드와 거부된 값을 함께 안내한다.
      * 거부된 값은 개인정보일 수 있어 응답에만 넣고 로그에는 필드 이름만 남긴다.
+     *
+     * 본문이 너무 커서 읽기를 멈춘 경우도 Jackson이 이 예외로 감싸므로, 원인을 찾아 413으로 응답한다.
      */
     @ExceptionHandler(HttpMessageNotReadableException::class)
     fun messageNotReadableHandler(
         request: HttpServletRequest,
         error: HttpMessageNotReadableException,
     ): ResponseEntity<ErrorView> {
+        generateSequence<Throwable>(error) { it.cause }
+            .filterIsInstance<BusinessException>()
+            .firstOrNull { it.result == CommonResult.CONTENT_TOO_LARGE_FAIL }
+            ?.let { return businessExceptionHandler(request, it) }
+
         // 원인이 특정 필드의 형식 오류(InvalidFormatException)면 해당 필드/값을 추출해 안내한다.
         val fieldErrors = (error.cause as? InvalidFormatException)?.let { ife ->
             val field = ife.path.joinToString(".") { it.fieldName ?: "?" }

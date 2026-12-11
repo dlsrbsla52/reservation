@@ -43,7 +43,7 @@ class ReservationRepository {
         ReservationEntity.find { ReservationTable.memberId eq memberId }
             .orderBy(ReservationTable.createdAt to SortOrder.DESC)
             .limit(size)
-            .offset(start = (page * size).toLong())
+            .offset(start = page.toLong() * size)
             .toList()
 
     /** 같은 회원의 예약이 동시에 처리되지 않게 트랜잭션이 끝날 때까지 잠근다. 이미 처리 중이면 기다리지 않고 false를 돌려준다. */
@@ -96,7 +96,7 @@ class ReservationRepository {
         ReservationEntity.find { adminSearchPredicate(status, assigneeId, stopId, createdFrom, createdTo) }
             .orderBy(ReservationTable.createdAt to SortOrder.DESC)
             .limit(size)
-            .offset(start = (page * size).toLong())
+            .offset(start = page.toLong() * size)
             .toList()
 
     /** 어드민 검색 조건에 매칭되는 전체 예약 개수를 반환한다. 목록 쿼리와 같은 조건을 쓴다. */

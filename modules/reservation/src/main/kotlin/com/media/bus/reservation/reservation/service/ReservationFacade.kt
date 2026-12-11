@@ -82,11 +82,11 @@ class ReservationFacade(
 
     /** 내 예약 목록을 조회하고 각 항목에 정류소 정보를 결합하여 반환한다. */
     fun getMyReservations(principal: MemberPrincipal, page: Int, size: Int): PageResult<MyReservationResponse> =
-        enrichWithStops(reservationService.getMyReservations(principal.id, page, size))
+        getMemberReservations(principal.id, page, size)
 
     /** 특정 회원의 예약 목록을 조회한다(어드민 전용). */
     fun getMemberReservations(memberId: UUID, page: Int, size: Int): PageResult<MyReservationResponse> =
-        enrichWithStops(reservationService.getMyReservations(memberId, page, size))
+        enrichWithStops(reservationService.getMyReservations(memberId, page.coerceAtLeast(0), size.coerceIn(1, MAX_PAGE_SIZE)))
 
     /** 예약 목록 페이지의 각 row에 정류소 정보(stopNumber/stopName)를 결합한다. */
     private fun enrichWithStops(raw: PageResult<MyReservationResponse>): PageResult<MyReservationResponse> {
@@ -122,7 +122,7 @@ class ReservationFacade(
         rawSize: Int
     ): PageResult<AdminReservationListResponse> {
         val page = rawPage.coerceAtLeast(0)
-        val size = rawSize.coerceIn(1, ADMIN_MAX_PAGE_SIZE)
+        val size = rawSize.coerceIn(1, MAX_PAGE_SIZE)
         val (reservations, total) = reservationService.searchAdminReservations(status, assigneeId, stopId, createdFrom, createdTo, page, size)
 
         val stopIds = reservations.map { it.stopId }.toSet()
@@ -183,7 +183,7 @@ class ReservationFacade(
     }
 
     private companion object {
-        const val ADMIN_MAX_PAGE_SIZE = 100
+        const val MAX_PAGE_SIZE = 100
 
         const val MAX_NOTE_LENGTH = 1000
 

@@ -28,7 +28,7 @@ class AdminMemberFacade(
     }
 
     fun findAllMembers(requesterId: UUID, page: Int, size: Int): PageResult<AdminMemberListResponse> =
-        adminMemberService.findAllMembers(page, size).also { recordSearch(requesterId, emptyList(), it.items.size) }
+        adminMemberService.findAllMembers(page.coerceAtLeast(0), size.coerceIn(1, MAX_PAGE_SIZE)).also { recordSearch(requesterId, emptyList(), it.items.size) }
 
     fun findMemberDetail(requesterId: UUID, memberId: UUID): AdminMemberDetailResponse =
         adminMemberService.findMemberDetail(memberId).also {
@@ -51,4 +51,8 @@ class AdminMemberFacade(
     private fun recordSearch(requesterId: UUID, conditions: List<String>, count: Int) = auditLogService.adminAction(
         requesterId, AuditAction.MEMBER_SEARCH, AuditTargetType.MEMBER, null, "conditions" to conditions, "count" to count,
     )
+
+    private companion object {
+        const val MAX_PAGE_SIZE = 100
+    }
 }
