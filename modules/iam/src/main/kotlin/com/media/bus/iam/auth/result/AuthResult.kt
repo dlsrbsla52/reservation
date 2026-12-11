@@ -21,7 +21,6 @@ enum class AuthResult(
     PASSWORD_RESET_IDENTIFIER_REQUIRED("A0009", "로그인 아이디 또는 이메일 중 하나를 입력해주세요."),
     MEMBER_NOT_FOUND("A0010", "회원을 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
     CANNOT_SUSPEND_SELF("A0011", "자기 자신의 계정은 정지할 수 없습니다."),
-    CANNOT_SUSPEND_ADMIN_MASTER("A0012", "최고 관리자 계정은 정지할 수 없습니다."),
     MEMBER_NOT_ACTIVE("A0013", "활성 상태가 아닌 회원입니다."),
     MEMBER_NOT_SUSPENDED("A0014", "정지 상태가 아닌 회원은 정지 해제할 수 없습니다."),
     CURRENT_PASSWORD_MISMATCH("A0015", "현재 비밀번호가 일치하지 않습니다.", HttpStatus.UNAUTHORIZED),
@@ -42,6 +41,7 @@ enum class AuthResult(
     LOGIN_REQUIRED("A0031", "로그인이 필요합니다.", HttpStatus.UNAUTHORIZED),
     SITE_HEADER_REQUIRED("A0032", "요청한 사이트를 확인할 수 없습니다.", HttpStatus.FORBIDDEN),
     RATE_LIMITED("A0033", "요청이 너무 많습니다. 잠시 후 다시 시도해주세요.", HttpStatus.TOO_MANY_REQUESTS),
+    PASSWORD_CHANGE_REQUIRED("A0034", "비밀번호를 먼저 변경해주세요.", HttpStatus.FORBIDDEN),
     ;
 
     override fun httpStatus(): HttpStatus = httpStatus

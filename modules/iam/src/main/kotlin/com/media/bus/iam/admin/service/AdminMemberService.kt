@@ -112,7 +112,18 @@ class AdminMemberService(
         return AdminMemberDetailResponse.of(member, memberType, role, permissions)
     }
 
-    /** 회원 계정을 정지한다. */
+    /** 회원을 모든 기기에서 로그아웃시킨다. 비밀번호가 샜으면 다시 로그인할 수 있으므로 정지와 함께 쓴다. */
+    @Transactional(readOnly = true)
+    fun forceLogout(requesterId: UUID, targetMemberId: UUID) {
+        memberRepository.findById(targetMemberId) ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
+
+        loginSessionService.endAll(targetMemberId)
+
+        log.info("[AdminMemberService.forceLogout] 강제 로그아웃 완료. targetMemberId={}", targetMemberId)
+        auditLogService.adminAction(requesterId, AuditAction.MEMBER_FORCE_LOGOUT, AuditTargetType.MEMBER, targetMemberId)
+    }
+
+    /** 회원 계정을 정지한다. 최고 관리자도 다른 최고 관리자가 정지할 수 있다. */
     @Transactional
     fun suspendMember(requesterId: UUID, targetMemberId: UUID, reason: String) {
         if (requesterId == targetMemberId) {
@@ -124,11 +135,6 @@ class AdminMemberService(
 
         if (member.status != MemberStatus.ACTIVE && member.status != MemberStatus.INACTIVE) {
             throw BusinessException(AuthResult.MEMBER_NOT_ACTIVE)
-        }
-
-        val memberType = roleResolutionService.resolveMemberType(targetMemberId)
-        if (memberType == MemberType.ADMIN_MASTER) {
-            throw BusinessException(AuthResult.CANNOT_SUSPEND_ADMIN_MASTER)
         }
 
         val requester = memberRepository.findById(requesterId)

@@ -41,6 +41,9 @@ class AdminMemberFacade(
     fun unsuspendMember(requesterId: UUID, targetMemberId: UUID, reason: String) =
         adminMemberService.unsuspendMember(requesterId, targetMemberId, reason)
 
+    fun forceLogout(requesterId: UUID, targetMemberId: UUID) =
+        adminMemberService.forceLogout(requesterId, targetMemberId)
+
     fun findMemberStatusHistory(memberId: UUID): List<MemberStatusHistoryResponse> =
         adminMemberService.findMemberStatusHistory(memberId)
 

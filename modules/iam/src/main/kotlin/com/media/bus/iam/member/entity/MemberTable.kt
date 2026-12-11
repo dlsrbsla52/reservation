@@ -14,4 +14,6 @@ object MemberTable : DateBaseTable("auth.member") {
     val memberName = varchar("member_name", 10)
 
     val businessNumber = varchar("business_number", 20).nullable()
+
+    val passwordChangeRequired = bool("password_change_required").default(false)
 }

@@ -33,6 +33,7 @@ class MemberPrincipalServiceTest {
         every { member.id.value } returns memberId
         every { member.status } returns status
         every { member.emailVerified } returns true
+        every { member.passwordChangeRequired } returns true
         every { memberRepository.findById(memberId) } returns member
         every { roleResolutionService.resolveMemberType(memberId) } returns memberType
         every { rolePermissionRepository.findPermissionNamesByRoleName(memberType.name) } returns setOf("READ", "UNKNOWN")
@@ -43,7 +44,11 @@ class MemberPrincipalServiceTest {
         givenMember(MemberStatus.ACTIVE, MemberType.ADMIN_USER)
 
         assertThat(service.findLoginable(memberId, LoginSite.ADMIN))
-            .isEqualTo(MemberPrincipal(memberId, MemberType.ADMIN_USER, true, setOf(Permission.READ), LoginSite.ADMIN))
+            .isEqualTo(
+                MemberPrincipal(
+                    memberId, MemberType.ADMIN_USER, true, setOf(Permission.READ), LoginSite.ADMIN, passwordChangeRequired = true,
+                ),
+            )
     }
 
     @ParameterizedTest

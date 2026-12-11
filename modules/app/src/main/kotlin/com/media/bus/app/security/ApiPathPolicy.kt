@@ -44,6 +44,13 @@ object ApiPathPolicy {
         "POST /api/v1/auth/admin/reactivate",
     )
 
+    private val BEFORE_PASSWORD_CHANGE_ENDPOINTS: Set<String> = setOf(
+        "POST /api/v1/auth/password/change",
+        "POST /api/v1/auth/logout",
+        "POST /api/v1/auth/admin/logout",
+        "GET /api/v1/member/me",
+    )
+
     private const val ADMIN_PREFIX = "/api/v1/admin"
     private const val ADMIN_AUTH_PREFIX = "/api/v1/auth/admin"
 
@@ -56,6 +63,9 @@ object ApiPathPolicy {
     fun isPublic(method: String, path: String): Boolean = "$method $path" in PUBLIC_ENDPOINTS
 
     fun isAdmin(path: String): Boolean = matchesPrefix(path, ADMIN_PREFIX)
+
+    /** 비밀번호를 바꿔야 하는 회원도 부를 수 있는 API인지 확인한다. */
+    fun isAllowedBeforePasswordChange(method: String, path: String): Boolean = "$method $path" in BEFORE_PASSWORD_CHANGE_ENDPOINTS
 
     /** 로그인 세션을 만드는 공개 API인지 확인한다. */
     fun startsSession(method: String, path: String): Boolean = "$method $path" in SESSION_START_ENDPOINTS

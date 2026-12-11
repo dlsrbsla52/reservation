@@ -31,7 +31,7 @@ class MemberEntity(id: EntityID<UUID>) : DateBaseEntity(id, MemberTable) {
             this.memberName = memberName
         }
 
-        /** 어드민 회원 생성 팩토리 — 관리자가 직접 생성하므로 이메일 인증 완료 상태 */
+        /** 어드민 회원 생성 팩토리 — 관리자가 직접 생성하므로 이메일 인증 완료 상태이고, 첫 로그인 때 비밀번호를 바꿔야 한다 */
         fun createAdmin(
             loginId: String,
             encodedPassword: String,
@@ -47,6 +47,7 @@ class MemberEntity(id: EntityID<UUID>) : DateBaseEntity(id, MemberTable) {
             this.status = MemberStatus.ACTIVE
             this.businessNumber = null
             this.memberName = memberName
+            this.passwordChangeRequired = true
         }
     }
 
@@ -58,6 +59,7 @@ class MemberEntity(id: EntityID<UUID>) : DateBaseEntity(id, MemberTable) {
     var status by MemberTable.status
     var businessNumber by MemberTable.businessNumber
     var memberName by MemberTable.memberName
+    var passwordChangeRequired by MemberTable.passwordChangeRequired
 
     fun verifyEmail() {
         emailVerified = true
@@ -78,6 +80,7 @@ class MemberEntity(id: EntityID<UUID>) : DateBaseEntity(id, MemberTable) {
     /** 비밀번호 변경 — 이미 암호화된 비밀번호를 전달받는다 */
     fun changePassword(encodedPassword: String) {
         password = encodedPassword
+        passwordChangeRequired = false
     }
 
     /** 계정 정지 해제 — SUSPENDED → ACTIVE */

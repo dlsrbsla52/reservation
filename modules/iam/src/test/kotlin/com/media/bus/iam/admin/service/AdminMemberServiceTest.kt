@@ -177,7 +177,6 @@ class AdminMemberServiceTest {
             val requester = mockMember(id = requesterId)
             every { memberRepository.findById(targetMemberId) } returns member
             every { memberRepository.findById(requesterId) } returns requester
-            every { roleResolutionService.resolveMemberType(targetMemberId) } returns MemberType.MEMBER
             every { loginSessionService.endAll(targetMemberId) } just Runs
 
             mockkObject(MemberStatusHistoryEntity.Companion)
@@ -197,19 +196,6 @@ class AdminMemberServiceTest {
                 .isInstanceOf(BusinessException::class.java)
                 .satisfies(Consumer { ex ->
                     assertThat((ex as BusinessException).result).isEqualTo(AuthResult.CANNOT_SUSPEND_SELF)
-                })
-        }
-
-        @Test
-        fun `ADMIN_MASTER 정지`() {
-            val member = mockMember()
-            every { memberRepository.findById(targetMemberId) } returns member
-            every { roleResolutionService.resolveMemberType(targetMemberId) } returns MemberType.ADMIN_MASTER
-
-            assertThatThrownBy { adminMemberService.suspendMember(requesterId, targetMemberId, "사유") }
-                .isInstanceOf(BusinessException::class.java)
-                .satisfies(Consumer { ex ->
-                    assertThat((ex as BusinessException).result).isEqualTo(AuthResult.CANNOT_SUSPEND_ADMIN_MASTER)
                 })
         }
 

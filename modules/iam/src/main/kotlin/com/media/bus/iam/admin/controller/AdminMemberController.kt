@@ -124,6 +124,17 @@ class AdminMemberController(
         return ApiResponse.successWithMessage("회원 계정 정지가 해제되었습니다.")
     }
 
+    /** 회원을 모든 기기에서 로그아웃시킨다. */
+    @Operation(summary = "회원 강제 로그아웃", description = "대상 회원을 모든 기기에서 바로 로그아웃시킵니다. 계정은 정지되지 않습니다.")
+    @PostMapping("/members/{memberId}/logout")
+    fun forceLogout(
+        @CurrentMember requester: MemberPrincipal,
+        @PathVariable memberId: UUID,
+    ): ApiResponse<Unit?> {
+        adminMemberFacade.forceLogout(requester.id, memberId)
+        return ApiResponse.successWithMessage("모든 기기에서 로그아웃되었습니다.")
+    }
+
     /** 특정 회원의 상태 변경 이력을 조회한다. */
     @Operation(summary = "회원 상태 변경 이력 조회", description = "특정 회원의 정지/해제 이력을 최신순으로 조회합니다.")
     @GetMapping("/members/{memberId}/status-history")

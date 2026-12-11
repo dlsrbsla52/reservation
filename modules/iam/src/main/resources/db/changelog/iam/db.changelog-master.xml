@@ -24,5 +24,7 @@
   <include file="/db/changelog/iam/V008__create_audit_log.xml"/>
   <!-- V009: 영업사원 정산 비율(커미션) 관련 테이블 생성 -->
   <include file="/db/changelog/iam/V009__create_commission_tables.xml"/>
+  <!-- V010: 관리자가 만든 계정의 첫 로그인 비밀번호 변경 강제 -->
+  <include file="/db/changelog/iam/V010__member_password_change_required.xml"/>
 
 </databaseChangeLog>
