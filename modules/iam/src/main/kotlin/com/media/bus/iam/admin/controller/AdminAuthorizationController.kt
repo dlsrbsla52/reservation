@@ -3,7 +3,9 @@ package com.media.bus.iam.admin.controller
 import com.media.bus.common.web.response.ApiResponse
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.entity.member.Permission
+import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.contract.security.annotation.Authorize
+import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.admin.dto.*
 import com.media.bus.iam.admin.service.AdminAuthorizationService
 import io.swagger.v3.oas.annotations.Operation
@@ -46,19 +48,21 @@ class AdminAuthorizationController(
     @PostMapping("/roles/{roleId}/permissions")
     @ResponseStatus(HttpStatus.CREATED)
     fun assignPermission(
+        @CurrentMember requester: MemberPrincipal,
         @PathVariable roleId: UUID,
         @RequestBody @Valid request: AssignPermissionRequest,
     ): ApiResponse<Unit?> = ApiResponse.successWith {
-        adminAuthorizationService.assignPermissionToRole(roleId, request)
+        adminAuthorizationService.assignPermissionToRole(requester.id, roleId, request)
     }
 
     @Operation(summary = "역할에서 권한 해제", description = "지정된 역할에서 권한을 해제합니다.")
     @DeleteMapping("/roles/{roleId}/permissions/{permissionName}")
     fun revokePermission(
+        @CurrentMember requester: MemberPrincipal,
         @PathVariable roleId: UUID,
         @PathVariable permissionName: String,
     ): ApiResponse<Unit?> = ApiResponse.successWith {
-        adminAuthorizationService.revokePermissionFromRole(roleId, permissionName)
+        adminAuthorizationService.revokePermissionFromRole(requester.id, roleId, permissionName)
     }
 
     @Operation(summary = "회원 역할/권한 조회", description = "지정된 회원의 역할과 권한 정보를 조회합니다.")
@@ -69,9 +73,10 @@ class AdminAuthorizationController(
     @Operation(summary = "회원 역할 변경", description = "지정된 회원의 역할을 변경합니다.")
     @PutMapping("/members/{memberId}/role")
     fun changeMemberRole(
+        @CurrentMember requester: MemberPrincipal,
         @PathVariable memberId: UUID,
         @RequestBody @Valid request: ChangeMemberRoleRequest,
     ): ApiResponse<Unit?> = ApiResponse.successWith {
-        adminAuthorizationService.changeMemberRole(memberId, request)
+        adminAuthorizationService.changeMemberRole(requester.id, memberId, request)
     }
 }

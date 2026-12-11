@@ -17,6 +17,7 @@ import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import com.media.bus.reservation.reservation.hold.StopHoldGate
 import com.media.bus.reservation.reservation.result.ReservationResult
 import com.media.bus.reservation.slot.StopSlot
+import com.media.bus.reservation.support.ValueChange
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.OffsetDateTime
@@ -140,20 +141,20 @@ class ReservationFacade(
     }
 
     /** 예약 담당자 지정 */
-    fun assignReservation(reservationId: UUID, assigneeId: UUID) {
+    fun assignReservation(reservationId: UUID, assigneeId: UUID): ValueChange =
         reservationService.assignReservation(reservationId, assigneeId)
-    }
 
     /** 예약 상태 변경 및 상담 기록 추가. */
-    fun updateReservationStatus(reservationId: UUID, targetStatus: ReservationStatus, note: String?) {
+    fun updateReservationStatus(reservationId: UUID, targetStatus: ReservationStatus, note: String?): ValueChange {
         if (note != null && note.length > MAX_NOTE_LENGTH) throw BusinessException(CommonResult.VALIDATION_FAIL)
-        reservationService.updateReservationStatus(reservationId, targetStatus, note)?.let(stopHoldGate::evict)
+        val change = reservationService.updateReservationStatus(reservationId, targetStatus, note)
+        change.released?.let(stopHoldGate::evict)
+        return change.values
     }
 
     /** 선점 기간 연장 (어드민용) */
-    fun extendHold(reservationId: UUID, holdExpiresAt: OffsetDateTime) {
+    fun extendHold(reservationId: UUID, holdExpiresAt: OffsetDateTime): ValueChange =
         reservationService.extendHold(reservationId, holdExpiresAt)
-    }
 
     /** 선점 기간이 지난 예약을 만료시키고 풀린 광고면의 점유 캐시를 지운다. */
     fun expireOverdueHolds(): Int {
@@ -170,13 +171,14 @@ class ReservationFacade(
     }
 
     /** 예약을 완료 처리하고 해당 예약건을 기반으로 즉시 광고 계약을 생성한다. */
-    fun completeReservationToContract(reservationId: UUID, request: CompleteToContractRequest) {
+    fun completeReservationToContract(reservationId: UUID, request: CompleteToContractRequest): ValueChange {
         InputValidator.validate(request)
         val detail = reservationService.getReservationDetailForAdmin(reservationId)
         val stopInfo = stopResolutionService.resolveStop(detail.stopId)
 
-        val released = reservationService.completeToContract(reservationId, stopInfo, request)
-        stopHoldGate.evict(released)
+        val change = reservationService.completeToContract(reservationId, stopInfo, request)
+        change.released?.let(stopHoldGate::evict)
+        return change.values
     }
 
     private companion object {

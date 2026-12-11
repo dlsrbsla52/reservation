@@ -1,11 +1,14 @@
 package com.media.bus.iam.audit.service
 
+import com.media.bus.iam.audit.auditDetail
 import com.media.bus.iam.audit.entity.enumerated.AuditActorType
 import com.media.bus.iam.audit.entity.enumerated.AuditResult
 import com.media.bus.iam.support.ClientIpResolver
 import jakarta.servlet.http.HttpServletRequest
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
 import java.util.*
@@ -48,7 +51,7 @@ class AuditLogService(
         }
     }
 
-    /** 성공 이벤트 기록 — 가독성을 위한 헬퍼. */
+    /** 성공 이벤트를 기록한다. 트랜잭션 안에서 부르면 커밋된 뒤에 기록하고, 롤백되면 기록하지 않는다. */
     fun success(
         actorId: UUID?,
         actorType: AuditActorType,
@@ -56,9 +59,33 @@ class AuditLogService(
         targetType: String? = null,
         targetId: String? = null,
         detail: String? = null,
-    ) = record(actorId, actorType, action, targetType, targetId, AuditResult.SUCCESS, detail)
+    ) = afterCommit { record(actorId, actorType, action, targetType, targetId, AuditResult.SUCCESS, detail) }
 
-    /** 실패 이벤트 기록 — 로그인 실패, 비밀번호 불일치 등. */
+    /** 관리자가 한 일을 기록한다. */
+    fun adminAction(adminId: UUID, action: String, targetType: String, targetId: Any?, vararg detail: Pair<String, Any?>) =
+        success(
+            actorId = adminId,
+            actorType = AuditActorType.ADMIN,
+            action = action,
+            targetType = targetType,
+            targetId = targetId?.toString(),
+            detail = auditDetail(*detail).takeIf { detail.isNotEmpty() },
+        )
+
+    /** 관리자가 바꾼 값을 변경 전후와 함께 기록한다. 실제로 바뀐 것이 없으면 기록하지 않는다. */
+    fun adminChange(
+        adminId: UUID,
+        action: String,
+        targetType: String,
+        targetId: UUID,
+        before: Map<String, String?>,
+        after: Map<String, String?>,
+    ) {
+        if (before == after) return
+        adminAction(adminId, action, targetType, targetId, "before" to before, "after" to after)
+    }
+
+    /** 실패 이벤트를 바로 기록한다. 실패하면 트랜잭션이 롤백되므로 커밋을 기다리지 않는다. */
     fun failure(
         actorId: UUID?,
         actorType: AuditActorType,
@@ -67,6 +94,18 @@ class AuditLogService(
         targetId: String? = null,
         detail: String? = null,
     ) = record(actorId, actorType, action, targetType, targetId, AuditResult.FAILURE, detail)
+
+    private fun afterCommit(action: () -> Unit) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action()
+            return
+        }
+        TransactionSynchronizationManager.registerSynchronization(
+            object : TransactionSynchronization {
+                override fun afterCommit() = action()
+            },
+        )
+    }
 
     private fun currentRequest(): HttpServletRequest? =
         (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request

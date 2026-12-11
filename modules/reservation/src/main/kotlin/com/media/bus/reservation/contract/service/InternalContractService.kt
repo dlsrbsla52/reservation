@@ -4,12 +4,14 @@ import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.reservation.contract.dto.request.AdminContractSearchCondition
 import com.media.bus.reservation.contract.dto.response.AdminContractView
+import com.media.bus.reservation.contract.entity.ContractDetailEntity
 import com.media.bus.reservation.contract.entity.ContractEntity
 import com.media.bus.reservation.contract.entity.enums.ContractStatus
 import com.media.bus.reservation.contract.entity.enums.PaymentStatus
 import com.media.bus.reservation.contract.repository.ContractDetailRepository
 import com.media.bus.reservation.contract.repository.ContractRepository
 import com.media.bus.reservation.contract.result.ContractResult
+import com.media.bus.reservation.support.ValueChange
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -65,10 +67,16 @@ class InternalContractService(
     }
 
     @Transactional
-    fun updateContractStatus(contractId: UUID, requiredManagerId: UUID?, status: ContractStatus, cancelReason: String?) {
+    fun updateContractStatus(
+        contractId: UUID,
+        requiredManagerId: UUID?,
+        status: ContractStatus,
+        cancelReason: String?,
+    ): ValueChange {
         val contract = findManagedContractForUpdate(contractId, requiredManagerId)
         val previous = contract.status
-        if (previous == status) return
+        val change = ValueChange(before = mapOf("status" to previous.name), after = mapOf("status" to status.name))
+        if (previous == status) return change
         if (!previous.canTransitionTo(status)) {
             throw BusinessException(ContractResult.CONTRACT_INVALID_STATE_TRANSITION)
         }
@@ -77,6 +85,7 @@ class InternalContractService(
         } else {
             contract.status = status
         }
+        return change
     }
 
     @Transactional
@@ -86,11 +95,12 @@ class InternalContractService(
         status: PaymentStatus,
         paidAmount: BigDecimal?,
         paidAt: OffsetDateTime?,
-    ) {
+    ): ValueChange {
         findManagedContractForUpdate(contractId, requiredManagerId)
         val detail = contractDetailRepository.findByContractIds(listOf(contractId)).firstOrNull()
             ?: throw BusinessException(ContractResult.CONTRACT_DETAIL_NOT_FOUND)
 
+        val before = paymentValues(detail)
         if (status == PaymentStatus.PAID) {
             detail.paidAmount = paidAmount ?: detail.paidAmount ?: detail.totalAmount
             detail.paidAt = paidAt ?: detail.paidAt ?: OffsetDateTime.now()
@@ -99,7 +109,14 @@ class InternalContractService(
             detail.paidAt = null
         }
         detail.paymentStatus = status
+        return ValueChange(before, paymentValues(detail))
     }
+
+    private fun paymentValues(detail: ContractDetailEntity): Map<String, String?> = mapOf(
+        "paymentStatus" to detail.paymentStatus.name,
+        "paidAmount" to detail.paidAmount?.toPlainString(),
+        "paidAt" to detail.paidAt?.toString(),
+    )
 
     private fun findManagedContractForUpdate(contractId: UUID, requiredManagerId: UUID?): ContractEntity {
         val contract = contractRepository.findByIdForUpdate(contractId)

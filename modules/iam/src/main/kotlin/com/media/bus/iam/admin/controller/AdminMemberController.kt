@@ -38,23 +38,30 @@ class AdminMemberController(
     )
     @PostMapping("/members")
     @ResponseStatus(HttpStatus.CREATED)
-    fun createAdminMember(@RequestBody @Valid request: CreateAdminMemberRequest): ApiResponse<AdminMemberResponse> =
-        ApiResponse.success(adminMemberFacade.createAdminMember(request))
+    fun createAdminMember(
+        @CurrentMember requester: MemberPrincipal,
+        @RequestBody @Valid request: CreateAdminMemberRequest,
+    ): ApiResponse<AdminMemberResponse> =
+        ApiResponse.success(adminMemberFacade.createAdminMember(requester.id, request))
 
     /** 전체 회원 목록을 페이지네이션으로 조회한다. */
     @Operation(summary = "회원 목록 조회", description = "전체 회원 목록을 페이지네이션으로 조회합니다.")
     @GetMapping("/members")
     fun findAllMembers(
+        @CurrentMember requester: MemberPrincipal,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
     ): ApiResponse<PageResult<AdminMemberListResponse>> =
-        ApiResponse.success(adminMemberFacade.findAllMembers(page, size))
+        ApiResponse.success(adminMemberFacade.findAllMembers(requester.id, page, size))
 
     /** 키워드로 회원을 검색한다. `/members/{memberId}` 보다 먼저 매핑되도록 선언한다. */
     @Operation(summary = "회원 검색", description = "로그인 아이디, 이메일, 이름으로 회원을 검색합니다.")
     @GetMapping("/members/search")
-    fun searchMembers(@RequestParam keyword: String): ApiResponse<List<AdminMemberListResponse>> =
-        ApiResponse.success(adminMemberFacade.searchMembers(keyword))
+    fun searchMembers(
+        @CurrentMember requester: MemberPrincipal,
+        @RequestParam keyword: String,
+    ): ApiResponse<List<AdminMemberListResponse>> =
+        ApiResponse.success(adminMemberFacade.searchMembers(requester.id, keyword))
 
     /** 어드민 회원을 조건으로 검색한다. */
     @Operation(
@@ -63,6 +70,7 @@ class AdminMemberController(
     )
     @GetMapping("/admins/search")
     fun searchAdminMembers(
+        @CurrentMember requester: MemberPrincipal,
         @RequestParam(required = false) keyword: String?,
         @RequestParam(required = false) status: MemberStatus?,
         @RequestParam(required = false) type: MemberType?,
@@ -80,14 +88,17 @@ class AdminMemberController(
             page = page,
             size = size,
         )
-        return ApiResponse.success(memberSearchService.search(condition, setOf(MemberCategory.ADMIN)))
+        return ApiResponse.success(memberSearchService.search(condition, setOf(MemberCategory.ADMIN), requester.id))
     }
 
     /** 회원 상세 정보를 조회한다 (역할 및 권한 포함). */
     @Operation(summary = "회원 상세 조회", description = "특정 회원의 상세 정보를 역할 및 권한과 함께 조회합니다.")
     @GetMapping("/members/{memberId}")
-    fun findMemberDetail(@PathVariable memberId: UUID): ApiResponse<AdminMemberDetailResponse> =
-        ApiResponse.success(adminMemberFacade.findMemberDetail(memberId))
+    fun findMemberDetail(
+        @CurrentMember requester: MemberPrincipal,
+        @PathVariable memberId: UUID,
+    ): ApiResponse<AdminMemberDetailResponse> =
+        ApiResponse.success(adminMemberFacade.findMemberDetail(requester.id, memberId))
 
     /** 회원 계정을 정지한다. 사유를 필수로 입력받는다. */
     @Operation(summary = "회원 정지", description = "대상 회원의 계정을 정지합니다. 정지 사유를 필수로 입력해야 합니다.")

@@ -11,6 +11,7 @@ import com.media.bus.reservation.contract.entity.enums.ContractStatus
 import com.media.bus.reservation.contract.entity.enums.PaymentStatus
 import com.media.bus.reservation.contract.result.ContractResult
 import com.media.bus.reservation.reservation.service.StopResolutionService
+import com.media.bus.reservation.support.ValueChange
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
@@ -81,11 +82,16 @@ class InternalContractFacade(
         return raw.copy(stopNumber = info?.stopId, stopName = info?.stopName)
     }
 
-    fun updateContractStatus(contractId: UUID, requiredManagerId: UUID?, status: ContractStatus, cancelReason: String?) {
+    fun updateContractStatus(
+        contractId: UUID,
+        requiredManagerId: UUID?,
+        status: ContractStatus,
+        cancelReason: String?,
+    ): ValueChange {
         if (cancelReason != null && (status != ContractStatus.CANCELLED || cancelReason.length > 500)) {
             throw BusinessException(ContractResult.CONTRACT_INVALID_CANCEL_REASON)
         }
-        internalContractService.updateContractStatus(contractId, requiredManagerId, status, cancelReason)
+        return internalContractService.updateContractStatus(contractId, requiredManagerId, status, cancelReason)
     }
 
     fun updateContractPaymentStatus(
@@ -94,14 +100,14 @@ class InternalContractFacade(
         status: PaymentStatus,
         paidAmount: BigDecimal?,
         paidAt: OffsetDateTime?,
-    ) {
+    ): ValueChange {
         if (status != PaymentStatus.PAID && (paidAmount != null || paidAt != null)) {
             throw BusinessException(ContractResult.CONTRACT_PAYMENT_DETAILS_REQUIRE_PAID)
         }
         if (paidAmount != null && (paidAmount.signum() <= 0 || paidAmount.scale() > 2 || paidAmount >= BigDecimal.TEN.pow(13))) {
             throw BusinessException(ContractResult.CONTRACT_INVALID_PAID_AMOUNT)
         }
-        internalContractService.updateContractPaymentStatus(contractId, requiredManagerId, status, paidAmount, paidAt)
+        return internalContractService.updateContractPaymentStatus(contractId, requiredManagerId, status, paidAmount, paidAt)
     }
 
     private fun validateSearchCondition(condition: AdminContractSearchCondition) {

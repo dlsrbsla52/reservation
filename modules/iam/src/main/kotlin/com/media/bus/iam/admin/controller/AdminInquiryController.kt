@@ -7,6 +7,9 @@ import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.contract.security.annotation.CurrentMember
+import com.media.bus.iam.audit.AuditAction
+import com.media.bus.iam.audit.AuditTargetType
+import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.port.ContentAdminPort
 import com.media.bus.iam.port.dto.content.AdminInquiry
 import com.media.bus.iam.port.dto.content.AdminInquiryStatusRequest
@@ -21,19 +24,33 @@ import java.util.*
 @RestController
 @Authorize(categories = [MemberCategory.ADMIN], permissions = [Permission.READ])
 @RequestMapping("/api/v1/admin/content/inquiry")
-class AdminInquiryController(private val contentAdminPort: ContentAdminPort) {
+class AdminInquiryController(
+    private val contentAdminPort: ContentAdminPort,
+    private val auditLogService: AuditLogService,
+) {
 
     @Operation(summary = "온라인 문의 목록", description = "접수일 역순. status(RECEIVED·DONE)로 거른다.")
     @GetMapping
     fun list(
+        @CurrentMember member: MemberPrincipal,
         @RequestParam(required = false) status: String?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
-    ): ApiResponse<PageResult<AdminInquiry>> = ApiResponse.success(contentAdminPort.getInquiries(status, page, size))
+    ): ApiResponse<PageResult<AdminInquiry>> {
+        val inquiries = contentAdminPort.getInquiries(status, page, size)
+        auditLogService.adminAction(
+            member.id, AuditAction.INQUIRY_SEARCH, AuditTargetType.INQUIRY, null, "count" to inquiries.items.size,
+        )
+        return ApiResponse.success(inquiries)
+    }
 
     @Operation(summary = "온라인 문의 상세")
     @GetMapping("/{id}")
-    fun get(@PathVariable id: UUID): ApiResponse<AdminInquiry> = ApiResponse.success(contentAdminPort.getInquiry(id))
+    fun get(@CurrentMember member: MemberPrincipal, @PathVariable id: UUID): ApiResponse<AdminInquiry> {
+        val inquiry = contentAdminPort.getInquiry(id)
+        auditLogService.adminAction(member.id, AuditAction.INQUIRY_VIEW, AuditTargetType.INQUIRY, id)
+        return ApiResponse.success(inquiry)
+    }
 
     @Operation(
         summary = "문의 처리 상태 변경",
@@ -50,5 +67,8 @@ class AdminInquiryController(private val contentAdminPort: ContentAdminPort) {
     @Operation(summary = "온라인 문의 삭제", description = "문의를 영구 삭제한다. 처리 완료 후 보관 기간이 지난 문의는 서버가 매일 자동 파기한다.")
     @Authorize(categories = [MemberCategory.ADMIN], permissions = [Permission.WRITE])
     @DeleteMapping("/{id}")
-    fun delete(@PathVariable id: UUID): ApiResponse<Unit?> = ApiResponse.successWith { contentAdminPort.deleteInquiry(id) }
+    fun delete(@CurrentMember member: MemberPrincipal, @PathVariable id: UUID): ApiResponse<Unit?> = ApiResponse.successWith {
+        contentAdminPort.deleteInquiry(id)
+        auditLogService.adminAction(member.id, AuditAction.INQUIRY_DELETE, AuditTargetType.INQUIRY, id)
+    }
 }

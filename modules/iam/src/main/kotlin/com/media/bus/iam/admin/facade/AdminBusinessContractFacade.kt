@@ -7,10 +7,14 @@ import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.iam.admin.dto.*
+import com.media.bus.iam.audit.AuditAction
+import com.media.bus.iam.audit.AuditTargetType
+import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.iam.member.service.MemberService
 import com.media.bus.iam.port.ReservationAdminPort
+import com.media.bus.iam.port.dto.reservation.AdminValueChange
 import com.media.bus.iam.port.dto.reservation.CreateContractRequest
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -22,6 +26,7 @@ import java.util.*
 class AdminBusinessContractFacade(
     private val reservationAdminPort: ReservationAdminPort,
     private val memberService: MemberService,
+    private val auditLogService: AuditLogService,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -60,21 +65,37 @@ class AdminBusinessContractFacade(
                 throw BusinessException(AuthResult.INVALID_CONTRACT_MANAGER)
             }
         }
-        return AdminContractResponse.from(
-            reservationAdminPort.createContract(CreateContractRequest.from(request, managerId)),
+        val contract = reservationAdminPort.createContract(CreateContractRequest.from(request, managerId))
+        auditLogService.adminAction(
+            principal.id, AuditAction.CONTRACT_CREATE, AuditTargetType.CONTRACT, contract.id,
+            "stopId" to contract.stopId,
+            "memberId" to contract.memberId,
+            "managerId" to managerId,
+            "totalAmount" to request.totalAmount?.toPlainString(),
         )
+        return AdminContractResponse.from(contract)
     }
 
-    fun updateContractStatus(principal: MemberPrincipal, contractId: UUID, request: UpdateContractStatusRequest) =
-        reservationAdminPort.updateContractStatus(contractId, requiredManagerId(principal), request.status, request.cancelReason)
+    fun updateContractStatus(principal: MemberPrincipal, contractId: UUID, request: UpdateContractStatusRequest) {
+        val change = reservationAdminPort.updateContractStatus(
+            contractId, requiredManagerId(principal), request.status, request.cancelReason,
+        )
+        record(principal, AuditAction.CONTRACT_STATUS_CHANGE, contractId, change)
+    }
 
     fun updateContractPaymentStatus(
         principal: MemberPrincipal,
         contractId: UUID,
         request: UpdateContractPaymentStatusRequest,
-    ) = reservationAdminPort.updateContractPaymentStatus(
-        contractId, requiredManagerId(principal), request.paymentStatus, request.paidAmount, request.paidAt,
-    )
+    ) {
+        val change = reservationAdminPort.updateContractPaymentStatus(
+            contractId, requiredManagerId(principal), request.paymentStatus, request.paidAmount, request.paidAt,
+        )
+        record(principal, AuditAction.CONTRACT_PAYMENT_CHANGE, contractId, change)
+    }
+
+    private fun record(principal: MemberPrincipal, action: String, contractId: UUID, change: AdminValueChange) =
+        auditLogService.adminChange(principal.id, action, AuditTargetType.CONTRACT, contractId, change.before, change.after)
 
     private fun requiredManagerId(principal: MemberPrincipal): UUID? =
         principal.id.takeUnless { principal.memberType != MemberType.ADMIN_USER && principal.hasPermission(Permission.MANAGE) }
@@ -84,8 +105,9 @@ class AdminBusinessContractFacade(
         AdminBusinessContractResponse.from(reservationAdminPort.getContractDetail(contractId))
 
     /** 특정 매니저의 계약 목록을 매니저 정보와 함께 페이지 단위로 조회한다. */
-    fun getContractByMemberId(memberId: UUID, page: Int, size: Int): AdminMemberContractListResponse {
+    fun getContractByMemberId(requesterId: UUID, memberId: UUID, page: Int, size: Int): AdminMemberContractListResponse {
         val member = memberService.findByMemberId(memberId.toString())
+        auditLogService.adminAction(requesterId, AuditAction.MEMBER_VIEW, AuditTargetType.MEMBER, memberId)
 
         val rawPage = reservationAdminPort.getContractsByMember(memberId, page, size)
         val items = (rawPage.items ?: emptyList()).map { AdminBusinessContractResponse.from(it) }

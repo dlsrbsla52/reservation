@@ -2,6 +2,9 @@ package com.media.bus.iam.admin.service
 
 import com.media.bus.common.exceptions.BaseException
 import com.media.bus.iam.admin.dto.*
+import com.media.bus.iam.audit.AuditAction
+import com.media.bus.iam.audit.AuditTargetType
+import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.auth.entity.MemberRoleEntity
 import com.media.bus.iam.auth.entity.RolePermissionEntity
 import com.media.bus.iam.auth.repository.MemberRoleRepository
@@ -25,6 +28,7 @@ class AdminAuthorizationService(
     private val memberRoleRepository: MemberRoleRepository,
     private val memberRepository: MemberRepository,
     private val loginSessionService: LoginSessionService,
+    private val auditLogService: AuditLogService,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -61,7 +65,7 @@ class AdminAuthorizationService(
 
     /** 역할에 권한을 할당한다. */
     @Transactional
-    fun assignPermissionToRole(roleId: UUID, request: AssignPermissionRequest) {
+    fun assignPermissionToRole(requesterId: UUID, roleId: UUID, request: AssignPermissionRequest) {
         val role = roleRepository.findById(roleId)
             ?: throw BaseException(AuthResult.ROLE_NOT_FOUND)
 
@@ -77,12 +81,16 @@ class AdminAuthorizationService(
             "[AdminAuthorizationService.assignPermissionToRole] 역할에 권한 할당 완료. roleId={}, permissionName={}",
             roleId, request.permissionName,
         )
+        auditLogService.adminAction(
+            requesterId, AuditAction.ROLE_PERMISSION_ASSIGN, AuditTargetType.ROLE, roleId,
+            "roleName" to role.name, "permissionName" to request.permissionName,
+        )
     }
 
     /** 역할에서 권한을 해제한다. */
     @Transactional
-    fun revokePermissionFromRole(roleId: UUID, permissionName: String) {
-        roleRepository.findById(roleId)
+    fun revokePermissionFromRole(requesterId: UUID, roleId: UUID, permissionName: String) {
+        val role = roleRepository.findById(roleId)
             ?: throw BaseException(AuthResult.ROLE_NOT_FOUND)
 
         val rolePermission = rolePermissionRepository.findByRoleIdAndPermissionName(roleId, permissionName)
@@ -93,6 +101,10 @@ class AdminAuthorizationService(
         log.info(
             "[AdminAuthorizationService.revokePermissionFromRole] 역할에서 권한 해제 완료. roleId={}, permissionName={}",
             roleId, permissionName,
+        )
+        auditLogService.adminAction(
+            requesterId, AuditAction.ROLE_PERMISSION_REVOKE, AuditTargetType.ROLE, roleId,
+            "roleName" to role.name, "permissionName" to permissionName,
         )
     }
 
@@ -110,7 +122,7 @@ class AdminAuthorizationService(
 
     /** 회원의 역할을 변경하고 로그아웃시킨다. 기존 역할이 없으면 새로 할당한다. */
     @Transactional
-    fun changeMemberRole(memberId: UUID, request: ChangeMemberRoleRequest) {
+    fun changeMemberRole(requesterId: UUID, memberId: UUID, request: ChangeMemberRoleRequest) {
         val member = memberRepository.findById(memberId)
             ?: throw BaseException(AuthResult.MEMBER_ROLE_NOT_FOUND)
 
@@ -118,6 +130,7 @@ class AdminAuthorizationService(
             ?: throw BaseException(AuthResult.ROLE_NOT_FOUND)
 
         val existingMemberRole = memberRoleRepository.findByMemberId(memberId)
+        val previousRoleName = existingMemberRole?.role?.name
 
         if (existingMemberRole != null) {
             existingMemberRole.role = newRole
@@ -130,6 +143,10 @@ class AdminAuthorizationService(
         log.info(
             "[AdminAuthorizationService.changeMemberRole] 회원 역할 변경 완료. memberId={}, roleName={}",
             memberId, request.roleName,
+        )
+        auditLogService.adminAction(
+            requesterId, AuditAction.ROLE_CHANGE, AuditTargetType.MEMBER, memberId,
+            "before" to previousRoleName, "after" to newRole.name,
         )
     }
 }

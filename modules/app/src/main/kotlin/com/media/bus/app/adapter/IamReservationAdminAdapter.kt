@@ -15,6 +15,7 @@ import com.media.bus.reservation.reservation.dto.response.AdminReservationListRe
 import com.media.bus.reservation.reservation.dto.response.ReservationDetailResponse
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import com.media.bus.reservation.reservation.service.ReservationFacade
+import com.media.bus.reservation.support.ValueChange
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.time.OffsetDateTime
@@ -91,10 +92,10 @@ class IamReservationAdminAdapter(
         requiredManagerId: UUID?,
         status: String,
         cancelReason: String?,
-    ) = callProvider {
+    ): AdminValueChange = callProvider {
         internalContractFacade.updateContractStatus(
             contractId, requiredManagerId, parseCode(status, "status", ContractStatus::fromName), cancelReason,
-        )
+        ).toAdminValueChange()
     }
 
     override fun updateContractPaymentStatus(
@@ -103,10 +104,10 @@ class IamReservationAdminAdapter(
         status: String,
         paidAmount: BigDecimal?,
         paidAt: OffsetDateTime?,
-    ) = callProvider {
+    ): AdminValueChange = callProvider {
         internalContractFacade.updateContractPaymentStatus(
             contractId, requiredManagerId, parseCode(status, "paymentStatus", PaymentStatus::fromName), paidAmount, paidAt,
-        )
+        ).toAdminValueChange()
     }
 
     override fun getContractDetail(contractId: UUID): IamAdminContractView =
@@ -144,21 +145,24 @@ class IamReservationAdminAdapter(
     override fun getReservationDetailForAdmin(reservationId: UUID): AdminReservationDetail =
         callProvider { toAdminReservationDetail(reservationFacade.getReservationDetailForAdmin(reservationId)) }
 
-    override fun assignReservation(reservationId: UUID, assigneeId: UUID) =
-        callProvider { reservationFacade.assignReservation(reservationId, assigneeId) }
+    override fun assignReservation(reservationId: UUID, assigneeId: UUID): AdminValueChange =
+        callProvider { reservationFacade.assignReservation(reservationId, assigneeId).toAdminValueChange() }
 
-    override fun updateReservationStatus(reservationId: UUID, status: String, note: String?) = callProvider {
+    override fun updateReservationStatus(reservationId: UUID, status: String, note: String?): AdminValueChange = callProvider {
         reservationFacade.updateReservationStatus(
             reservationId,
             parseCode(status, "status", ReservationStatus::fromName),
             note,
-        )
+        ).toAdminValueChange()
     }
 
-    override fun extendHold(reservationId: UUID, holdExpiresAt: OffsetDateTime) =
-        callProvider { reservationFacade.extendHold(reservationId, holdExpiresAt) }
+    override fun extendHold(reservationId: UUID, holdExpiresAt: OffsetDateTime): AdminValueChange =
+        callProvider { reservationFacade.extendHold(reservationId, holdExpiresAt).toAdminValueChange() }
 
-    override fun completeReservationToContract(reservationId: UUID, request: IamCompleteToContractRequest) = callProvider {
+    override fun completeReservationToContract(
+        reservationId: UUID,
+        request: IamCompleteToContractRequest,
+    ): AdminValueChange = callProvider {
         reservationFacade.completeReservationToContract(
             reservationId,
             ReservationCompleteToContractRequest(
@@ -171,8 +175,10 @@ class IamReservationAdminAdapter(
                 contractEndDate = request.contractEndDate,
                 note = request.note,
             ),
-        )
+        ).toAdminValueChange()
     }
+
+    private fun ValueChange.toAdminValueChange() = AdminValueChange(before, after)
 
     /** ISO-8601 일시 문자열. 예전 `@DateTimeFormat(iso = DATE_TIME)` 파라미터 변환처럼 형식 오류는 400. */
     private fun parseDateTime(raw: String?, field: String): OffsetDateTime? {

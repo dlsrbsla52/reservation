@@ -3,11 +3,13 @@ package com.media.bus.iam.auth.service
 import com.media.bus.common.exceptions.BaseException
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.NoAuthenticationException
+import com.media.bus.common.result.Result
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.iam.audit.AuditAction
 import com.media.bus.iam.audit.AuditTargetType
+import com.media.bus.iam.audit.auditDetail
 import com.media.bus.iam.audit.entity.enumerated.AuditActorType
 import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.auth.dto.*
@@ -19,6 +21,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.security.MessageDigest
 import java.time.Duration
 import java.util.*
 
@@ -34,6 +37,8 @@ class AuthService(
     private val auditLogService: AuditLogService,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
+
+    private val loginIdHashSalt = UUID.randomUUID()
 
     companion object {
         private const val EMAIL_VERIFY_KEY_PREFIX = "email-verify:"
@@ -62,19 +67,44 @@ class AuthService(
     }
 
     /** 아이디와 비밀번호를 확인하고 로그인할 회원의 인증 정보를 돌려준다. */
-    fun login(request: LoginRequest, site: LoginSite, clientIp: String?): MemberPrincipal {
-        val principal = authMemberStore.createPrincipal(authenticate(request, clientIp), site)
+    fun login(request: LoginRequest, site: LoginSite, clientIp: String?): MemberPrincipal =
+        authenticate(request, clientIp, AuditAction.LOGIN) { authMemberStore.createPrincipal(it, site) }
+
+    /** 비밀번호를 확인한 뒤 [onMatched]를 실행한다. 실패하면 사유를 감사 로그에 남기고, 호출 한도를 넘은 시도는 남기지 않는다. */
+    private fun authenticate(
+        request: LoginRequest,
+        clientIp: String?,
+        action: String,
+        onMatched: (MemberCredential) -> MemberPrincipal,
+    ): MemberPrincipal {
+        authRateLimiter.checkLogin(clientIp, request.loginId)
+        val credential = authMemberStore.findCredential(request.loginId)
+        val principal = try {
+            val matched = passwordVerifier.matches(request.password, credential?.passwordHash)
+            if (credential == null || !matched) throw NoAuthenticationException(CommonResult.BAD_CREDENTIAL_FAIL)
+            onMatched(credential)
+        } catch (e: BaseException) {
+            auditLoginFailure(action, request.loginId, credential?.memberId, e.result)
+            throw e
+        }
         authRateLimiter.clearLogin(request.loginId)
         return principal
     }
 
-    private fun authenticate(request: LoginRequest, clientIp: String?): MemberCredential {
-        authRateLimiter.checkLogin(clientIp, request.loginId)
-        val credential = authMemberStore.findCredential(request.loginId)
-        val matched = passwordVerifier.matches(request.password, credential?.passwordHash)
-        if (credential == null || !matched) throw NoAuthenticationException(CommonResult.BAD_CREDENTIAL_FAIL)
-        return credential
-    }
+    /** 아이디 칸에 비밀번호를 넣는 실수가 있으므로 입력한 아이디는 원문으로 남기지 않는다. */
+    private fun auditLoginFailure(action: String, loginId: String, memberId: UUID?, reason: Result) = auditLogService.failure(
+        actorId = null,
+        actorType = AuditActorType.ANONYMOUS,
+        action = action,
+        targetType = AuditTargetType.MEMBER,
+        targetId = memberId?.toString(),
+        detail = if (memberId != null) auditDetail("reason" to reason.toString())
+        else auditDetail("reason" to reason.toString(), "loginIdHash" to hashLoginId(loginId)),
+    )
+
+    /** 같은 아이디로 반복한 시도를 묶어 볼 수 있게 한다. 원문을 추측해 맞춰 볼 수 없도록 시작할 때마다 바뀌는 값을 섞는다. */
+    private fun hashLoginId(loginId: String): String =
+        MessageDigest.getInstance("SHA-256").digest("$loginIdHashSalt:$loginId".toByteArray()).toHexString().take(16)
 
     /** 이메일 인증 처리. */
     @Transactional
@@ -214,8 +244,7 @@ class AuthService(
 
     /** 사용자가 스스로 비활성화(INACTIVE)한 계정을 다시 활성화한다. */
     fun reactivate(request: LoginRequest, site: LoginSite, clientIp: String?): MemberPrincipal {
-        val principal = authMemberStore.reactivate(authenticate(request, clientIp), site)
-        authRateLimiter.clearLogin(request.loginId)
+        val principal = authenticate(request, clientIp, AuditAction.MEMBER_REACTIVATE) { authMemberStore.reactivate(it, site) }
 
         log.info("[AuthService.reactivate] 계정 재활성화 완료. memberId={}", principal.id)
         auditLogService.success(

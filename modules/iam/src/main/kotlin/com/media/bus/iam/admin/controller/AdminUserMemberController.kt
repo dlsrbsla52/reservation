@@ -5,7 +5,9 @@ import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.contract.entity.member.MemberCategory
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.entity.member.Permission
+import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.contract.security.annotation.Authorize
+import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.admin.dto.MemberSearchResponse
 import com.media.bus.iam.admin.service.MemberSearchService
 import com.media.bus.iam.member.dto.MemberSearchCondition
@@ -34,6 +36,7 @@ class AdminUserMemberController(
     )
     @GetMapping("/users/search")
     fun searchUserMembers(
+        @CurrentMember requester: MemberPrincipal,
         @RequestParam(required = false) keyword: String?,
         @RequestParam(required = false) status: MemberStatus?,
         @RequestParam(required = false) type: MemberType?,
@@ -54,7 +57,7 @@ class AdminUserMemberController(
             size = size,
         )
         return ApiResponse.success(
-            memberSearchService.search(condition, setOf(MemberCategory.USER, MemberCategory.BUSINESS)),
+            memberSearchService.search(condition, setOf(MemberCategory.USER, MemberCategory.BUSINESS), requester.id),
         )
     }
 }

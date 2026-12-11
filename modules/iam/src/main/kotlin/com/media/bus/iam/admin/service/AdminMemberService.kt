@@ -47,7 +47,7 @@ class AdminMemberService(
 
     /** 어드민 멤버를 생성한다. */
     @Transactional
-    fun createAdminMember(request: CreateAdminMemberRequest): AdminMemberResponse {
+    fun createAdminMember(requesterId: UUID, request: CreateAdminMemberRequest): AdminMemberResponse {
         adminRegisterRequestValidator.validate(request)
 
         val member = MemberEntity.createAdmin(
@@ -66,13 +66,9 @@ class AdminMemberService(
             "[AdminMemberService.createAdminMember] 어드민 멤버 생성 완료. memberId={}, memberType={}",
             member.id.value, request.memberType,
         )
-        auditLogService.success(
-            actorId = null,
-            actorType = AuditActorType.ADMIN,
-            action = AuditAction.ADMIN_CREATE,
-            targetType = AuditTargetType.MEMBER,
-            targetId = member.id.value.toString(),
-            detail = """{"memberType":"${request.memberType.name}"}""",
+        auditLogService.adminAction(
+            requesterId, AuditAction.ADMIN_CREATE, AuditTargetType.MEMBER, member.id.value,
+            "memberType" to request.memberType.name,
         )
 
         return AdminMemberResponse.of(member, request.memberType)

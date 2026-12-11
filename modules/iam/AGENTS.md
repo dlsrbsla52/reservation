@@ -85,6 +85,14 @@ modules/iam/src/main/kotlin/com/media/bus/iam/
 - 로그인이 필요하거나 끝났으면 401 `A0031`이다. 프런트는 **이 코드일 때만** 로그아웃한다. 비밀번호 불일치 같은 다른 401에 이 코드를 쓰지 않는다.
 - `/api/v1/admin` 하위 컨트롤러는 `@Authorize`가 필수다. `AdminControllerAuthorizeCoverageTest`가 누락을 막는다.
 
+## 감사 로그
+
+- 관리자가 **값을 바꾸거나 회원·문의의 개인정보를 조회하는 API를 만들면** `AuditLogService`로 기록한다. 조회·작업은 `adminAction()`, 전후 값이 있으면 `adminChange()`를 쓴다. 동작은 `AdminAuditLogTest`가 확인한다.
+- `success()`·`adminAction()`은 트랜잭션 안에서 부르면 커밋된 뒤에 기록하고 롤백되면 남기지 않는다. `failure()`는 바로 기록한다.
+- **검색어, 입력한 로그인 아이디, 상담 메모 같은 원문을 남기지 않는다.** 검색은 조건 이름과 건수만, 없는 아이디는 해시만 남긴다. 입력값을 `detail`에 넣을 때는 문자열을 이어 붙이지 말고 `auditDetail()`로 JSON을 만든다.
+- 예약·계약의 변경 전 값은 따로 조회하지 않고, 행을 잠근 reservation 모듈이 돌려준 값(`AdminValueChange`)을 쓴다.
+- 429로 막힌 로그인 시도는 기록하지 않는다. 공격 중에 테이블이 불어난다.
+
 ## 인증 API 호출 제한
 
 - 한도는 `application.yml`의 `iam.rate-limit`에 있다. `count`가 0이면 제한하지 않는다. 넘으면 429 `A0033`이고, Valkey에 연결하지 못하면 503이다.
@@ -107,5 +115,5 @@ valkey-cli --scan --pattern 'password-reset:*'
 - **`LoginSessionService`** — 로그인 세션 시작·확인·종료. `app`의 인증 필터와 컨트롤러가 함께 쓴다
 - **`AuthService`** — 가입, 로그인(아이디·비밀번호 확인), 이메일 인증, 비밀번호 변경·초기화. 세션은 만들지 않는다
 - **`PasswordVerifier`·`AuthMemberStore`** — 비밀번호 계산(BCrypt)과 그 앞뒤의 DB 작업. **`@Transactional` 안에서 비밀번호를 계산하지 않는다.** 계산하는 동안(약 100ms) DB 자리를 잡아 로그인이 몰리면 예약까지 429가 된다. 회원 조회(`AuthMemberStore`) → 계산(`PasswordVerifier`) → 다시 조회해 확인·저장(`AuthMemberStore`) 순으로 나눈다(`PasswordHashLoadTest`)
-- **`AuditLogService`** — 감사 로그 기록. 저장에 실패해도 예외를 던지지 않는다. `detail`에 입력값을 넣을 때는 문자열을 이어 붙이지 말고 `auditDetail()`로 JSON을 만든다
+- **`AuditLogService`** — 감사 로그 기록. 저장에 실패해도 예외를 던지지 않는다. 아래 "감사 로그" 참고
 - **`MemberService`** — 회원 조회·수정. `findByMemberId`는 reservation 회원 재검증 포트 어댑터도 쓴다

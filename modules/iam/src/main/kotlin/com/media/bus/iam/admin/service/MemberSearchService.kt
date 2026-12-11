@@ -5,17 +5,22 @@ import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.contract.entity.member.MemberCategory
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.iam.admin.dto.MemberSearchResponse
+import com.media.bus.iam.audit.AuditAction
+import com.media.bus.iam.audit.AuditTargetType
+import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.member.dto.MemberSearchCondition
 import com.media.bus.iam.member.repository.MemberRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.util.*
 
 /** 회원 조건 검색 공용 서비스 */
 @Service
 class MemberSearchService(
     private val memberRepository: MemberRepository,
+    private val auditLogService: AuditLogService,
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -29,6 +34,7 @@ class MemberSearchService(
     fun search(
         rawCondition: MemberSearchCondition,
         allowedCategories: Set<MemberCategory>,
+        requesterId: UUID,
     ): PageResult<MemberSearchResponse> {
         val condition = rawCondition.copy(
             page = rawCondition.page.coerceAtLeast(0),
@@ -56,6 +62,11 @@ class MemberSearchService(
                 }
             MemberSearchResponse.of(it.member, memberType)
         }
+
+        auditLogService.adminAction(
+            requesterId, AuditAction.MEMBER_SEARCH, AuditTargetType.MEMBER, null,
+            "conditions" to condition.usedNames(), "count" to items.size,
+        )
 
         return PageResult(
             items = items,

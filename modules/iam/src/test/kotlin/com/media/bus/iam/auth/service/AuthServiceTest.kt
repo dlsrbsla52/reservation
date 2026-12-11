@@ -101,7 +101,7 @@ class AuthServiceTest {
                 { authService.confirmPasswordReset(PasswordResetConfirmRequest("token", "NewPass123!"), CLIENT_IP) },
             ).forEach { assertThatThrownBy { it() }.isSameAs(limited) }
 
-            verify { listOf(passwordVerifier, authMemberStore) wasNot Called }
+            verify { listOf(passwordVerifier, authMemberStore, auditLogService) wasNot Called }
         }
 
         @Test

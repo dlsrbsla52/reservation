@@ -444,12 +444,15 @@ class StopHoldPostgresIT {
             contractEndDate = OffsetDateTime.parse("2028-03-01T00:00:00+09:00"),
             note = null,
         )
-        transaction(db) { reservationService.completeToContract(reservationId, stop, request) }
+        val change = transaction(db) { reservationService.completeToContract(reservationId, stop, request) }
 
         assertThat(statusOf(reservationId)).isEqualTo(ReservationStatus.COMPLETED)
-        val contractMember = transaction(db) {
-            ContractTable.selectAll().where { ContractTable.stopId eq stop.id }.single()[ContractTable.memberId]
+        val (contractId, contractMember) = transaction(db) {
+            ContractTable.selectAll().where { ContractTable.stopId eq stop.id }.single()
+                .let { it[ContractTable.id].value to it[ContractTable.memberId] }
         }
         assertThat(contractMember).isEqualTo(member)
+        assertThat(change.values.before).isEqualTo(mapOf("status" to "CONSULTING"))
+        assertThat(change.values.after).isEqualTo(mapOf("status" to "COMPLETED", "contractId" to contractId.toString()))
     }
 }

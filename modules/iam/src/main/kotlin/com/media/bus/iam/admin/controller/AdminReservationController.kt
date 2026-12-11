@@ -4,7 +4,9 @@ import com.media.bus.common.web.response.ApiResponse
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.entity.member.Permission
+import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.contract.security.annotation.Authorize
+import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.admin.dto.AssignReservationRequest
 import com.media.bus.iam.admin.dto.ExtendHoldRequest
 import com.media.bus.iam.admin.dto.UpdateReservationStatusRequest
@@ -74,10 +76,11 @@ class AdminReservationController(
     )
     @PutMapping("/reservations/{reservationId}/assignee")
     fun assignReservation(
+        @CurrentMember requester: MemberPrincipal,
         @PathVariable reservationId: UUID,
         @RequestBody @Valid request: AssignReservationRequest
     ): ApiResponse<Unit?> {
-        adminReservationFacade.assignReservation(reservationId, request.assigneeId)
+        adminReservationFacade.assignReservation(requester.id, reservationId, request.assigneeId)
         return ApiResponse.successWithMessage("예약 담당자가 배정되었습니다.")
     }
 
@@ -88,10 +91,11 @@ class AdminReservationController(
     )
     @PutMapping("/reservations/{reservationId}/status")
     fun updateReservationStatus(
+        @CurrentMember requester: MemberPrincipal,
         @PathVariable reservationId: UUID,
         @RequestBody @Valid request: UpdateReservationStatusRequest
     ): ApiResponse<Unit?> {
-        adminReservationFacade.updateReservationStatus(reservationId, request.status, request.note)
+        adminReservationFacade.updateReservationStatus(requester.id, reservationId, request.status, request.note)
         return ApiResponse.successWithMessage("예약 상태 및 상담 기록이 반영되었습니다.")
     }
 
@@ -102,10 +106,11 @@ class AdminReservationController(
     )
     @PutMapping("/reservations/{reservationId}/hold")
     fun extendHold(
+        @CurrentMember requester: MemberPrincipal,
         @PathVariable reservationId: UUID,
         @RequestBody @Valid request: ExtendHoldRequest
     ): ApiResponse<Unit?> {
-        adminReservationFacade.extendHold(reservationId, request.holdExpiresAt)
+        adminReservationFacade.extendHold(requester.id, reservationId, request.holdExpiresAt)
         return ApiResponse.successWithMessage("선점 기간이 변경되었습니다.")
     }
 
@@ -116,10 +121,11 @@ class AdminReservationController(
     )
     @PostMapping("/reservations/{reservationId}/complete-to-contract")
     fun completeReservationToContract(
+        @CurrentMember requester: MemberPrincipal,
         @PathVariable reservationId: UUID,
         @RequestBody @Valid request: CompleteToContractRequest
     ): ApiResponse<Unit?> {
-        adminReservationFacade.completeReservationToContract(reservationId, request)
+        adminReservationFacade.completeReservationToContract(requester.id, reservationId, request)
         return ApiResponse.successWithMessage("예약이 완료되었으며, 신규 계약서가 발행되었습니다.")
     }
 }
