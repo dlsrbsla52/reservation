@@ -23,6 +23,8 @@ dependencies {
     implementation(project(":modules:common"))
     // 로그인 세션을 Valkey 에 저장한다(Spring Session)
     implementation("org.springframework.boot:spring-boot-starter-session-data-redis")
+    // 운영 비밀값을 AWS Secrets Manager 에서 읽는다(application-prod.yml). 운영이 아니면 꺼져 있다
+    implementation("io.awspring.cloud:spring-cloud-aws-starter-secrets-manager:4.2.2")
     "developmentOnly"("com.h2database:h2")
     testRuntimeOnly("com.h2database:h2")
     // 세션 만료·회원별 삭제처럼 실제 Valkey 에서만 확인되는 동작을 테스트한다

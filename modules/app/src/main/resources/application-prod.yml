@@ -1,0 +1,17 @@
+# 운영 설정. 비밀값을 AWS Secrets Manager 에서 읽는다. EC2 의 IAM 역할로 접근하므로 액세스 키를 두지 않는다.
+# 비밀 bus/prod 를 읽지 못하거나 필수 값이 없으면 앱이 시작되지 않는다. 값 목록은 docs/ci-cd/aws-cloudfront-deployment.md 에 있다.
+spring:
+  config:
+    import: "aws-secretsmanager:bus/prod"
+  cloud:
+    aws:
+      region:
+        static: ap-northeast-2
+      secretsmanager:
+        enabled: true
+  data:
+    redis:
+      password: ${REDIS_PASSWORD} # 로그인 세션이 들어 있으므로 비밀번호 없이 연결하지 않는다
+
+cookie:
+  secure: true

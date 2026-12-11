@@ -18,6 +18,10 @@ spring:
     import: "optional:file:.env[.properties],optional:file:../../.env[.properties]"
   application:
     name: bus
+  cloud:
+    aws:
+      secretsmanager:
+        enabled: false # 로컬·테스트는 AWS 를 부르지 않는다. 운영(prod 프로필)에서만 켠다
   main:
     # 모듈을 합치면서 생길 수 있는 빈 이름 충돌을 조용히 덮어쓰지 않고 기동 실패로 드러낸다
     allow-bean-definition-overriding: false
