@@ -103,7 +103,7 @@ class LoginSessionServiceTest {
 
             service.start(request, user())
 
-            assertThat(detail.captured).doesNotContain(request.getSession(false)!!.id)
+            assertThat(detail.captured).contains("\"sessionId\":\"").doesNotContain("\"${request.getSession(false)!!.id}\"")
         }
     }
 
