@@ -7,8 +7,8 @@ import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.reservation.reservation.dto.request.CreateStopReservationRequest
 import com.media.bus.reservation.reservation.dto.response.CreateReservationResponse
+import com.media.bus.reservation.reservation.dto.response.MyReservationDetailResponse
 import com.media.bus.reservation.reservation.dto.response.MyReservationResponse
-import com.media.bus.reservation.reservation.dto.response.ReservationDetailResponse
 import com.media.bus.reservation.reservation.service.ReservationFacade
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -47,12 +47,12 @@ class ReservationController(
         ApiResponse.success(facade.getMyReservations(principal, page, size))
 
     @Authorize
-    @Operation(summary = "예약 단건 상세 조회", description = "예약 ID로 상세 정보와 상담 이력을 조회합니다. 본인 예약만 조회 가능합니다.")
+    @Operation(summary = "예약 단건 상세 조회", description = "예약 ID로 상세 정보와 상담 진행 단계를 조회합니다. 본인 예약만 조회 가능합니다.")
     @GetMapping("/{reservationId}")
     fun getReservationDetail(
         @CurrentMember principal: MemberPrincipal,
         @PathVariable reservationId: UUID,
-    ): ApiResponse<ReservationDetailResponse> =
+    ): ApiResponse<MyReservationDetailResponse> =
         ApiResponse.success(facade.getReservationDetail(principal, reservationId))
 
     @Authorize

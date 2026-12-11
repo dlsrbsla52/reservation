@@ -11,6 +11,7 @@ import com.media.bus.reservation.reservation.dto.request.CompleteToContractReque
 import com.media.bus.reservation.reservation.dto.request.CreateStopReservationRequest
 import com.media.bus.reservation.reservation.dto.response.AdminReservationListResponse
 import com.media.bus.reservation.reservation.dto.response.CreateReservationResponse
+import com.media.bus.reservation.reservation.dto.response.MyReservationDetailResponse
 import com.media.bus.reservation.reservation.dto.response.MyReservationResponse
 import com.media.bus.reservation.reservation.dto.response.ReservationDetailResponse
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
@@ -103,11 +104,11 @@ class ReservationFacade(
         )
     }
 
-    /** 예약 단건 상세에 정류소 정보를 결합하여 반환한다. */
-    fun getReservationDetail(principal: MemberPrincipal, reservationId: UUID): ReservationDetailResponse {
+    /** 본인 예약 상세에 정류소 정보를 결합하고, 관리자만 보는 값을 뺀 응답으로 바꾼다. */
+    fun getReservationDetail(principal: MemberPrincipal, reservationId: UUID): MyReservationDetailResponse {
         val raw = reservationService.getReservationDetail(principal.id, reservationId)
         val info = stopResolutionService.resolveStops(setOf(raw.stopId))[raw.stopId]
-        return raw.copy(stopNumber = info?.stopId, stopName = info?.stopName)
+        return MyReservationDetailResponse.of(raw, stopNumber = info?.stopId, stopName = info?.stopName)
     }
 
     /** 어드민용 전체 예약 목록 검색 및 정류소 정보 일괄 결합 페이징 조회. */
