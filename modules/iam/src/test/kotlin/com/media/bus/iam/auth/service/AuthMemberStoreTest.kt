@@ -5,6 +5,7 @@ import com.media.bus.common.result.type.CommonResult
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
+import com.media.bus.iam.auth.dto.PasswordResetRequest
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.entity.MemberEntity
@@ -110,5 +111,20 @@ class AuthMemberStoreTest {
             member.changePassword("new2")
         }
         verify(exactly = 2) { loginSessionService.endAll(memberId) }
+    }
+
+    @Test
+    fun `비밀번호 재설정은 활성 회원만 찾는다`() {
+        val member = givenMember()
+        every { memberRepository.findByLoginId("user") } returns member
+        every { memberRepository.findByLoginId("none") } returns null
+        every { memberRepository.findByEmail("user@example.com") } returns member
+
+        assertThat(store.findResettableMemberId(PasswordResetRequest(loginId = "user"))).isEqualTo(memberId)
+        assertThat(store.findResettableMemberId(PasswordResetRequest("none", "user@example.com"))).isEqualTo(memberId)
+        assertThat(store.findResettableMemberId(PasswordResetRequest(loginId = "none"))).isNull()
+
+        every { member.status } returns MemberStatus.SUSPENDED
+        assertThat(store.findResettableMemberId(PasswordResetRequest(loginId = "user"))).isNull()
     }
 }

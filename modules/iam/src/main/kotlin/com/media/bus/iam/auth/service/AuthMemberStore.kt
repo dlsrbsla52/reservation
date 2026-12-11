@@ -10,6 +10,7 @@ import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.iam.admin.entity.MemberStatusHistoryEntity
+import com.media.bus.iam.auth.dto.PasswordResetRequest
 import com.media.bus.iam.auth.dto.RegisterRequest
 import com.media.bus.iam.auth.entity.MemberRoleEntity
 import com.media.bus.iam.auth.guard.RegisterRequestValidator
@@ -42,6 +43,14 @@ class AuthMemberStore(
 
     @Transactional(readOnly = true)
     fun findCredential(memberId: UUID): MemberCredential? = memberRepository.findById(memberId)?.toCredential()
+
+    /** 비밀번호를 재설정할 수 있는 활성 회원을 아이디 또는 이메일로 찾는다. */
+    @Transactional(readOnly = true)
+    fun findResettableMemberId(request: PasswordResetRequest): UUID? {
+        val member = request.loginId?.let { memberRepository.findByLoginId(it) }
+            ?: request.email?.let { memberRepository.findByEmail(it) }
+        return member?.takeIf { it.status == MemberStatus.ACTIVE }?.id?.value
+    }
 
     /** 비밀번호를 확인한 회원이 지금도 로그인할 수 있으면 인증 정보를 돌려준다. */
     @Transactional(readOnly = true)

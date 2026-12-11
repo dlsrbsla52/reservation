@@ -25,6 +25,13 @@ import org.springframework.boot.test.context.SpringBootTest
         "cors.admin-allowed-origin=http://admin.localhost:3001",
         "seoul.api.key=dummy",
         "app.security.expose-api-docs=false",
+        "iam.rate-limit.login-ip.count=0",
+        "iam.rate-limit.login-id.count=0",
+        "iam.rate-limit.password-check.count=0",
+        "iam.rate-limit.register-ip.count=0",
+        "iam.rate-limit.password-reset-ip.count=0",
+        "iam.rate-limit.password-reset-target.count=0",
+        "iam.rate-limit.password-reset-token-ip.count=0",
     ],
 )
 annotation class BusAppContextTest

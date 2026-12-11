@@ -85,6 +85,13 @@ modules/iam/src/main/kotlin/com/media/bus/iam/
 - 로그인이 필요하거나 끝났으면 401 `A0031`이다. 프런트는 **이 코드일 때만** 로그아웃한다. 비밀번호 불일치 같은 다른 401에 이 코드를 쓰지 않는다.
 - `/api/v1/admin` 하위 컨트롤러는 `@Authorize`가 필수다. `AdminControllerAuthorizeCoverageTest`가 누락을 막는다.
 
+## 인증 API 호출 제한
+
+- 한도는 `application.yml`의 `iam.rate-limit`에 있다. `count`가 0이면 제한하지 않는다. 넘으면 429 `A0033`이고, Valkey에 연결하지 못하면 503이다.
+- **비밀번호가 맞는지 알려 주는 API를 새로 만들면 `AuthService` 첫 줄에서 `AuthRateLimiter`를 부르고, 기존 API와 같은 횟수를 쓴다.** 따로 세면 그만큼 더 시도할 수 있다. 비밀번호 계산보다 먼저 부른다.
+- 비밀번호 재설정은 찾은 회원의 한도를 넘어도 429를 주지 않고 발송만 멈춘다. 429를 주면 가입 여부가 드러난다.
+- `TRUSTED_PROXIES`를 지정하지 않고 배포하면 모든 방문자가 같은 IP로 세어져 전체 로그인이 막힌다.
+
 ## 메일 토큰 확인 (로컬)
 
 메일 발송 전이라 이메일 인증·비밀번호 재설정 토큰은 Valkey에서 찾는다. 토큰만 있으면 비밀번호를 바꿀 수 있으므로 로그에 남기지 않는다.

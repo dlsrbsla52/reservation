@@ -11,9 +11,9 @@ import com.media.bus.iam.audit.AuditTargetType
 import com.media.bus.iam.audit.entity.enumerated.AuditActorType
 import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.auth.dto.*
+import com.media.bus.iam.auth.guard.AuthRateLimiter
 import com.media.bus.iam.auth.guard.PasswordResetValidator
 import com.media.bus.iam.auth.result.AuthResult
-import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.iam.member.repository.MemberRepository
 import org.slf4j.LoggerFactory
 import org.springframework.data.redis.core.StringRedisTemplate
@@ -28,6 +28,7 @@ class AuthService(
     private val memberRepository: MemberRepository,
     private val authMemberStore: AuthMemberStore,
     private val passwordVerifier: PasswordVerifier,
+    private val authRateLimiter: AuthRateLimiter,
     private val redisTemplate: StringRedisTemplate,
     private val passwordResetValidator: PasswordResetValidator,
     private val auditLogService: AuditLogService,
@@ -46,7 +47,8 @@ class AuthService(
     }
 
     /** 회원가입 처리. */
-    fun register(request: RegisterRequest) {
+    fun register(request: RegisterRequest, clientIp: String?) {
+        authRateLimiter.checkRegister(clientIp)
         authMemberStore.validateRegistration(request)
         val encodedPassword = passwordVerifier.encode(request.password)
         val memberId = authMemberStore.register(request, encodedPassword, ::saveEmailVerifyToken)
@@ -60,10 +62,14 @@ class AuthService(
     }
 
     /** 아이디와 비밀번호를 확인하고 로그인할 회원의 인증 정보를 돌려준다. */
-    fun login(request: LoginRequest, site: LoginSite): MemberPrincipal =
-        authMemberStore.createPrincipal(authenticate(request), site)
+    fun login(request: LoginRequest, site: LoginSite, clientIp: String?): MemberPrincipal {
+        val principal = authMemberStore.createPrincipal(authenticate(request, clientIp), site)
+        authRateLimiter.clearLogin(request.loginId)
+        return principal
+    }
 
-    private fun authenticate(request: LoginRequest): MemberCredential {
+    private fun authenticate(request: LoginRequest, clientIp: String?): MemberCredential {
+        authRateLimiter.checkLogin(clientIp, request.loginId)
         val credential = authMemberStore.findCredential(request.loginId)
         val matched = passwordVerifier.matches(request.password, credential?.passwordHash)
         if (credential == null || !matched) throw NoAuthenticationException(CommonResult.BAD_CREDENTIAL_FAIL)
@@ -87,12 +93,15 @@ class AuthService(
 
     /** 2차 본인 인증. */
     fun verifyMember(memberId: String, request: VerifyMemberRequest) {
-        val credential = authMemberStore.findCredential(UUID.fromString(memberId))
+        val id = UUID.fromString(memberId)
+        authRateLimiter.checkPassword(id)
+        val credential = authMemberStore.findCredential(id)
             ?: throw NoAuthenticationException(CommonResult.USER_NOT_FOUND_FAIL)
 
         if (!passwordVerifier.matches(request.password, credential.passwordHash)) {
             throw NoAuthenticationException(CommonResult.AUTHENTICATION_FAIL)
         }
+        authRateLimiter.clearPassword(id)
 
         redisTemplate.opsForValue().set(
             MEMBER_VERIFY_KEY_PREFIX + memberId,
@@ -116,38 +125,39 @@ class AuthService(
         redisTemplate.delete(MEMBER_VERIFY_KEY_PREFIX + memberId)
     }
 
-    /** 비밀번호 초기화 요청. */
-    @Transactional(readOnly = true)
-    fun requestPasswordReset(request: PasswordResetRequest) {
+    /** 비밀번호 초기화 요청. 회원이 없어도 성공으로 응답해 가입 여부를 드러내지 않는다. */
+    fun requestPasswordReset(request: PasswordResetRequest, clientIp: String?) {
         passwordResetValidator.validate(request)
+        authRateLimiter.checkPasswordResetRequest(clientIp, request)
 
-        val member = request.loginId?.let { memberRepository.findByLoginId(it) }
-            ?: request.email?.let { memberRepository.findByEmail(it) }
-
-        if (member == null || member.status != MemberStatus.ACTIVE) {
-            log.debug("[AuthService.requestPasswordReset] 회원 조회 실패 또는 비활성 상태. 조용히 반환.")
+        val memberId = authMemberStore.findResettableMemberId(request)
+        if (memberId == null || !authRateLimiter.allowPasswordResetMail(memberId)) {
+            log.debug("[AuthService.requestPasswordReset] 회원이 없거나 비활성 상태이거나 요청이 많음. 조용히 반환.")
             return
         }
 
         val resetToken = UUID.randomUUID().toString()
         redisTemplate.opsForValue().set(
             PASSWORD_RESET_KEY_PREFIX + resetToken,
-            member.id.value.toString(),
+            memberId.toString(),
             PASSWORD_RESET_TTL,
         )
 
-        log.info("[AuthService.requestPasswordReset] 비밀번호 초기화 토큰 발급. memberId={}", member.id.value)
+        log.info("[AuthService.requestPasswordReset] 비밀번호 초기화 토큰 발급. memberId={}", memberId)
     }
 
     /** 비밀번호 초기화 토큰 유효성 확인. */
-    fun verifyPasswordResetToken(token: String) {
+    fun verifyPasswordResetToken(token: String, clientIp: String?) {
+        authRateLimiter.checkPasswordResetToken(clientIp)
         redisTemplate.opsForValue().get(PASSWORD_RESET_KEY_PREFIX + token)
             ?: throw BusinessException(AuthResult.PASSWORD_RESET_TOKEN_INVALID)
     }
 
     /** 로그인 상태에서 사용자가 직접 비밀번호를 변경한다. */
     fun changePassword(memberId: String, request: PasswordChangeRequest) {
-        val credential = authMemberStore.findCredential(UUID.fromString(memberId))
+        val id = UUID.fromString(memberId)
+        authRateLimiter.checkPassword(id)
+        val credential = authMemberStore.findCredential(id)
             ?: throw BaseException(AuthResult.MEMBER_NOT_FOUND)
 
         if (!passwordVerifier.matches(request.currentPassword, credential.passwordHash)) {
@@ -161,6 +171,7 @@ class AuthService(
         }
 
         authMemberStore.changePassword(credential, passwordVerifier.encode(request.newPassword))
+        authRateLimiter.clearPassword(id)
 
         log.info("[AuthService.changePassword] 비밀번호 변경 완료. memberId={}", memberId)
         auditLogService.success(
@@ -182,7 +193,8 @@ class AuthService(
     )
 
     /** 비밀번호 초기화 확정. */
-    fun confirmPasswordReset(request: PasswordResetConfirmRequest) {
+    fun confirmPasswordReset(request: PasswordResetConfirmRequest, clientIp: String?) {
+        authRateLimiter.checkPasswordResetToken(clientIp)
         val tokenKey = PASSWORD_RESET_KEY_PREFIX + request.token
         val memberId = redisTemplate.opsForValue().get(tokenKey)?.let(UUID::fromString)
             ?: throw BusinessException(AuthResult.PASSWORD_RESET_TOKEN_INVALID)
@@ -201,8 +213,9 @@ class AuthService(
     }
 
     /** 사용자가 스스로 비활성화(INACTIVE)한 계정을 다시 활성화한다. */
-    fun reactivate(request: LoginRequest, site: LoginSite): MemberPrincipal {
-        val principal = authMemberStore.reactivate(authenticate(request), site)
+    fun reactivate(request: LoginRequest, site: LoginSite, clientIp: String?): MemberPrincipal {
+        val principal = authMemberStore.reactivate(authenticate(request, clientIp), site)
+        authRateLimiter.clearLogin(request.loginId)
 
         log.info("[AuthService.reactivate] 계정 재활성화 완료. memberId={}", principal.id)
         auditLogService.success(

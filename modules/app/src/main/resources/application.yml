@@ -135,6 +135,19 @@ auth:
       max-lifetime: 12h
     recheck-interval: 5m # 세션에 복사해 둔 회원 상태·권한을 DB 에서 다시 읽는 주기
 
+# 인증 API 호출 한도. window 동안 count 번까지 허용하고 넘으면 429(A0033). count 가 0이면 제한하지 않는다.
+# IP 한도(*-ip)는 TRUSTED_PROXIES 를 지정하지 않으면 모든 방문자를 한 명으로 세어 전체 로그인이 막힌다.
+# 운영에서 급히 풀어야 하면 해당 count 를 0으로 바꿔 다시 띄운다.
+iam:
+  rate-limit:
+    login-ip: { count: 20, window: 1m } # 로그인 + 재활성화
+    login-id: { count: 10, window: 5m } # 로그인 + 재활성화. 성공하면 초기화
+    password-check: { count: 5, window: 5m } # 본인 확인 + 비밀번호 변경(회원별). 성공하면 초기화
+    register-ip: { count: 5, window: 10m }
+    password-reset-ip: { count: 5, window: 10m }
+    password-reset-target: { count: 3, window: 1h } # 입력한 아이디·이메일, 찾은 회원마다 따로 센다
+    password-reset-token-ip: { count: 10, window: 10m } # 재설정 토큰 확인 + 확정
+
 # Cookie 설정. HTTPS 환경에서는 COOKIE_SECURE=true 환경변수로 주입해야 합니다.
 cookie:
   secure: ${COOKIE_SECURE}

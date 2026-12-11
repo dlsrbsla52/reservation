@@ -2,11 +2,13 @@ package com.media.bus.iam.auth.service
 
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.NoAuthenticationException
+import com.media.bus.common.exceptions.NoAuthorizationException
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.iam.auth.dto.*
+import com.media.bus.iam.auth.guard.AuthRateLimiter
 import com.media.bus.iam.auth.guard.PasswordResetValidator
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.member.entity.MemberEntity
@@ -36,6 +38,8 @@ class AuthServiceTest {
     @MockK private lateinit var authMemberStore: AuthMemberStore
 
     @MockK private lateinit var passwordVerifier: PasswordVerifier
+
+    @MockK(relaxed = true) private lateinit var authRateLimiter: AuthRateLimiter
 
     @MockK private lateinit var redisTemplate: StringRedisTemplate
 
@@ -75,6 +79,62 @@ class AuthServiceTest {
     }
 
     @Nested
+    @DisplayName("호출 제한")
+    inner class RateLimited {
+
+        private val limited = BusinessException(AuthResult.RATE_LIMITED)
+
+        @Test
+        fun `한도를 넘으면 비밀번호를 계산하지 않는다`() {
+            val login = LoginRequest(loginId = "testuser", password = "Password123!")
+            every { authRateLimiter.checkLogin(CLIENT_IP, "testuser") } throws limited
+            every { authRateLimiter.checkPassword(testMemberId) } throws limited
+            every { authRateLimiter.checkRegister(CLIENT_IP) } throws limited
+            every { authRateLimiter.checkPasswordResetToken(CLIENT_IP) } throws limited
+
+            listOf<() -> Unit>(
+                { authService.login(login, LoginSite.USER, CLIENT_IP) },
+                { authService.reactivate(login, LoginSite.USER, CLIENT_IP) },
+                { authService.verifyMember(testMemberIdStr, VerifyMemberRequest("Password123!")) },
+                { authService.changePassword(testMemberIdStr, PasswordChangeRequest("Password123!", "NewPass123!")) },
+                { authService.register(mockk(), CLIENT_IP) },
+                { authService.confirmPasswordReset(PasswordResetConfirmRequest("token", "NewPass123!"), CLIENT_IP) },
+            ).forEach { assertThatThrownBy { it() }.isSameAs(limited) }
+
+            verify { listOf(passwordVerifier, authMemberStore) wasNot Called }
+        }
+
+        @Test
+        fun `성공했을 때만 횟수를 지운다`() {
+            givenCredential(matches = false)
+            runCatching { authService.login(LoginRequest("testuser", "Password123!"), LoginSite.USER, CLIENT_IP) }
+            runCatching { authService.verifyMember(testMemberIdStr, VerifyMemberRequest("Password123!")) }
+            verify(exactly = 0) { authRateLimiter.clearLogin(any()) }
+            verify(exactly = 0) { authRateLimiter.clearPassword(any()) }
+
+            givenCredential(matches = true)
+            every { authMemberStore.createPrincipal(any(), any()) } returns mockk()
+            every { redisTemplate.opsForValue() } returns mockk(relaxed = true)
+            authService.login(LoginRequest("testuser", "Password123!"), LoginSite.USER, CLIENT_IP)
+            authService.verifyMember(testMemberIdStr, VerifyMemberRequest("Password123!"))
+            verify(exactly = 1) { authRateLimiter.clearLogin("testuser") }
+            verify(exactly = 1) { authRateLimiter.clearPassword(testMemberId) }
+        }
+
+        @Test
+        fun `비밀번호가 맞아도 다른 사이트 계정이면 횟수를 지우지 않는다`() {
+            val credential = givenCredential(matches = true)
+            every { authMemberStore.createPrincipal(credential, LoginSite.USER) } throws
+                NoAuthorizationException(AuthResult.ADMIN_SITE_LOGIN_REQUIRED)
+
+            assertThatThrownBy { authService.login(LoginRequest("testuser", "Password123!"), LoginSite.USER, CLIENT_IP) }
+                .isInstanceOf(NoAuthorizationException::class.java)
+
+            verify(exactly = 0) { authRateLimiter.clearLogin(any()) }
+        }
+    }
+
+    @Nested
     @DisplayName("login")
     inner class Login {
 
@@ -86,7 +146,7 @@ class AuthServiceTest {
             val principal = MemberPrincipal(testMemberId, MemberType.MEMBER, true, emptySet(), LoginSite.USER)
             every { authMemberStore.createPrincipal(credential, LoginSite.USER) } returns principal
 
-            assertThat(authService.login(loginRequest, LoginSite.USER)).isEqualTo(principal)
+            assertThat(authService.login(loginRequest, LoginSite.USER, CLIENT_IP)).isEqualTo(principal)
         }
 
         @Test
@@ -94,7 +154,7 @@ class AuthServiceTest {
             every { authMemberStore.findCredential("testuser") } returns null
             every { passwordVerifier.matches("Password123!", null) } returns false
 
-            assertThatThrownBy { authService.login(loginRequest, LoginSite.USER) }
+            assertThatThrownBy { authService.login(loginRequest, LoginSite.USER, CLIENT_IP) }
                 .isInstanceOf(NoAuthenticationException::class.java)
                 .extracting("result").isEqualTo(CommonResult.BAD_CREDENTIAL_FAIL)
             verify(exactly = 1) { passwordVerifier.matches("Password123!", null) }
@@ -104,7 +164,7 @@ class AuthServiceTest {
         fun `비밀번호 불일치`() {
             givenCredential(matches = false)
 
-            assertThatThrownBy { authService.login(loginRequest, LoginSite.USER) }
+            assertThatThrownBy { authService.login(loginRequest, LoginSite.USER, CLIENT_IP) }
                 .isInstanceOf(NoAuthenticationException::class.java)
                 .extracting("result").isEqualTo(CommonResult.BAD_CREDENTIAL_FAIL)
             verify(exactly = 0) { authMemberStore.createPrincipal(any(), any()) }
@@ -121,7 +181,7 @@ class AuthServiceTest {
         fun `비밀번호가 틀리면 재활성화하지 않는다`() {
             givenCredential(matches = false)
 
-            assertThatThrownBy { authService.reactivate(request, LoginSite.USER) }
+            assertThatThrownBy { authService.reactivate(request, LoginSite.USER, CLIENT_IP) }
                 .isInstanceOf(NoAuthenticationException::class.java)
             verify(exactly = 0) { authMemberStore.reactivate(any(), any()) }
         }
@@ -212,26 +272,47 @@ class AuthServiceTest {
     @DisplayName("비밀번호 초기화")
     inner class PasswordReset {
 
+        private val request = PasswordResetRequest(loginId = "testuser")
+
+        private fun requestPasswordReset() {
+            every { passwordResetValidator.validate(request) } just Runs
+            every { redisTemplate.opsForValue() } returns valueOps
+            every { valueOps.set(any(), any(), any<java.time.Duration>()) } just Runs
+
+            authService.requestPasswordReset(request, CLIENT_IP)
+        }
+
+        private fun verifyTokenSaved(times: Int) = verify(exactly = times) {
+            valueOps.set(match { it.startsWith("password-reset:") }, eq(testMemberIdStr), any<java.time.Duration>())
+        }
+
         @Test
         fun `requestPasswordReset 정상`() {
-            val request = PasswordResetRequest(loginId = "testuser")
-            val member = mockMember()
-            every { passwordResetValidator.validate(request) } just Runs
-            every { memberRepository.findByLoginId("testuser") } returns member
-            every { redisTemplate.opsForValue() } returns valueOps
-            every { valueOps.set(match { it.startsWith("password-reset:") }, eq(testMemberIdStr), any<java.time.Duration>()) } just Runs
+            every { authMemberStore.findResettableMemberId(request) } returns testMemberId
+            every { authRateLimiter.allowPasswordResetMail(testMemberId) } returns true
 
-            assertThatNoException().isThrownBy { authService.requestPasswordReset(request) }
-            verify { valueOps.set(any(), eq(testMemberIdStr), any<java.time.Duration>()) }
+            requestPasswordReset()
+
+            verifyTokenSaved(times = 1)
         }
 
         @Test
         fun `requestPasswordReset 회원 없음`() {
-            val request = PasswordResetRequest(email = "unknown@example.com")
-            every { passwordResetValidator.validate(request) } just Runs
-            every { memberRepository.findByEmail("unknown@example.com") } returns null
+            every { authMemberStore.findResettableMemberId(request) } returns null
 
-            assertThatNoException().isThrownBy { authService.requestPasswordReset(request) }
+            requestPasswordReset()
+
+            verifyTokenSaved(times = 0)
+        }
+
+        @Test
+        fun `같은 회원에게 너무 자주 요청하면 오류 없이 토큰만 만들지 않는다`() {
+            every { authMemberStore.findResettableMemberId(request) } returns testMemberId
+            every { authRateLimiter.allowPasswordResetMail(testMemberId) } returns false
+
+            requestPasswordReset()
+
+            verifyTokenSaved(times = 0)
         }
 
         @Test
@@ -239,7 +320,7 @@ class AuthServiceTest {
             every { redisTemplate.opsForValue() } returns valueOps
             every { valueOps.get("password-reset:valid-token") } returns testMemberIdStr
 
-            assertThatNoException().isThrownBy { authService.verifyPasswordResetToken("valid-token") }
+            assertThatNoException().isThrownBy { authService.verifyPasswordResetToken("valid-token", CLIENT_IP) }
         }
 
         @Test
@@ -247,7 +328,7 @@ class AuthServiceTest {
             every { redisTemplate.opsForValue() } returns valueOps
             every { valueOps.get("password-reset:expired-token") } returns null
 
-            assertThatThrownBy { authService.verifyPasswordResetToken("expired-token") }
+            assertThatThrownBy { authService.verifyPasswordResetToken("expired-token", CLIENT_IP) }
                 .isInstanceOf(BusinessException::class.java)
                 .satisfies(Consumer { ex ->
                     assertThat((ex as BusinessException).result).isEqualTo(AuthResult.PASSWORD_RESET_TOKEN_INVALID)
@@ -263,7 +344,7 @@ class AuthServiceTest {
             every { authMemberStore.resetPassword(testMemberId, "newEncodedPassword") } just Runs
             every { redisTemplate.delete("password-reset:reset-token") } returns true
 
-            assertThatNoException().isThrownBy { authService.confirmPasswordReset(request) }
+            assertThatNoException().isThrownBy { authService.confirmPasswordReset(request, CLIENT_IP) }
 
             verifyOrder {
                 authMemberStore.resetPassword(testMemberId, "newEncodedPassword")
@@ -277,7 +358,7 @@ class AuthServiceTest {
             every { redisTemplate.opsForValue() } returns valueOps
             every { valueOps.get("password-reset:bad-token") } returns null
 
-            assertThatThrownBy { authService.confirmPasswordReset(request) }
+            assertThatThrownBy { authService.confirmPasswordReset(request, CLIENT_IP) }
                 .isInstanceOf(BusinessException::class.java)
                 .satisfies(Consumer { ex ->
                     assertThat((ex as BusinessException).result).isEqualTo(AuthResult.PASSWORD_RESET_TOKEN_INVALID)
@@ -328,5 +409,9 @@ class AuthServiceTest {
 
             assertRejected(request, AuthResult.MEMBER_NOT_FOUND)
         }
+    }
+
+    private companion object {
+        const val CLIENT_IP = "203.0.113.10"
     }
 }
