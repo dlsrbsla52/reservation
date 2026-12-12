@@ -15,7 +15,7 @@ Content-Type: application/json
 
 {
   "memberName": "퐝퐝규",
-  "phoneNumber": "01049045402"
+  "phoneNumber": "{{phoneNumber}}"
 }
 
 ### 회원 정보 수정
@@ -24,7 +24,7 @@ X-Site: user
 Content-Type: application/json
 
 {
-  "phoneNumber": "01012345678"
+  "phoneNumber": "{{phoneNumber}}"
 }
 
 ### 회원 탈퇴
