@@ -19,7 +19,9 @@ ARG JDK_SHA256
 
 # less: 컨테이너 안 로그 확인용으로 남긴다. cat·tail은 기본 이미지(coreutils-single)에 이미 있다.
 # tar·gzip은 압축 해제에만 필요해 같은 레이어에서 설치하고 지운다(런타임 이미지 공격 표면·크기 축소).
-RUN dnf install -y less tar gzip && \
+# upgrade: 기본 이미지보다 늦게 나온 보안 패치를 받는다. AL2023은 저장소 버전이 고정돼 있어 releasever=latest를 줘야 최신 패치가 보인다.
+#   Docker가 이 단계를 캐시하면 새 패치를 놓치므로, 배포용 이미지는 `docker build --pull --no-cache`로 만든다.
+RUN dnf upgrade -y --releasever=latest && dnf install -y less tar gzip && \
     arch=$(uname -m) && \
     if [ "$arch" != "aarch64" ]; then \
     echo "ARM64(aarch64) 전용 이미지다. 현재 아키텍처: $arch (--platform linux/arm64 로 빌드할 것)" && exit 1; \
@@ -59,6 +61,8 @@ RUN find modules -type f ! -name 'build.gradle.kts' -delete && find modules -typ
 FROM builder-base AS deps
 COPY gradle gradle
 COPY gradlew build.gradle.kts settings.gradle.kts ./
+# settings.gradle.kts 가 lint 규칙을 포함 빌드(includeBuild)로 참조하므로 없으면 빌드가 시작되지 않는다. 이미지 안에서 lint 를 돌리지는 않는다.
+COPY lint lint
 COPY --from=gradle-scripts /workspace/modules modules
 
 # Docker 빌드 전용 init script. 소스 없이 빌드 스크립트만으로 외부 의존성(플러그인·라이브러리·Kotlin 컴파일러) JAR를 받는다.
@@ -115,5 +119,8 @@ COPY --from=builder /workspace/extracted/dependencies/ ./
 COPY --from=builder /workspace/extracted/spring-boot-loader/ ./
 COPY --from=builder /workspace/extracted/snapshot-dependencies/ ./
 COPY --from=builder /workspace/extracted/application/ ./
+
+# root가 아닌 계정으로 실행한다. 앱이 뚫려도 컨테이너 안의 파일을 바꾸거나 패키지를 설치하지 못한다.
+USER 10001:10001
 
 ENTRYPOINT ["java", "-jar", "app.jar"]

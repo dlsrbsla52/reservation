@@ -18,6 +18,10 @@ spring:
     import: "optional:file:.env[.properties],optional:file:../../.env[.properties]"
   application:
     name: bus
+  cloud:
+    aws:
+      secretsmanager:
+        enabled: false # 로컬·테스트는 AWS 를 부르지 않는다. 운영(prod 프로필)에서만 켠다
   main:
     # 모듈을 합치면서 생길 수 있는 빈 이름 충돌을 조용히 덮어쓰지 않고 기동 실패로 드러낸다
     allow-bean-definition-overriding: false
@@ -83,6 +87,12 @@ resilience4j:
       orderDatabase: # 벌크헤드 이름. 이제 모든 모듈이 이 퍼밋 하나를 나눠 쓴다
         maxConcurrentCalls: 19 # 풀 크기 - 1
         maxWaitDuration: 200ms # 진입을 위해 기다릴 최대 시간 (초과 시 에러)
+      publicContent: # 로그인 없이 보는 홈페이지 조회. 몰려도 DB 자리(orderDatabase)를 모두 차지해 예약까지 막지 못하게 한다
+        maxConcurrentCalls: 6
+        maxWaitDuration: 100ms
+      passwordHash: # 비밀번호 계산(BCrypt). CPU를 오래 써서 코어 수만큼 동시에 돌면 다른 요청이 모두 멈춘다
+        maxConcurrentCalls: 1 # 2코어 서버 기준(코어 수 - 1). 초당 약 10건
+        maxWaitDuration: 1s # 기다려도 차례가 오지 않으면 429
 
 # 홈페이지 콘텐츠(content 모듈). 이미지는 S3 호환 저장소(운영 R2, 로컬 MinIO)에 브라우저가 직접 올린다.
 # 값이 비어 있으면 업로드 URL 발급만 실패(500/W0016)하고 나머지 API는 동작한다. 비밀값은 루트 .env 에 둔다.
@@ -131,6 +141,19 @@ auth:
       idle-timeout: 30m
       max-lifetime: 12h
     recheck-interval: 5m # 세션에 복사해 둔 회원 상태·권한을 DB 에서 다시 읽는 주기
+
+# 인증 API 호출 한도. window 동안 count 번까지 허용하고 넘으면 429(A0033). count 가 0이면 제한하지 않는다.
+# IP 한도(*-ip)는 TRUSTED_PROXIES 를 지정하지 않으면 모든 방문자를 한 명으로 세어 전체 로그인이 막힌다.
+# 운영에서 급히 풀어야 하면 해당 count 를 0으로 바꿔 다시 띄운다.
+iam:
+  rate-limit:
+    login-ip: { count: 20, window: 1m } # 로그인 + 재활성화
+    login-id: { count: 10, window: 5m } # 로그인 + 재활성화. 성공하면 초기화
+    password-check: { count: 5, window: 5m } # 본인 확인 + 비밀번호 변경(회원별). 성공하면 초기화
+    register-ip: { count: 5, window: 10m }
+    password-reset-ip: { count: 5, window: 10m }
+    password-reset-target: { count: 3, window: 1h } # 입력한 아이디·이메일, 찾은 회원마다 따로 센다
+    password-reset-token-ip: { count: 10, window: 10m } # 재설정 토큰 확인 + 확정
 
 # Cookie 설정. HTTPS 환경에서는 COOKIE_SECURE=true 환경변수로 주입해야 합니다.
 cookie:

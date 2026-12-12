@@ -3,10 +3,6 @@ package com.media.bus.iam.member.service
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.iam.admin.entity.MemberStatusHistoryEntity
-import com.media.bus.iam.audit.AuditAction
-import com.media.bus.iam.audit.AuditTargetType
-import com.media.bus.iam.audit.entity.enumerated.AuditActorType
-import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.auth.service.AuthService
 import com.media.bus.iam.auth.service.RoleResolutionService
@@ -29,7 +25,6 @@ class MemberService(
     private val roleResolutionService: RoleResolutionService,
     private val authService: AuthService,
     private val loginSessionService: LoginSessionService,
-    private val auditLogService: AuditLogService,
 ) {
     private val log = LoggerFactory.getLogger(MemberService::class.java)
 
@@ -82,13 +77,6 @@ class MemberService(
         loginSessionService.endAll(member.id.value)
         authService.clearVerification(memberId)
         log.debug("[MemberService.withdraw] 회원 탈퇴 처리 완료. memberId={}", memberId)
-        auditLogService.success(
-            actorId = member.id.value,
-            actorType = AuditActorType.MEMBER,
-            action = AuditAction.MEMBER_WITHDRAW,
-            targetType = AuditTargetType.MEMBER,
-            targetId = memberId,
-        )
     }
 
     /** 회원 정보를 수정한다. 이메일은 바꿀 수 없다. */
@@ -105,13 +93,6 @@ class MemberService(
 
         member.changePhoneNumber(request.phoneNumber)
         log.debug("[MemberService.modify] 회원 정보 수정 완료. memberId={}", memberId)
-        auditLogService.success(
-            actorId = member.id.value,
-            actorType = AuditActorType.MEMBER,
-            action = AuditAction.MEMBER_MODIFY,
-            targetType = AuditTargetType.MEMBER,
-            targetId = memberId,
-        )
     }
 
     /** 사용자가 스스로 계정을 일시 비활성화한다. */
@@ -141,20 +122,7 @@ class MemberService(
         authService.clearVerification(memberId)
 
         log.info("[MemberService.deactivate] 계정 비활성화 완료. memberId={}", memberId)
-        auditLogService.success(
-            actorId = member.id.value,
-            actorType = AuditActorType.MEMBER,
-            action = AuditAction.MEMBER_DEACTIVATE,
-            targetType = AuditTargetType.MEMBER,
-            targetId = memberId,
-            detail = """{"reason":${jsonStringOrNull(reason)}}""",
-        )
     }
-
-    /** 단순 JSON 문자열 이스케이프. null이면 null 리터럴, 아니면 큰따옴표로 감싸 이스케이프한다. */
-    private fun jsonStringOrNull(value: String?): String =
-        if (value.isNullOrBlank()) "null"
-        else "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
     /** Member 엔티티를 MemberResponse로 변환한다. */
     private fun toResponse(member: MemberEntity): MemberResponse {

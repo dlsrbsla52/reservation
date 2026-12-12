@@ -31,7 +31,6 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.springframework.security.crypto.password.PasswordEncoder
 import java.time.OffsetDateTime
 import java.util.*
 import java.util.function.Consumer
@@ -42,7 +41,7 @@ class AdminMemberServiceTest {
 
     @MockK private lateinit var roleRepository: RoleRepository
 
-    @MockK private lateinit var passwordEncoder: PasswordEncoder
+    @MockK private lateinit var commissionService: AdminCommissionService
 
     @MockK private lateinit var adminRegisterRequestValidator: AdminRegisterRequestValidator
 
@@ -57,8 +56,6 @@ class AdminMemberServiceTest {
     @MockK private lateinit var rolePermissionRepository: RolePermissionRepository
 
     @MockK private lateinit var memberStatusHistoryRepository: MemberStatusHistoryRepository
-
-    @MockK(relaxed = true) private lateinit var auditLogService: com.media.bus.iam.audit.service.AuditLogService
 
     @InjectMockKs private lateinit var adminMemberService: AdminMemberService
 
@@ -177,7 +174,6 @@ class AdminMemberServiceTest {
             val requester = mockMember(id = requesterId)
             every { memberRepository.findById(targetMemberId) } returns member
             every { memberRepository.findById(requesterId) } returns requester
-            every { roleResolutionService.resolveMemberType(targetMemberId) } returns MemberType.MEMBER
             every { loginSessionService.endAll(targetMemberId) } just Runs
 
             mockkObject(MemberStatusHistoryEntity.Companion)
@@ -197,19 +193,6 @@ class AdminMemberServiceTest {
                 .isInstanceOf(BusinessException::class.java)
                 .satisfies(Consumer { ex ->
                     assertThat((ex as BusinessException).result).isEqualTo(AuthResult.CANNOT_SUSPEND_SELF)
-                })
-        }
-
-        @Test
-        fun `ADMIN_MASTER 정지`() {
-            val member = mockMember()
-            every { memberRepository.findById(targetMemberId) } returns member
-            every { roleResolutionService.resolveMemberType(targetMemberId) } returns MemberType.ADMIN_MASTER
-
-            assertThatThrownBy { adminMemberService.suspendMember(requesterId, targetMemberId, "사유") }
-                .isInstanceOf(BusinessException::class.java)
-                .satisfies(Consumer { ex ->
-                    assertThat((ex as BusinessException).result).isEqualTo(AuthResult.CANNOT_SUSPEND_ADMIN_MASTER)
                 })
         }
 

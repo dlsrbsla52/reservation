@@ -59,9 +59,9 @@ class AdminAuthorizationService(
             .map { PermissionResponse.of(it) }
     }
 
-    /** 역할에 권한을 할당한다. */
+    /** 역할에 권한을 할당하고 그 역할의 이름을 돌려준다. */
     @Transactional
-    fun assignPermissionToRole(roleId: UUID, request: AssignPermissionRequest) {
+    fun assignPermissionToRole(roleId: UUID, request: AssignPermissionRequest): String {
         val role = roleRepository.findById(roleId)
             ?: throw BaseException(AuthResult.ROLE_NOT_FOUND)
 
@@ -77,12 +77,13 @@ class AdminAuthorizationService(
             "[AdminAuthorizationService.assignPermissionToRole] 역할에 권한 할당 완료. roleId={}, permissionName={}",
             roleId, request.permissionName,
         )
+        return role.name
     }
 
-    /** 역할에서 권한을 해제한다. */
+    /** 역할에서 권한을 해제하고 그 역할의 이름을 돌려준다. */
     @Transactional
-    fun revokePermissionFromRole(roleId: UUID, permissionName: String) {
-        roleRepository.findById(roleId)
+    fun revokePermissionFromRole(roleId: UUID, permissionName: String): String {
+        val role = roleRepository.findById(roleId)
             ?: throw BaseException(AuthResult.ROLE_NOT_FOUND)
 
         val rolePermission = rolePermissionRepository.findByRoleIdAndPermissionName(roleId, permissionName)
@@ -94,6 +95,7 @@ class AdminAuthorizationService(
             "[AdminAuthorizationService.revokePermissionFromRole] 역할에서 권한 해제 완료. roleId={}, permissionName={}",
             roleId, permissionName,
         )
+        return role.name
     }
 
     /** 회원의 역할 및 권한 정보를 조회한다. */
@@ -108,9 +110,9 @@ class AdminAuthorizationService(
         return MemberRoleResponse.of(memberId, role, permissions)
     }
 
-    /** 회원의 역할을 변경하고 로그아웃시킨다. 기존 역할이 없으면 새로 할당한다. */
+    /** 회원의 역할을 변경하고 로그아웃시킨다. 기존 역할이 없으면 새로 할당한다. 바꾸기 전 역할의 이름을 돌려준다. */
     @Transactional
-    fun changeMemberRole(memberId: UUID, request: ChangeMemberRoleRequest) {
+    fun changeMemberRole(memberId: UUID, request: ChangeMemberRoleRequest): String? {
         val member = memberRepository.findById(memberId)
             ?: throw BaseException(AuthResult.MEMBER_ROLE_NOT_FOUND)
 
@@ -118,6 +120,7 @@ class AdminAuthorizationService(
             ?: throw BaseException(AuthResult.ROLE_NOT_FOUND)
 
         val existingMemberRole = memberRoleRepository.findByMemberId(memberId)
+        val previousRoleName = existingMemberRole?.role?.name
 
         if (existingMemberRole != null) {
             existingMemberRole.role = newRole
@@ -131,5 +134,6 @@ class AdminAuthorizationService(
             "[AdminAuthorizationService.changeMemberRole] 회원 역할 변경 완료. memberId={}, roleName={}",
             memberId, request.roleName,
         )
+        return previousRoleName
     }
 }

@@ -6,6 +6,7 @@ import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.vendors.H2Dialect
 import org.jetbrains.exposed.v1.core.vendors.currentDialect
 import org.postgresql.util.PGobject
+import java.sql.Clob
 
 /** PostgreSQL `jsonb` 컬럼용 String 컬럼 타입 */
 class JsonbStringColumnType : ColumnType<String>() {
@@ -15,10 +16,11 @@ class JsonbStringColumnType : ColumnType<String>() {
         else -> "JSONB"
     }
 
-    /** PostgreSQL JDBC 는 `jsonb` 컬럼을 [PGobject] 로 반환한다. */
+    /** PostgreSQL JDBC 는 `jsonb` 컬럼을 [PGobject] 로, H2 는 [Clob] 으로 반환한다. */
     override fun valueFromDB(value: Any): String = when (value) {
         is PGobject -> value.value.orEmpty()
         is String -> value
+        is Clob -> value.getSubString(1, value.length().toInt())
         else -> value.toString()
     }
 

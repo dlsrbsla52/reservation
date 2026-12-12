@@ -105,12 +105,14 @@ class AdminContractController(
     @Operation(summary = "매니저 계약 목록 조회")
     @GetMapping("/member/{memberId}")
     fun getMemberContracts(
+        @CurrentMember principal: MemberPrincipal,
         @PathVariable memberId: UUID,
         @Parameter(description = "0-base 페이지 번호") @RequestParam(defaultValue = "0") page: Int,
         @Parameter(description = "페이지 크기") @RequestParam(defaultValue = "20") size: Int,
     ): ApiResponse<AdminMemberContractListResponse> =
         ApiResponse.success(
             facade.getContractByMemberId(
+                principal.id,
                 memberId,
                 page.coerceAtLeast(0),
                 size.coerceIn(1, MAX_PAGE_SIZE),

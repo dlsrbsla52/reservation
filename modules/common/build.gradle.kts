@@ -30,8 +30,8 @@ dependencies {
     // 제거: querydsl-jpa, querydsl-core, querydsl-collections, querydsl-apt
     // 제거: annotationProcessor (Lombok, QueryDSL APT)
 
-    // AWS SDK BOM 관리
-    api(platform("software.amazon.awssdk:bom:2.39.2"))
+    // AWS SDK BOM 관리. app 의 spring-cloud-aws 가 쓰는 버전과 맞춘다(다르면 SDK 모듈 버전이 섞인다)
+    api(platform("software.amazon.awssdk:bom:2.57.0"))
     api("software.amazon.awssdk:s3")
     api("software.amazon.awssdk:lambda")
     api("software.amazon.awssdk:ses")

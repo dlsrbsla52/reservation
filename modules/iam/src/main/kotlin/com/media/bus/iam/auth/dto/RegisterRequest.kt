@@ -21,7 +21,7 @@ data class RegisterRequest(
 
     @param:Schema(description = "비밀번호 (영문, 숫자, 특수문자를 각각 1개 이상 포함한 8자 이상)", example = "Password123!")
     @field:NotBlank(message = "비밀번호를 입력해주세요.")
-    @field:Size(min = 8, message = "비밀번호는 8자 이상이어야 합니다.")
+    @field:Size(min = 8, max = 72, message = "비밀번호는 8자 이상 72자 이하로 입력해주세요.")
     @field:Pattern(
         regexp = "^(?=.*[A-Za-z])(?=.*\\d)(?=.*[@\$!%*#?&])[A-Za-z\\d@\$!%*#?&]+$",
         message = "비밀번호는 영문, 숫자, 특수문자를 각각 1개 이상 포함해야 합니다.",
@@ -31,6 +31,7 @@ data class RegisterRequest(
     @param:Schema(description = "사용자 이메일 주소", example = "user@example.com")
     @field:NotBlank(message = "이메일을 입력해주세요.")
     @field:Email(message = "올바른 이메일 형식을 입력해주세요.")
+    @field:Size(max = 100, message = "이메일은 100자 이하로 입력해주세요.")
     val email: String,
 
     @param:Schema(description = "핸드폰 번호 (하이픈 제외, 숫자만)", example = "01012345678")
@@ -43,5 +44,6 @@ data class RegisterRequest(
     val memberType: MemberType,
 
     @param:Schema(description = "비즈니스 회원 전용 사업자등록번호", example = "123-45-67890", nullable = true)
+    @field:Size(max = 20, message = "사업자등록번호는 20자 이하로 입력해주세요.")
     val businessNumber: String? = null,
 )

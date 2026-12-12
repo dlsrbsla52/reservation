@@ -53,6 +53,7 @@ hig:
 | `NoResourceFoundException` · `NoHandlerFoundException` (매핑 없는 경로) | 404 (`00280`) |
 | `HttpRequestMethodNotSupportedException` | 405 (`00281`, `Allow` 헤더) |
 | `HttpMediaTypeNotSupportedException` | 415 (`00282`) |
+| 1MB를 넘는 본문 (`app`의 `RequestBodyLimitFilter`) | 413 (`00283`) |
 | `BulkheadFullException` | 429 (`00270`, `Retry-After: 1`) |
 | `NoAuthenticationException` | 401 (로그는 WARN + 결과 코드만) |
 | `NoAuthorizationException` / `AccessDeniedException` | 403 |
@@ -95,6 +96,9 @@ enum class MyType(
 ### TransactionalBulkheadAspect
 모든 `@Transactional` 메서드와 `@Repository` 빈을 Resilience4j 세마포어 Bulkhead로 감싼다.
 재진입 추적: `ScopedValue<Boolean>` — `ThreadLocal` 대체 금지.
+
+**`REQUIRES_NEW`는 쓰지 않는다(`bus:no-requires-new`).** 바깥 트랜잭션의 DB 연결을 쥔 채 연결을 하나 더 꺼내는데, 재진입 추적 때문에 이 aspect가 퍼밋을 더 받지 않는다. 그래서 퍼밋 수만큼만 연결을 쓴다는 전제가 깨진다(커밋 뒤 콜백 `afterCommit`도 바깥 퍼밋 안에서 돈다).
+따로 커밋해야 하는 작업(감사 로그 등)은 바깥 트랜잭션이 끝난 뒤(Facade 등)에 기본 `@Transactional` 메서드로 부른다. 트랜잭션을 겹치지 않고 순서대로 나누면 연결은 한 번에 하나만 쓴다.
 
 ### @BoundedConcurrency
 `@Async` + `CompletableFuture<T>` 반환 메서드에 적용. `Semaphore` 빈 이름을 지정.

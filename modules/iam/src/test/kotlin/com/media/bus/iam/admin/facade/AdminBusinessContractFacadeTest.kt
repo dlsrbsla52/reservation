@@ -6,6 +6,7 @@ import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.iam.admin.dto.CreateAdminContractRequest
+import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.iam.member.service.MemberService
 import com.media.bus.iam.port.ReservationAdminPort
@@ -21,7 +22,8 @@ import java.util.*
 class AdminBusinessContractFacadeTest {
     private val port = mockk<ReservationAdminPort>()
     private val memberService = mockk<MemberService>()
-    private val facade = AdminBusinessContractFacade(port, memberService)
+    private val auditLogService = mockk<AuditLogService>(relaxed = true)
+    private val facade = AdminBusinessContractFacade(port, memberService, auditLogService)
     private val admin = MemberPrincipal(
         UUID.randomUUID(), MemberType.ADMIN_USER, true, setOf(Permission.WRITE), LoginSite.ADMIN,
     )

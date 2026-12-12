@@ -5,9 +5,11 @@ import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.contract.entity.member.MemberCategory
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.entity.member.Permission
+import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.contract.security.annotation.Authorize
+import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.admin.dto.MemberSearchResponse
-import com.media.bus.iam.admin.service.MemberSearchService
+import com.media.bus.iam.admin.facade.MemberSearchFacade
 import com.media.bus.iam.member.dto.MemberSearchCondition
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import io.swagger.v3.oas.annotations.Operation
@@ -25,7 +27,7 @@ import java.time.OffsetDateTime
 @RequestMapping("/api/v1/admin")
 @Authorize(categories = [MemberCategory.ADMIN], permissions = [Permission.READ])
 class AdminUserMemberController(
-    private val memberSearchService: MemberSearchService,
+    private val memberSearchFacade: MemberSearchFacade,
 ) {
     /** 일반 회원을 조건으로 검색한다. 조회 대상은 USER/BUSINESS 로 고정된다. */
     @Operation(
@@ -34,6 +36,7 @@ class AdminUserMemberController(
     )
     @GetMapping("/users/search")
     fun searchUserMembers(
+        @CurrentMember requester: MemberPrincipal,
         @RequestParam(required = false) keyword: String?,
         @RequestParam(required = false) status: MemberStatus?,
         @RequestParam(required = false) type: MemberType?,
@@ -54,7 +57,7 @@ class AdminUserMemberController(
             size = size,
         )
         return ApiResponse.success(
-            memberSearchService.search(condition, setOf(MemberCategory.USER, MemberCategory.BUSINESS)),
+            memberSearchFacade.search(requester.id, condition, setOf(MemberCategory.USER, MemberCategory.BUSINESS)),
         )
     }
 }

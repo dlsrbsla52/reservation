@@ -44,7 +44,7 @@ class LoginSessionService(
             deviceInfo = request.getHeader("User-Agent")?.take(USER_AGENT_MAX_LENGTH),
             ip = ClientIpResolver.resolve(request),
             expiresAt = now + lifetime.maxLifetime,
-            checkedAt = now,
+            checkedAt = Instant.EPOCH,
         )
         val session = request.getSession(true)
         session.maxInactiveInterval = lifetime.idleTimeout.toSeconds().toInt()
@@ -78,7 +78,7 @@ class LoginSessionService(
         if (now < login.checkedAt + properties.recheckInterval) return login.principal
 
         val latest = memberPrincipalService.findLoginable(login.principal.id, site)
-        if (latest == null) {
+        if (latest == null || latest.passwordRevision != login.principal.passwordRevision) {
             log.info("[LoginSessionService.findMember] 로그인을 유지할 수 없는 회원의 세션 종료. memberId={}", login.principal.id)
             session.invalidate()
             return null

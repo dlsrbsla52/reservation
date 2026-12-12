@@ -39,8 +39,6 @@ class MemberServiceTest {
 
     @MockK private lateinit var authService: AuthService
 
-    @MockK(relaxed = true) private lateinit var auditLogService: com.media.bus.iam.audit.service.AuditLogService
-
     @InjectMockKs private lateinit var memberService: MemberService
 
     private val testMemberId = UUID.randomUUID()

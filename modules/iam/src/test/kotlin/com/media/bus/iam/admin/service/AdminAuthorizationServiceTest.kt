@@ -264,16 +264,19 @@ class AdminAuthorizationServiceTest {
     inner class ChangeMemberRole {
 
         @Test
-        fun `역할을 바꾸면 그 회원을 로그아웃시킨다`() {
+        fun `역할을 바꾸면 그 회원을 로그아웃시키고 바꾸기 전 역할을 돌려준다`() {
             val newRole = mockRole("ADMIN_USER")
+            val previousRole = mockRole("MEMBER")
             val memberRole = mockk<MemberRoleEntity>(relaxed = true)
+            every { memberRole.role } returns previousRole
             every { memberRepository.findById(testMemberId) } returns mockk<MemberEntity>(relaxed = true)
             every { roleRepository.findByName("ADMIN_USER") } returns newRole
             every { memberRoleRepository.findByMemberId(testMemberId) } returns memberRole
             every { loginSessionService.endAll(testMemberId) } just Runs
 
-            service.changeMemberRole(testMemberId, ChangeMemberRoleRequest("ADMIN_USER"))
+            val previousRoleName = service.changeMemberRole(testMemberId, ChangeMemberRoleRequest("ADMIN_USER"))
 
+            assertThat(previousRoleName).isEqualTo("MEMBER")
             verify { memberRole.role = newRole }
             verify { loginSessionService.endAll(testMemberId) }
         }

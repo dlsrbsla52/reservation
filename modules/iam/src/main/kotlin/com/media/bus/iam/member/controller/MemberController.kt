@@ -5,6 +5,7 @@ import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.member.dto.*
+import com.media.bus.iam.member.facade.MemberFacade
 import com.media.bus.iam.member.guard.LoginIdLookupRateLimiter
 import com.media.bus.iam.member.service.MemberService
 import com.media.bus.iam.support.ClientIpResolver
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.*
 @RequestMapping("/api/v1/member")
 class MemberController(
     private val memberService: MemberService,
+    private val memberFacade: MemberFacade,
     private val loginIdLookupRateLimiter: LoginIdLookupRateLimiter,
 ) {
 
@@ -48,14 +50,14 @@ class MemberController(
     @Operation(summary = "회원 정보 수정", description = "전화번호를 수정합니다. 이메일은 변경할 수 없어 지금과 다른 값을 보내면 400(A0030)입니다.")
     @PostMapping("/modify")
     fun modify(@CurrentMember member: MemberPrincipal, @RequestBody @Valid request: MemberModifyRequest): ApiResponse<Unit?> =
-        ApiResponse.success(memberService.modify(member.id.toString(), request))
+        ApiResponse.success(memberFacade.modify(member.id.toString(), request))
 
     /** 회원 탈퇴. */
     @Authorize
     @Operation(summary = "회원 탈퇴", description = "2차 본인 인증 완료 후 회원 탈퇴를 처리합니다.")
     @DeleteMapping("/withdraw")
     fun withdraw(@CurrentMember member: MemberPrincipal): ApiResponse<Unit?> =
-        ApiResponse.successWith { memberService.withdraw(member.id.toString()) }
+        ApiResponse.successWith { memberFacade.withdraw(member.id.toString()) }
 
     /** 계정 일시 비활성화. */
     @Authorize
@@ -65,5 +67,5 @@ class MemberController(
         @CurrentMember member: MemberPrincipal,
         @RequestBody(required = false) @Valid request: DeactivateRequest?,
     ): ApiResponse<Unit?> =
-        ApiResponse.successWith { memberService.deactivate(member.id.toString(), request?.reason ?: "") }
+        ApiResponse.successWith { memberFacade.deactivate(member.id.toString(), request?.reason ?: "") }
 }

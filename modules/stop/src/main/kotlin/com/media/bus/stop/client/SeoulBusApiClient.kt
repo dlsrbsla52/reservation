@@ -6,10 +6,11 @@ import com.media.bus.stop.dto.external.SeoulBusStopRow
 import com.media.bus.stop.result.StopResult
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.stereotype.Component
 import org.springframework.web.client.RestClient
 
-/** 서울 열린데이터광장 버스 정류소 공공 API 클라이언트 */
+/** 서울 열린데이터광장 버스 정류소 공공 API 클라이언트. 응답의 Content-Encoding이 잘못돼 있어 이를 무시하는 JDK 클라이언트로 고정한다. */
 @Component
 class SeoulBusApiClient(
     @param:Value("\${seoul.api.key}") private val apiKey: String,
@@ -21,6 +22,7 @@ class SeoulBusApiClient(
 
     private val restClient: RestClient = RestClient.builder()
         .baseUrl(baseUrl)
+        .requestFactory(JdkClientHttpRequestFactory())
         .build()
 
     /** 전체 정류소 수를 조회한다 (1건만 요청해 totalCount 추출) */

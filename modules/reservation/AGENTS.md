@@ -49,6 +49,7 @@ modules/reservation/src/main/kotlin/com/media/bus/reservation/
 
 - **선착순 즉시 선점** — 예약은 생성 즉시 정류소 광고면(`stop_id` + `slot_no`)을 선점한다. 광고면당 진행 중(`PENDING`/`CONSULTING`) 예약은 1건이고, 이미 선점된 광고면 요청은 즉시 거절한다(`R0007`).
 - **만료** — 선점은 `reservation.hold.duration`(7일) 뒤 `EXPIRED`로 끝난다. 상담 시작(`CONSULTING`) 시 그 시점부터 다시 계산하고, 관리자가 연장할 수 있다. 정리는 `ReservationHoldExpiryScheduler`와 예약 생성 시점의 만료 확인이 함께 한다.
+- **회원당 한도** — 회원이 동시에 선점할 수 있는 수는 `reservation.hold.max-active-per-member`다. 동시 요청이 한도를 넘지 못하게 예약 저장은 회원별로 한 번에 하나만 처리하고(`pg_try_advisory_xact_lock`), 겹치면 기다리지 않고 거절한다(`R0014`). 기다리게 하면 회원 한 명이 DB 자리를 모두 차지할 수 있다.
 - **계약 독점** — 같은 광고면에서 점유 계약(`PENDING`/`ACTIVE`)의 기간은 겹칠 수 없다(`C0004`). 희망 시작일에 계약 중인 광고면은 예약 단계에서 거절한다(`R0008`).
 - **희망 계약 시작일은 필수** — `desiredContractStartDate`는 컬럼이 V001부터 NOT NULL이고 요청 DTO도 non-null이다. 빠지면 역직렬화 단계에서 400/`00260`이다.
 - **요청 본문의 null 원소** — MVC의 Jackson은 Kotlin nullability를 검사하지 않는다(`Set<UUID>`에 `""`·`null`이 null 원소로 들어온다). 원소 위치의 `@NotNull`은 Kotlin이 바이트코드에 남기지 않아 동작하지 않으므로, DTO `init`에서 막는다(`CreateStopReservationRequest`).

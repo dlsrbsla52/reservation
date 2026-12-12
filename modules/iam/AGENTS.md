@@ -82,8 +82,25 @@ modules/iam/src/main/kotlin/com/media/bus/iam/
 - **로그인을 바로 끊어야 하는 기능은 `LoginSessionService.endAll(memberId)`를 부른다.** 탈퇴·정지·비활성화·비밀번호 변경·역할 변경이 부르고 있다. 빠뜨려도 5분(`recheck-interval`)마다 DB의 상태·역할·권한을 다시 확인해 끊지만, 그동안은 계속 쓸 수 있다.
 - 역할의 권한 목록을 바꾸면(회원이 아니라 역할 전체) 최대 5분 늦게 반영된다.
 - 관리자 계정은 일반 로그인(`/api/v1/auth/login`)과 재활성화를 쓸 수 없다(403 `A0019`). 관리자 로그인은 관리자 계정만 받는다(403 `A0020`).
+- 최고 관리자가 만든 계정은 비밀번호를 바꾸기 전까지 비밀번호 변경·로그아웃·내 정보 말고는 403 `A0034`다(`auth.member.password_change_required`, `ApiPathPolicy.isAllowedBeforePasswordChange`).
 - 로그인이 필요하거나 끝났으면 401 `A0031`이다. 프런트는 **이 코드일 때만** 로그아웃한다. 비밀번호 불일치 같은 다른 401에 이 코드를 쓰지 않는다.
 - `/api/v1/admin` 하위 컨트롤러는 `@Authorize`가 필수다. `AdminControllerAuthorizeCoverageTest`가 누락을 막는다.
+
+## 감사 로그
+
+- 관리자가 **값을 바꾸거나 회원·문의의 개인정보를 조회하는 API를 만들면** `AuditLogService`로 기록한다. 조회·작업은 `adminAction()`, 전후 값이 있으면 `adminChange()`를 쓴다. 동작은 `AdminAuditLogTest`가 확인한다.
+- **감사 기록은 `@Transactional` 서비스 안이 아니라, 서비스가 끝난 뒤 트랜잭션 밖(Facade)에서 부른다.** 업무 트랜잭션이 커밋하고 DB 연결을 돌려준 뒤, 감사 로그가 자기 트랜잭션으로 저장된다(트랜잭션을 겹치지 않고 순서대로 나눈다). 서비스가 예외 없이 돌아왔으면 이미 커밋된 것이라 롤백된 작업은 남지 않는다. 기록에 트랜잭션 안에서만 읽을 수 있는 값(역할 이름, 바꾸기 전 값 등)이 필요하면 서비스가 그 값을 돌려준다(`AdminAuthorizationFacade`). `AuditOutsideTransactionTest`가 확인한다.
+- **트랜잭션 안에서 부르면 기록하지 않고 ERROR만 남긴다.** 같은 트랜잭션에 넣으면 감사 저장 실패가 업무 커밋을 깨고, 따로 저장하려면 연결을 하나 더 써야 한다(`REQUIRES_NEW`는 `bus:no-requires-new`로 금지). 이 ERROR가 보이면 호출을 Facade로 옮긴다.
+- **검색어, 입력한 로그인 아이디, 상담 메모 같은 원문을 남기지 않는다.** 검색은 조건 이름과 건수만, 없는 아이디는 해시만 남긴다. 입력값을 `detail`에 넣을 때는 문자열을 이어 붙이지 말고 `auditDetail()`로 JSON을 만든다.
+- 예약·계약의 변경 전 값은 따로 조회하지 않고, 행을 잠근 reservation 모듈이 돌려준 값(`AdminValueChange`)을 쓴다.
+- 429로 막힌 로그인 시도는 기록하지 않는다. 공격 중에 테이블이 불어난다.
+
+## 인증 API 호출 제한
+
+- 한도는 `application.yml`의 `iam.rate-limit`에 있다. `count`가 0이면 제한하지 않는다. 넘으면 429 `A0033`이고, Valkey에 연결하지 못하면 503이다.
+- **비밀번호가 맞는지 알려 주는 API를 새로 만들면 `AuthService` 첫 줄에서 `AuthRateLimiter`를 부르고, 기존 API와 같은 횟수를 쓴다.** 따로 세면 그만큼 더 시도할 수 있다. 비밀번호 계산보다 먼저 부른다.
+- 비밀번호 재설정은 찾은 회원의 한도를 넘어도 429를 주지 않고 발송만 멈춘다. 429를 주면 가입 여부가 드러난다.
+- `TRUSTED_PROXIES`를 지정하지 않고 배포하면 모든 방문자가 같은 IP로 세어져 전체 로그인이 막힌다.
 
 ## 메일 토큰 확인 (로컬)
 
@@ -99,4 +116,6 @@ valkey-cli --scan --pattern 'password-reset:*'
 - **`RoleResolutionService`** — 회원 역할 조회 공통 서비스. AuthService, MemberService에서 공유
 - **`LoginSessionService`** — 로그인 세션 시작·확인·종료. `app`의 인증 필터와 컨트롤러가 함께 쓴다
 - **`AuthService`** — 가입, 로그인(아이디·비밀번호 확인), 이메일 인증, 비밀번호 변경·초기화. 세션은 만들지 않는다
+- **`PasswordVerifier`·`AuthMemberStore`** — 비밀번호 계산(BCrypt)과 그 앞뒤의 DB 작업. **`@Transactional` 안에서 비밀번호를 계산하지 않는다.** 계산하는 동안(약 100ms) DB 자리를 잡아 로그인이 몰리면 예약까지 429가 된다. 회원 조회(`AuthMemberStore`) → 계산(`PasswordVerifier`) → 다시 조회해 확인·저장(`AuthMemberStore`) 순으로 나눈다(`PasswordHashLoadTest`)
+- **`AuditLogService`** — 감사 로그 기록. 저장에 실패해도 예외를 던지지 않는다. 아래 "감사 로그" 참고
 - **`MemberService`** — 회원 조회·수정. `findByMemberId`는 reservation 회원 재검증 포트 어댑터도 쓴다

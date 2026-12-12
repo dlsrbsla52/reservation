@@ -13,6 +13,7 @@ import com.media.bus.reservation.reservation.hold.SlotRef
 import com.media.bus.reservation.reservation.hold.StopHoldGate
 import com.media.bus.reservation.reservation.result.ReservationResult
 import com.media.bus.reservation.slot.StopSlot
+import com.media.bus.reservation.support.ValueChange
 import io.mockk.every
 import io.mockk.impl.annotations.InjectMockKs
 import io.mockk.impl.annotations.MockK
@@ -201,10 +202,12 @@ class ReservationFacadeTest {
     @Test
     fun `상담 시작은 점유 캐시 유지`() {
         val reservationId = UUID.randomUUID()
-        every { reservationService.updateReservationStatus(reservationId, ReservationStatus.CONSULTING, null) } returns null
+        val change = ReservationChange(ValueChange(mapOf("status" to "PENDING"), mapOf("status" to "CONSULTING")), released = null)
+        every { reservationService.updateReservationStatus(reservationId, ReservationStatus.CONSULTING, null) } returns change
 
-        reservationFacade.updateReservationStatus(reservationId, ReservationStatus.CONSULTING, null)
+        val values = reservationFacade.updateReservationStatus(reservationId, ReservationStatus.CONSULTING, null)
 
+        assertThat(values).isEqualTo(change.values)
         verify(exactly = 0) { stopHoldGate.evict(any()) }
     }
 

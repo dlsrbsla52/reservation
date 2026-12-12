@@ -4,6 +4,7 @@ import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.StorageException
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.common.web.wrapper.PageResult
+import com.media.bus.iam.port.dto.reservation.AdminValueChange
 import com.media.bus.iam.port.dto.reservation.CompleteToContractRequest
 import com.media.bus.iam.port.dto.reservation.CreateContractRequest
 import com.media.bus.reservation.contract.dto.request.AdminContractSearchCondition
@@ -14,6 +15,7 @@ import com.media.bus.reservation.contract.service.InternalContractFacade
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import com.media.bus.reservation.reservation.result.ReservationResult
 import com.media.bus.reservation.reservation.service.ReservationFacade
+import com.media.bus.reservation.support.ValueChange
 import io.mockk.*
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -69,9 +71,12 @@ class IamReservationAdminAdapterTest {
     @Test
     fun `예약 상태 변경은 문자열을 enum 으로 바꿔 Facade 에 넘긴다(선점 캐시 해제는 Facade 가 맡음)`() {
         val id = UUID.randomUUID()
-        every { reservationFacade.updateReservationStatus(id, ReservationStatus.CANCELLED, "메모") } just runs
+        val change = ValueChange(before = mapOf("status" to "PENDING"), after = mapOf("status" to "CANCELLED"))
+        every { reservationFacade.updateReservationStatus(id, ReservationStatus.CANCELLED, "메모") } returns change
 
-        adapter.updateReservationStatus(id, "CANCELLED", "메모")
+        val result = adapter.updateReservationStatus(id, "CANCELLED", "메모")
+
+        assertThat(result).isEqualTo(AdminValueChange(change.before, change.after))
 
         verify(exactly = 1) { reservationFacade.updateReservationStatus(id, ReservationStatus.CANCELLED, "메모") }
     }

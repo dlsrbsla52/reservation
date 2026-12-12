@@ -6,6 +6,7 @@ import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import org.jetbrains.exposed.v1.core.*
 import org.jetbrains.exposed.v1.core.vendors.ForUpdateOption
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
@@ -42,8 +43,17 @@ class ReservationRepository {
         ReservationEntity.find { ReservationTable.memberId eq memberId }
             .orderBy(ReservationTable.createdAt to SortOrder.DESC)
             .limit(size)
-            .offset(start = (page * size).toLong())
+            .offset(start = page.toLong() * size)
             .toList()
+
+    /** 같은 회원의 예약이 동시에 처리되지 않게 트랜잭션이 끝날 때까지 잠근다. 이미 처리 중이면 기다리지 않고 false를 돌려준다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun tryLockMember(memberId: UUID): Boolean {
+        val key = memberId.mostSignificantBits xor memberId.leastSignificantBits
+        return TransactionManager.current().exec("SELECT pg_try_advisory_xact_lock(?)", listOf(LongColumnType() to key)) {
+            it.next() && it.getBoolean(1)
+        } == true
+    }
 
     /** 회원이 현재 선점 중인 예약 수. 회원당 선점 한도 판정에 쓴다. */
     @Transactional(readOnly = true)
@@ -86,7 +96,7 @@ class ReservationRepository {
         ReservationEntity.find { adminSearchPredicate(status, assigneeId, stopId, createdFrom, createdTo) }
             .orderBy(ReservationTable.createdAt to SortOrder.DESC)
             .limit(size)
-            .offset(start = (page * size).toLong())
+            .offset(start = page.toLong() * size)
             .toList()
 
     /** 어드민 검색 조건에 매칭되는 전체 예약 개수를 반환한다. 목록 쿼리와 같은 조건을 쓴다. */

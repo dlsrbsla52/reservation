@@ -72,13 +72,15 @@ class StopHoldPostgresIT {
 
         db = Database.connect(url = url, driver = "org.postgresql.Driver", user = user, password = password)
         contractService = ContractService(ContractRepository())
-        reservationService = ReservationService(
-            reservationRepository = ReservationRepository(),
-            consultationRepository = ReservationConsultationRepository(),
-            contractService = contractService,
-            holdProperties = HoldProperties(duration = holdDuration, maxActivePerMember = 100),
-        )
+        reservationService = reservationService(maxActivePerMember = 100)
     }
+
+    private fun reservationService(maxActivePerMember: Int) = ReservationService(
+        reservationRepository = ReservationRepository(),
+        consultationRepository = ReservationConsultationRepository(),
+        contractService = contractService,
+        holdProperties = HoldProperties(duration = holdDuration, maxActivePerMember = maxActivePerMember),
+    )
 
     private fun stop() = StopInfo(id = UUID.randomUUID(), stopId = "IT-STOP", stopName = "통합테스트 정류소")
 
@@ -179,6 +181,41 @@ class StopHoldPostgresIT {
 
         assertThat(statusOf(first)).isEqualTo(ReservationStatus.CANCELLED)
         assertThat(statusOf(second)).isEqualTo(ReservationStatus.PENDING)
+    }
+
+    @Test
+    fun `같은 회원이 여러 정류소를 동시에 예약해도 선점 한도를 넘지 않는다`() {
+        val limit = 3
+        val limited = reservationService(maxActivePerMember = limit)
+
+        repeat(5) {
+            val member = UUID.randomUUID()
+            val results = race(
+                List(20) {
+                    val stop = stop()
+                    val attempt = { transaction(db) { limited.createReservation(member, stop, reservationRequest(stop)).id.value } }
+                    attempt
+                },
+            )
+
+            val holding = transaction(db) { ReservationRepository().countHoldingByMember(member) }.toInt()
+            assertThat(holding).isBetween(1, limit).isEqualTo(results.count { it.isSuccess })
+            assertThat(results.failureCodes()).isSubsetOf(ReservationResult.RESERVATION_LIMIT_EXCEEDED.code, ReservationResult.RESERVATION_IN_PROGRESS.code)
+        }
+    }
+
+    @Test
+    fun `예약을 처리하는 동안 같은 회원만 거절하고 끝나면 풀린다`() {
+        val member = UUID.randomUUID()
+
+        val (self, other) = transaction(db) {
+            check(ReservationRepository().tryLockMember(member))
+            race(listOf({ reserve(member, stop()) }, { reserve(UUID.randomUUID(), stop()) }))
+        }
+
+        assertThat((self.exceptionOrNull() as BusinessException).result).isEqualTo(ReservationResult.RESERVATION_IN_PROGRESS)
+        assertThat(other.isSuccess).isTrue()
+        assertThat(statusOf(reserve(member, stop()))).isEqualTo(ReservationStatus.PENDING)
     }
 
     @Test
@@ -444,12 +481,15 @@ class StopHoldPostgresIT {
             contractEndDate = OffsetDateTime.parse("2028-03-01T00:00:00+09:00"),
             note = null,
         )
-        transaction(db) { reservationService.completeToContract(reservationId, stop, request) }
+        val change = transaction(db) { reservationService.completeToContract(reservationId, stop, request) }
 
         assertThat(statusOf(reservationId)).isEqualTo(ReservationStatus.COMPLETED)
-        val contractMember = transaction(db) {
-            ContractTable.selectAll().where { ContractTable.stopId eq stop.id }.single()[ContractTable.memberId]
+        val (contractId, contractMember) = transaction(db) {
+            ContractTable.selectAll().where { ContractTable.stopId eq stop.id }.single()
+                .let { it[ContractTable.id].value to it[ContractTable.memberId] }
         }
         assertThat(contractMember).isEqualTo(member)
+        assertThat(change.values.before).isEqualTo(mapOf("status" to "CONSULTING"))
+        assertThat(change.values.after).isEqualTo(mapOf("status" to "COMPLETED", "contractId" to contractId.toString()))
     }
 }

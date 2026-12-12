@@ -244,6 +244,9 @@ api.interceptors.response.use(
 | DELETE | `/sessions/{sessionId}` | 특정 세션 강제 로그아웃 |
 | DELETE | `/sessions` | 현재 세션 제외 모두 로그아웃 |
 
+비밀번호를 여러 번 틀리거나 가입·재설정을 반복하면 `429 / A0033`을 반환한다. 로그인이 몰리면 `429 / 00270`을 반환한다.
+둘 다 로그아웃시키지 말고 "잠시 후 다시 시도"로 안내한다. 로그인은 5분, 가입·재설정은 10분~1시간 뒤에 풀린다.
+
 ### 6-2. 회원 (iam, `/api/v1/member`)
 
 | Method | Path | 설명 |
@@ -261,6 +264,9 @@ ACTIVE·INACTIVE 회원만 조회하며, SUSPENDED·WITHDRAWN 회원은 회원 �
 
 ### 6-3. 관리자 (iam, `/api/v1/admin`) — 관리자 사이트 로그인 필수
 
+최고 관리자가 만든 관리자는 첫 로그인 뒤 비밀번호를 바꾸기 전까지 모든 API가 `403 / A0034`다. 이 코드를 받으면 비밀번호 변경 화면으로 보낸다.
+비밀번호 변경(`POST /api/v1/auth/password/change`), 로그아웃, 내 정보(`GET /api/v1/member/me`)만 쓸 수 있고, 바꾸면 로그아웃되므로 다시 로그인한다.
+
 단건 정류소 등록은 ADMIN 카테고리 + WRITE 권한을 요구한다(ADMIN_USER 포함).
 정류소 조회·단가 관리·일괄 등록은 ADMIN_MASTER·ADMIN_DEVELOPER + MANAGE 권한을 요구한다.
 회원 생성·조회·정지 등은 ADMIN_MASTER + MANAGE, 역할·권한 관리는 ADMIN_MASTER + MANAGE다.
@@ -272,7 +278,8 @@ ACTIVE·INACTIVE 회원만 조회하며, SUSPENDED·WITHDRAWN 회원은 회원 �
 | GET  | `/members` | 회원 목록 |
 | GET  | `/members/search` | 회원 검색 |
 | GET  | `/members/{memberId}` | 회원 상세 |
-| PUT  | `/members/{memberId}/suspend` | 회원 정지 |
+| PUT  | `/members/{memberId}/suspend` | 회원 정지. 최고 관리자도 다른 최고 관리자가 정지할 수 있다(본인 제외) |
+| POST | `/members/{memberId}/logout` | 회원을 모든 기기에서 로그아웃 |
 | PUT  | `/members/{memberId}/unsuspend` | 정지 해제 |
 | GET  | `/members/{memberId}/status-history` | 상태 변경 이력 |
 | GET/POST/PUT/DELETE | `/authorization/...` | 역할/권한 관리 |

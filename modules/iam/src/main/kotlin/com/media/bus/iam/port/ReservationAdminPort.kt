@@ -23,7 +23,12 @@ interface ReservationAdminPort {
     /** 관리자 요청으로 계약을 생성한다. */
     fun createContract(request: CreateContractRequest): ContractView
 
-    fun updateContractStatus(contractId: UUID, requiredManagerId: UUID?, status: String, cancelReason: String?)
+    fun updateContractStatus(
+        contractId: UUID,
+        requiredManagerId: UUID?,
+        status: String,
+        cancelReason: String?,
+    ): AdminValueChange
 
     fun updateContractPaymentStatus(
         contractId: UUID,
@@ -31,7 +36,7 @@ interface ReservationAdminPort {
         status: String,
         paidAmount: BigDecimal?,
         paidAt: OffsetDateTime?,
-    )
+    ): AdminValueChange
 
     /** 소유자 제한 없이 계약 상세를 조회한다. */
     fun getContractDetail(contractId: UUID): AdminContractView
@@ -54,14 +59,14 @@ interface ReservationAdminPort {
     fun getReservationDetailForAdmin(reservationId: UUID): AdminReservationDetail
 
     /** 예약 담당자를 지정한다. */
-    fun assignReservation(reservationId: UUID, assigneeId: UUID)
+    fun assignReservation(reservationId: UUID, assigneeId: UUID): AdminValueChange
 
     /** 예약 상태를 변경하고 상담 기록을 추가한다. */
-    fun updateReservationStatus(reservationId: UUID, status: String, note: String?)
+    fun updateReservationStatus(reservationId: UUID, status: String, note: String?): AdminValueChange
 
     /** 진행 중인 예약의 선점 만료 일시를 변경한다. */
-    fun extendHold(reservationId: UUID, holdExpiresAt: OffsetDateTime)
+    fun extendHold(reservationId: UUID, holdExpiresAt: OffsetDateTime): AdminValueChange
 
     /** 예약을 완료 처리하고 광고 계약으로 전환한다. */
-    fun completeReservationToContract(reservationId: UUID, request: CompleteToContractRequest)
+    fun completeReservationToContract(reservationId: UUID, request: CompleteToContractRequest): AdminValueChange
 }

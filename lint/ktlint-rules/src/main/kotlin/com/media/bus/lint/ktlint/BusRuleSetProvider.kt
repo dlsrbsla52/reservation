@@ -12,5 +12,6 @@ class BusRuleSetProvider : RuleSetProviderV3(RuleSetId("bus")) {
         RuleProvider { NoMethodDisplayNameRule() },
         RuleProvider { EntityFactoryNameRule() },
         RuleProvider { NoHardcodedExceptionMessageRule() },
+        RuleProvider { NoRequiresNewRule() },
     )
 }

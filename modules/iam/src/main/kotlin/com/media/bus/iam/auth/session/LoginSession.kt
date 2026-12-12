@@ -30,16 +30,20 @@ data class LoginSession(
 
     /** DB에서 다시 확인할 때마다 바뀌는 속성 */
     fun memberAttributes(): Map<String, String> = mapOf(
+        PASSWORD_REVISION to principal.passwordRevision.toString(),
         MEMBER_TYPE to principal.memberType.name,
         EMAIL_VERIFIED to principal.emailVerified.toString(),
+        PASSWORD_CHANGE_REQUIRED to principal.passwordChangeRequired.toString(),
         PERMISSIONS to principal.permissions.joinToString(",") { it.name },
         CHECKED_AT to checkedAt.toEpochMilli().toString(),
     )
 
     companion object {
+        private const val PASSWORD_REVISION = "passwordRevision"
         private const val SITE = "site"
         private const val MEMBER_TYPE = "memberType"
         private const val EMAIL_VERIFIED = "emailVerified"
+        private const val PASSWORD_CHANGE_REQUIRED = "passwordChangeRequired"
         private const val PERMISSIONS = "permissions"
         private const val DISPLAY_ID = "displayId"
         private const val DEVICE_INFO = "deviceInfo"
@@ -56,6 +60,8 @@ data class LoginSession(
                 emailVerified = text(EMAIL_VERIFIED).toBoolean(),
                 permissions = text(PERMISSIONS).orEmpty().split(",").mapNotNull { BaseEnum.fromName<Permission>(it) }.toSet(),
                 site = text(SITE)?.let(LoginSite::fromName) ?: return null,
+                passwordRevision = text(PASSWORD_REVISION)?.let { uuidOrNull(it) ?: return null } ?: UUID(0, 0),
+                passwordChangeRequired = text(PASSWORD_CHANGE_REQUIRED).toBoolean(),
             )
             return LoginSession(
                 principal = principal,

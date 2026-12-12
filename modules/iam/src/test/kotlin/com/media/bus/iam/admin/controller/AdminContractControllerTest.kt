@@ -2,6 +2,9 @@ package com.media.bus.iam.admin.controller
 
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.web.wrapper.PageResult
+import com.media.bus.contract.entity.member.MemberType
+import com.media.bus.contract.security.LoginSite
+import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.iam.admin.facade.AdminBusinessContractFacade
 import io.mockk.every
 import io.mockk.mockk
@@ -50,10 +53,11 @@ class AdminContractControllerTest {
     @Test
     fun `회원 계약 조회도 페이지와 크기를 허용 범위로 보정한다`() {
         val memberId = UUID.randomUUID()
-        every { facade.getContractByMemberId(memberId, 0, 100) } returns mockk()
+        val admin = MemberPrincipal(UUID.randomUUID(), MemberType.ADMIN_MASTER, true, emptySet(), LoginSite.ADMIN)
+        every { facade.getContractByMemberId(admin.id, memberId, 0, 100) } returns mockk()
 
-        controller.getMemberContracts(memberId, -1, 101)
+        controller.getMemberContracts(admin, memberId, -1, 101)
 
-        verify(exactly = 1) { facade.getContractByMemberId(memberId, 0, 100) }
+        verify(exactly = 1) { facade.getContractByMemberId(admin.id, memberId, 0, 100) }
     }
 }

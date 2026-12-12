@@ -80,10 +80,23 @@ class LoginSessionServiceTest {
             listOf(user(), admin()).forEach { principal ->
                 val request = MockHttpServletRequest()
 
+                every { memberPrincipalService.findLoginable(memberId, principal.site) } returns principal
                 service.start(request, principal)
 
                 assertThat(service.findMember(request, principal.site)).isEqualTo(principal)
             }
+        }
+
+        @Test
+        fun `비밀번호 변경 전에 인증하고 변경 후 저장한 세션은 첫 요청에서 끝낸다`() {
+            val request = MockHttpServletRequest()
+            val principal = user()
+            every { memberPrincipalService.findLoginable(memberId, principal.site) } returns principal.copy(passwordRevision = UUID.randomUUID())
+
+            service.start(request, principal)
+
+            assertThat(service.findMember(request, principal.site)).isNull()
+            assertThat(request.getSession(false)).isNull()
         }
 
         @Test
@@ -103,7 +116,7 @@ class LoginSessionServiceTest {
 
             service.start(request, user())
 
-            assertThat(detail.captured).doesNotContain(request.getSession(false)!!.id)
+            assertThat(detail.captured).contains("\"sessionId\":\"").doesNotContain("\"${request.getSession(false)!!.id}\"")
         }
     }
 

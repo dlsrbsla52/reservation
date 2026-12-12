@@ -86,6 +86,11 @@ class SessionAuthenticationFilter(
             return
         }
 
+        if (principal.passwordChangeRequired && !ApiPathPolicy.isAllowedBeforePasswordChange(method, path)) {
+            errorResponseWriter.write(request, response, HttpStatus.FORBIDDEN, AuthResult.PASSWORD_CHANGE_REQUIRED)
+            return
+        }
+
         sanitized.setAttribute(MemberPrincipal.REQUEST_ATTRIBUTE_KEY, principal)
         MDC.put(MdcLoggingFilter.MDC_MEMBER_ID, principal.id.toString())
         chain.doFilter(sanitized, response)

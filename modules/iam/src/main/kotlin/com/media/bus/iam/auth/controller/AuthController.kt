@@ -7,6 +7,7 @@ import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.auth.dto.*
 import com.media.bus.iam.auth.service.AuthService
 import com.media.bus.iam.auth.session.LoginSessionService
+import com.media.bus.iam.support.ClientIpResolver
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.servlet.http.HttpServletRequest
@@ -25,8 +26,8 @@ class AuthController(
     /** 회원가입. 이메일 인증 토큰은 보안상 응답에 포함하지 않으며 이메일로만 발송된다. */
     @Operation(summary = "회원가입", description = "새로운 회원을 가입시킵니다. 이메일 인증 안내 메일이 발송됩니다.")
     @PostMapping("/register")
-    fun register(@RequestBody @Valid request: RegisterRequest): ApiResponse<Unit?> {
-        authService.register(request)
+    fun register(@RequestBody @Valid request: RegisterRequest, httpRequest: HttpServletRequest): ApiResponse<Unit?> {
+        authService.register(request, ClientIpResolver.resolve(httpRequest))
         return ApiResponse.successWithMessage("회원가입이 완료되었습니다. 이메일 인증을 진행해주세요.")
     }
 
@@ -37,7 +38,7 @@ class AuthController(
         @RequestBody @Valid request: LoginRequest,
         httpRequest: HttpServletRequest,
     ): ApiResponse<Unit?> {
-        loginSessionService.start(httpRequest, authService.login(request, LoginSite.USER))
+        loginSessionService.start(httpRequest, authService.login(request, LoginSite.USER, ClientIpResolver.resolve(httpRequest)))
         return ApiResponse.success()
     }
 
@@ -70,24 +71,24 @@ class AuthController(
     /** 비밀번호 초기화 요청. loginId 또는 email로 초기화 토큰을 발급한다. */
     @Operation(summary = "비밀번호 초기화 요청", description = "로그인 아이디 또는 이메일로 비밀번호 초기화 토큰을 발급합니다.")
     @PostMapping("/password-reset/request")
-    fun requestPasswordReset(@RequestBody @Valid request: PasswordResetRequest): ApiResponse<Unit?> {
-        authService.requestPasswordReset(request)
+    fun requestPasswordReset(@RequestBody @Valid request: PasswordResetRequest, httpRequest: HttpServletRequest): ApiResponse<Unit?> {
+        authService.requestPasswordReset(request, ClientIpResolver.resolve(httpRequest))
         return ApiResponse.successWithMessage("비밀번호 초기화 안내가 발송되었습니다.")
     }
 
     /** 비밀번호 초기화 토큰 유효성 확인. */
     @Operation(summary = "비밀번호 초기화 토큰 검증", description = "비밀번호 초기화 토큰이 유효한지 확인합니다.")
     @PostMapping("/password-reset/verify")
-    fun verifyPasswordResetToken(@RequestBody @Valid request: PasswordResetVerifyRequest): ApiResponse<Unit?> {
-        authService.verifyPasswordResetToken(request.token)
+    fun verifyPasswordResetToken(@RequestBody @Valid request: PasswordResetVerifyRequest, httpRequest: HttpServletRequest): ApiResponse<Unit?> {
+        authService.verifyPasswordResetToken(request.token, ClientIpResolver.resolve(httpRequest))
         return ApiResponse.success()
     }
 
     /** 비밀번호 초기화 확정. 토큰과 새 비밀번호로 비밀번호를 변경한다. */
     @Operation(summary = "비밀번호 초기화 확정", description = "유효한 토큰과 새 비밀번호를 제출하여 비밀번호를 변경합니다.")
     @PostMapping("/password-reset/confirm")
-    fun confirmPasswordReset(@RequestBody @Valid request: PasswordResetConfirmRequest): ApiResponse<Unit?> {
-        authService.confirmPasswordReset(request)
+    fun confirmPasswordReset(@RequestBody @Valid request: PasswordResetConfirmRequest, httpRequest: HttpServletRequest): ApiResponse<Unit?> {
+        authService.confirmPasswordReset(request, ClientIpResolver.resolve(httpRequest))
         return ApiResponse.successWithMessage("비밀번호가 변경되었습니다. 새 비밀번호로 로그인해주세요.")
     }
 
@@ -109,7 +110,7 @@ class AuthController(
         @RequestBody @Valid request: LoginRequest,
         httpRequest: HttpServletRequest,
     ): ApiResponse<Unit?> {
-        loginSessionService.start(httpRequest, authService.reactivate(request, LoginSite.USER))
+        loginSessionService.start(httpRequest, authService.reactivate(request, LoginSite.USER, ClientIpResolver.resolve(httpRequest)))
         return ApiResponse.success()
     }
 

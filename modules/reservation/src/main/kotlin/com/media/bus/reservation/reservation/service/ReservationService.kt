@@ -19,6 +19,7 @@ import com.media.bus.reservation.reservation.repository.ReservationRepository
 import com.media.bus.reservation.reservation.result.ReservationResult
 import com.media.bus.reservation.slot.StopSlot
 import com.media.bus.reservation.support.SQLSTATE_UNIQUE_VIOLATION
+import com.media.bus.reservation.support.ValueChange
 import com.media.bus.reservation.support.flushTranslating
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -53,6 +54,9 @@ class ReservationService(
     ): ReservationEntity {
         val now = now()
 
+        if (!reservationRepository.tryLockMember(memberId)) {
+            throw BusinessException(ReservationResult.RESERVATION_IN_PROGRESS)
+        }
         if (reservationRepository.countHoldingByMember(memberId) >= holdProperties.maxActivePerMember) {
             throw BusinessException(ReservationResult.RESERVATION_LIMIT_EXCEEDED)
         }
@@ -157,17 +161,22 @@ class ReservationService(
 
     /** 예약 담당 어드민 배정/변경 */
     @Transactional
-    fun assignReservation(reservationId: UUID, assigneeId: UUID) {
+    fun assignReservation(reservationId: UUID, assigneeId: UUID): ValueChange {
         val reservation = reservationRepository.findByIdForUpdate(reservationId)
             ?: throw BusinessException(ReservationResult.RESERVATION_NOT_FOUND)
 
+        val previousAssigneeId = reservation.assigneeId
         reservation.assigneeId = assigneeId
         log.info("[ReservationService] 예약 담당자 배정 완료: reservationId={}, assigneeId={}", reservationId, assigneeId)
+        return ValueChange(
+            before = mapOf("assigneeId" to previousAssigneeId?.toString()),
+            after = mapOf("assigneeId" to assigneeId.toString()),
+        )
     }
 
     /** 예약 상태 변경 및 상담 이력(메모) 기록. */
     @Transactional
-    fun updateReservationStatus(reservationId: UUID, targetStatus: ReservationStatus, note: String?): SlotRef? {
+    fun updateReservationStatus(reservationId: UUID, targetStatus: ReservationStatus, note: String?): ReservationChange {
         val reservation = reservationRepository.findByIdForUpdate(reservationId)
             ?: throw BusinessException(ReservationResult.RESERVATION_NOT_FOUND)
 
@@ -181,7 +190,13 @@ class ReservationService(
             "[ReservationService] 예약 상태 변경 완료: reservationId={}, fromStatus={}, toStatus={}",
             reservationId, fromStatus, targetStatus,
         )
-        return reservation.slot.takeUnless { targetStatus.holdsSlot }
+        return ReservationChange(
+            values = ValueChange(
+                before = mapOf("status" to fromStatus.name),
+                after = mapOf("status" to targetStatus.name),
+            ),
+            released = reservation.slot.takeUnless { targetStatus.holdsSlot },
+        )
     }
 
     /** 예약을 완료(COMPLETED) 처리하고 같은 트랜잭션에서 계약을 생성한다. */
@@ -190,7 +205,7 @@ class ReservationService(
         reservationId: UUID,
         stopInfo: StopInfo,
         request: CompleteToContractRequest,
-    ): SlotRef {
+    ): ReservationChange {
         val reservation = reservationRepository.findByIdForUpdate(reservationId)
             ?: throw BusinessException(ReservationResult.RESERVATION_NOT_FOUND)
 
@@ -198,6 +213,7 @@ class ReservationService(
             throw BusinessException(ReservationResult.RESERVATION_INVALID_STATE_TRANSITION)
         }
 
+        val fromStatus = reservation.status
         transition(reservation, ReservationStatus.COMPLETED, request.note, now())
         reservation.flush()
 
@@ -214,15 +230,21 @@ class ReservationService(
             contractStartDate = request.contractStartDate,
             contractEndDate = request.contractEndDate,
         )
-        contractService.createContract(stopInfo, contractRequest, reservation.slotNo)
+        val contract = contractService.createContract(stopInfo, contractRequest, reservation.slotNo)
 
         log.info("[ReservationService] 예약 완료 및 계약 생성: reservationId={}, stopId={}", reservationId, stopInfo.id)
-        return reservation.slot
+        return ReservationChange(
+            values = ValueChange(
+                before = mapOf("status" to fromStatus.name),
+                after = mapOf("status" to reservation.status.name, "contractId" to contract.id.value.toString()),
+            ),
+            released = reservation.slot,
+        )
     }
 
     /** 선점 만료 일시를 바꾼다(관리자 연장). */
     @Transactional
-    fun extendHold(reservationId: UUID, holdExpiresAt: OffsetDateTime) {
+    fun extendHold(reservationId: UUID, holdExpiresAt: OffsetDateTime): ValueChange {
         val now = now()
         if (!holdExpiresAt.isAfter(now)) {
             throw BusinessException(ReservationResult.RESERVATION_HOLD_INVALID_EXPIRY)
@@ -234,8 +256,13 @@ class ReservationService(
             throw BusinessException(ReservationResult.RESERVATION_HOLD_NOT_EXTENDABLE)
         }
 
+        val previousExpiresAt = reservation.holdExpiresAt
         reservation.extendHold(holdExpiresAt, now)
         log.info("[ReservationService] 선점 기간 연장: reservationId={}, holdExpiresAt={}", reservationId, holdExpiresAt)
+        return ValueChange(
+            before = mapOf("holdExpiresAt" to previousExpiresAt?.toString()),
+            after = mapOf("holdExpiresAt" to holdExpiresAt.toString()),
+        )
     }
 
     /** 선점 기간이 지난 예약을 `EXPIRED` 로 종료한다. */

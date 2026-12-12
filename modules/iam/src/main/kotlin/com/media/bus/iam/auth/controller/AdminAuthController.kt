@@ -7,6 +7,7 @@ import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.auth.dto.LoginRequest
 import com.media.bus.iam.auth.service.AuthService
 import com.media.bus.iam.auth.session.LoginSessionService
+import com.media.bus.iam.support.ClientIpResolver
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.servlet.http.HttpServletRequest
@@ -29,7 +30,7 @@ class AdminAuthController(
         @RequestBody @Valid request: LoginRequest,
         httpRequest: HttpServletRequest,
     ): ApiResponse<Unit?> {
-        loginSessionService.start(httpRequest, authService.login(request, LoginSite.ADMIN))
+        loginSessionService.start(httpRequest, authService.login(request, LoginSite.ADMIN, ClientIpResolver.resolve(httpRequest)))
         return ApiResponse.success()
     }
 
@@ -40,7 +41,7 @@ class AdminAuthController(
         @RequestBody @Valid request: LoginRequest,
         httpRequest: HttpServletRequest,
     ): ApiResponse<Unit?> {
-        loginSessionService.start(httpRequest, authService.reactivate(request, LoginSite.ADMIN))
+        loginSessionService.start(httpRequest, authService.reactivate(request, LoginSite.ADMIN, ClientIpResolver.resolve(httpRequest)))
         return ApiResponse.success()
     }
 
