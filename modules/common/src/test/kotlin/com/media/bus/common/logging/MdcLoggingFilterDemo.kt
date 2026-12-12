@@ -32,8 +32,7 @@ object MdcLoggingFilterDemo {
     private val repository = LoggerFactory.getLogger("StopRepository")
     private val async = LoggerFactory.getLogger("AsyncTask")
 
-    @JvmStatic
-    fun main(args: Array<String>) {
+    fun run() {
         // 시나리오 1: 인증된 사용자 요청
         divider("시나리오 1 — 인증 사용자 요청 (X-Request-ID 헤더 있음)")
 
@@ -262,3 +261,6 @@ object MdcLoggingFilterDemo {
         """.trimIndent())
     }
 }
+
+/** `./gradlew :modules:common:demoLogging` 진입점. */
+fun main() = MdcLoggingFilterDemo.run()

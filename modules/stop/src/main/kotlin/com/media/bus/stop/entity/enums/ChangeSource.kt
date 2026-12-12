@@ -9,4 +9,9 @@ enum class ChangeSource(
 ) : BaseEnum {
     USER("사용자"),
     SYSTEM("시스템"),
+    ;
+
+    companion object {
+        fun fromName(name: String): ChangeSource? = BaseEnum.fromName<ChangeSource>(name)
+    }
 }

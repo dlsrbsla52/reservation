@@ -2,6 +2,7 @@ package com.media.bus.app.security
 
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.app.web.RedisAuditMockTestConfig
+import com.media.bus.app.web.answerAsEmptyRedis
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.iam.auth.entity.MemberRoleTable
 import com.media.bus.iam.auth.entity.RoleEntity
@@ -65,7 +66,7 @@ class LogPrivacyTest {
     private var port: Int = 0
 
     private val http = HttpClient.newHttpClient()
-    private val valueOps = mockk<ValueOperations<String, String>>(relaxed = true)
+    private val valueOps = mockk<ValueOperations<String, String>>(relaxUnitFun = true)
     private val savedKeys = mutableListOf<String>()
 
     private val loginId = "user_${UUID.randomUUID().toString().take(8)}"
@@ -74,7 +75,9 @@ class LogPrivacyTest {
     @BeforeEach
     fun setUp() {
         clearMocks(redisTemplate)
+        redisTemplate.answerAsEmptyRedis()
         every { redisTemplate.opsForValue() } returns valueOps
+        every { valueOps.get(any()) } returns null
         every { valueOps.set(capture(savedKeys), any(), any<Duration>()) } returns Unit
 
         inTransaction {

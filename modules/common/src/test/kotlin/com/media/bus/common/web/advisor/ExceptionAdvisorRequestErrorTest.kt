@@ -25,6 +25,15 @@ class ExceptionAdvisorRequestErrorTest {
 
         @PostMapping("/probe/json", consumes = [MediaType.APPLICATION_JSON_VALUE])
         fun post(@RequestBody body: Map<String, Any>): String = body.keys.joinToString()
+
+        @PostMapping("/probe/typed", consumes = [MediaType.APPLICATION_JSON_VALUE])
+        fun typed(@RequestBody body: TypedBody): String = body.kind.toString()
+    }
+
+    enum class Kind { A }
+
+    class TypedBody {
+        var kind: Kind? = null
     }
 
     private val mockMvc = MockMvcBuilders.standaloneSetup(ProbeController())
@@ -59,5 +68,13 @@ class ExceptionAdvisorRequestErrorTest {
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.code").value("00260"))
             .andExpect(jsonPath("$.errors[0].field").value("keyword"))
+    }
+
+    @Test
+    fun `본문의 enum 값이 틀리면 400 이고 어느 필드인지 알려 준다`() {
+        mockMvc.perform(post("/probe/typed").contentType(MediaType.APPLICATION_JSON).content("""{"kind":"X"}"""))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.code").value("00260"))
+            .andExpect(jsonPath("$.errors[0].field").value("kind"))
     }
 }

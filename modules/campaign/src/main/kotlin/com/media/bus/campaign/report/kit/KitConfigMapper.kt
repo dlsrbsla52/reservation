@@ -8,6 +8,7 @@ import java.math.RoundingMode
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** 계약 묶음 스냅샷을 송출리포트 키트 설정으로 바꾼다 */
 object KitConfigMapper {
@@ -15,7 +16,7 @@ object KitConfigMapper {
     private val log = LoggerFactory.getLogger(KitConfigMapper::class.java)
 
     private val SEOUL: ZoneId = ZoneId.of("Asia/Seoul")
-    private val DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd")
+    private val DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd", Locale.ROOT)
     private val STOP_ID_FORMAT = Regex("^\\d{9}$")
     private val ARS_FORMAT = Regex("^\\d{5}$")
     private val LATITUDE_RANGE = BigDecimal("33")..BigDecimal("39")

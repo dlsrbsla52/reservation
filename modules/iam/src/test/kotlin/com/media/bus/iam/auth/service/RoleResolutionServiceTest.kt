@@ -33,10 +33,10 @@ class RoleResolutionServiceTest {
 
     @Test
     fun `정상 역할 반환`() {
-        val role = mockk<RoleEntity>(relaxed = true)
+        val role = mockk<RoleEntity>(relaxUnitFun = true)
         every { role.name } returns "MEMBER"
 
-        val memberRole = mockk<MemberRoleEntity>(relaxed = true)
+        val memberRole = mockk<MemberRoleEntity>(relaxUnitFun = true)
         every { memberRole.role } returns role
 
         every { memberRoleRepository.findWithRoleByMemberId(testMemberId) } returns listOf(memberRole)
@@ -59,10 +59,10 @@ class RoleResolutionServiceTest {
 
     @Test
     fun `ADMIN_MASTER 반환`() {
-        val role = mockk<RoleEntity>(relaxed = true)
+        val role = mockk<RoleEntity>(relaxUnitFun = true)
         every { role.name } returns "ADMIN_MASTER"
 
-        val memberRole = mockk<MemberRoleEntity>(relaxed = true)
+        val memberRole = mockk<MemberRoleEntity>(relaxUnitFun = true)
         every { memberRole.role } returns role
 
         every { memberRoleRepository.findWithRoleByMemberId(testMemberId) } returns listOf(memberRole)

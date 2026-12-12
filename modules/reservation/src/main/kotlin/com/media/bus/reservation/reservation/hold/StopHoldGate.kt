@@ -41,7 +41,7 @@ class StopHoldGate(
             val acquired = redisTemplate.opsForValue().setIfAbsent(key, token, properties.gateTtl) == true
             if (acquired) Pass(key, token) else null
         } catch (e: Exception) {
-            log.warn("[StopHoldGate] Redis 장애로 게이트 없이 통과시킨다. DB 제약이 판정한다. key={}, cause={}", key, e.message)
+            log.warn("[StopHoldGate] Redis 장애로 게이트 없이 통과시킨다. DB 제약이 판정한다. key={}", key, e)
             Pass(key, null)
         }
     }
@@ -73,7 +73,7 @@ class StopHoldGate(
         try {
             block()
         } catch (e: Exception) {
-            log.warn("[StopHoldGate] {} 실패 — TTL 만료로 정리된다. key={}, cause={}", operation, key, e.message)
+            log.warn("[StopHoldGate] {} 실패 — TTL 만료로 정리된다. key={}", operation, key, e)
         }
     }
 }

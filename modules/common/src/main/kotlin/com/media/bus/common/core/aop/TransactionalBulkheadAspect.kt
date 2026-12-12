@@ -87,9 +87,8 @@ class TransactionalBulkheadAspect(
                     }
                 }
         } catch (e: BulkheadCallException) {
-            // BulkheadCallException은 이 클래스 내부에서만 생성되는 마커 예외이므로
-            // cause가 항상 원본 Throwable임이 보장된다.
-            throw e.cause!!
+            // BulkheadCallException은 이 클래스 내부에서만 생성되는 마커 예외라 원본 Throwable을 그대로 꺼내 던진다.
+            throw e.original
         } finally {
             bulkhead.releasePermission()
 
@@ -105,5 +104,5 @@ class TransactionalBulkheadAspect(
      * Callable 시그니처(throws Exception)의 제약을 우회하면서,
      * catch 블록에서 이 클래스만 선택적으로 잡아 안전하게 원본 예외를 언래핑한다.
      */
-    private class BulkheadCallException(cause: Throwable) : RuntimeException(cause)
+    private class BulkheadCallException(val original: Throwable) : RuntimeException(original)
 }

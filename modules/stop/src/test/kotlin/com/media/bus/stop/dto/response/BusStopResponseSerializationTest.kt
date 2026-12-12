@@ -1,10 +1,8 @@
 package com.media.bus.stop.dto.response
 
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
-import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.json.JsonMapper
 import java.math.BigDecimal
 import java.time.OffsetDateTime
 import java.util.*
@@ -12,7 +10,7 @@ import java.util.*
 /** `BusStopResponse` 의 **직렬화 필드명 계약**을 고정하는 테스트. */
 class BusStopResponseSerializationTest {
 
-    private val objectMapper = ObjectMapper().registerKotlinModule().registerModule(JavaTimeModule())
+    private val objectMapper = JsonMapper()
 
     @Test
     fun `좌표_필드는_xCrd_yCrd로_직렬화된다`() {
@@ -25,7 +23,7 @@ class BusStopResponseSerializationTest {
     @Test
     fun `소문자_xcrd_필드는_더_이상_존재하지_않는다`() {
         val fields = objectMapper.readTree(objectMapper.writeValueAsString(sample()))
-            .fieldNames().asSequence().toSet()
+            .propertyNames().toSet()
 
         assertThat(fields).contains("xCrd", "yCrd")
         assertThat(fields).doesNotContain("xcrd", "ycrd")

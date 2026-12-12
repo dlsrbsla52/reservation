@@ -30,8 +30,8 @@ class StopResolutionService(
             stopLookupPort.getStopsByPks(stopIds).associateBy { it.id }
         } catch (e: Exception) {
             log.warn(
-                "[StopResolutionService] 일괄 정류소 조회 실패 — 빈 맵으로 fallback. requested={}, cause={}",
-                stopIds.size, e.message,
+                "[StopResolutionService] 일괄 정류소 조회 실패 — 빈 맵으로 fallback. requested={}",
+                stopIds.size, e,
             )
             emptyMap()
         }

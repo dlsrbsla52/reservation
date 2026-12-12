@@ -34,7 +34,7 @@ class StopChangelogPatternTest {
         assertThat(properties.keys).containsAll(used)
     }
 
-    private fun resource(path: String): String = javaClass.getResource(path)!!.readText(Charsets.UTF_8)
+    private fun resource(path: String): String = checkNotNull(javaClass.getResource(path)).readText(Charsets.UTF_8)
 
     companion object {
         private const val MASTER = "/db/changelog/stop/db.changelog-master.xml"

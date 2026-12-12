@@ -1,6 +1,5 @@
 package com.media.bus.common.web.advisor
 
-import com.fasterxml.jackson.databind.exc.InvalidFormatException
 import com.media.bus.common.exceptions.*
 import com.media.bus.common.result.Result
 import com.media.bus.common.result.type.CommonResult
@@ -25,6 +24,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 import org.springframework.web.servlet.NoHandlerFoundException
 import org.springframework.web.servlet.resource.NoResourceFoundException
+import tools.jackson.databind.exc.InvalidFormatException
 import java.time.Instant
 
 /**
@@ -86,7 +86,7 @@ class ExceptionAdvisor {
 
         // 원인이 특정 필드의 형식 오류(InvalidFormatException)면 해당 필드/값을 추출해 안내한다.
         val fieldErrors = (error.cause as? InvalidFormatException)?.let { ife ->
-            val field = ife.path.joinToString(".") { it.fieldName ?: "?" }
+            val field = ife.path.joinToString(".") { it.propertyName ?: "?" }
             listOf(ErrorView.FieldErrorDetail(field, "허용되지 않는 값입니다: ${ife.value}"))
         }
         log.warn("messageNotReadableHandler: {} {} -> {}", request.method, request.requestURI, fieldErrors?.map { it.field })

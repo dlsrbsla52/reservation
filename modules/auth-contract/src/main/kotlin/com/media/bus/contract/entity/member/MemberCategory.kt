@@ -16,4 +16,9 @@ enum class MemberCategory(
     USER("일반 사용자"),
     BUSINESS("비즈니스"),
     ADMIN("관리자"),
+    ;
+
+    companion object {
+        fun fromName(name: String): MemberCategory? = BaseEnum.fromName<MemberCategory>(name)
+    }
 }

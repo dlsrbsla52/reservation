@@ -49,7 +49,7 @@ class StopManualEntryPathTest {
     fun `stopId 가 비었거나 9자리 숫자가 아니면 길이와 상관없이 두 경로 모두 S0018 이다`() {
         val expected = listOf<String?>("", " ", "11833", "1100006690", "1".repeat(51)).associateWith { "S0018" }
 
-        assertSameOnBothPaths(expected) { stopId -> stopId!! to ARS_NO }
+        assertSameOnBothPaths(expected) { stopId -> checkNotNull(stopId) to ARS_NO }
     }
 
     private fun assertSameOnBothPaths(expected: Map<String?, String>, keys: (String?) -> Pair<String, String?>) {

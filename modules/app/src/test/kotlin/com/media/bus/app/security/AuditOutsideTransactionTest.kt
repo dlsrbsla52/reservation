@@ -2,6 +2,7 @@ package com.media.bus.app.security
 
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.app.web.RedisAuditMockTestConfig
+import com.media.bus.app.web.answerAsEmptyRedis
 import com.media.bus.app.web.logIn
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.entity.member.Permission
@@ -65,13 +66,14 @@ class AuditOutsideTransactionTest {
 
     private val http = HttpClient.newHttpClient()
 
-    private val valueOps = mockk<ValueOperations<String, String>>(relaxed = true)
+    private val valueOps = mockk<ValueOperations<String, String>>(relaxUnitFun = true)
 
     private val requests = mutableListOf<AuditRequest>()
 
     @BeforeEach
     fun setUp() {
         clearMocks(auditLogService, redisTemplate)
+        redisTemplate.answerAsEmptyRedis()
         every { redisTemplate.opsForValue() } returns valueOps
         every { valueOps.get(any()) } returns "verified"
         every { auditLogService.success(any(), any(), any(), any(), any(), any()) } answers { record(arg(2)) }
@@ -88,7 +90,10 @@ class AuditOutsideTransactionTest {
     }
 
     @AfterEach
-    fun tearDown() = clearMocks(auditLogService, redisTemplate)
+    fun tearDown() {
+        clearMocks(auditLogService, redisTemplate)
+        redisTemplate.answerAsEmptyRedis()
+    }
 
     @Test
     fun `관리자 작업은 트랜잭션이 끝난 뒤에 감사 기록을 요청한다`() {

@@ -22,7 +22,7 @@ import java.util.*
 class AdminBusinessContractFacadeTest {
     private val port = mockk<ReservationAdminPort>()
     private val memberService = mockk<MemberService>()
-    private val auditLogService = mockk<AuditLogService>(relaxed = true)
+    private val auditLogService = mockk<AuditLogService>(relaxUnitFun = true)
     private val facade = AdminBusinessContractFacade(port, memberService, auditLogService)
     private val admin = MemberPrincipal(
         UUID.randomUUID(), MemberType.ADMIN_USER, true, setOf(Permission.WRITE), LoginSite.ADMIN,

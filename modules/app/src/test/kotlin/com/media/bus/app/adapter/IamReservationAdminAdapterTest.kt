@@ -65,9 +65,9 @@ class IamReservationAdminAdapterTest {
         val page = adapter.searchContracts(null, null, "ACTIVE", null, null, null, 0, 20)
 
         assertThat(condition.captured.status).isEqualTo(ContractStatus.ACTIVE)
-        assertThat(page.items!!.single().status).isEqualTo("ACTIVE")
-        assertThat(page.items!!.single().paymentCycle).isEqualTo("MONTHLY")
-        assertThat(page.items!!.single().paymentMethod).isNull()
+        assertThat(checkNotNull(page.items).single().status).isEqualTo("ACTIVE")
+        assertThat(checkNotNull(page.items).single().paymentCycle).isEqualTo("MONTHLY")
+        assertThat(checkNotNull(page.items).single().paymentMethod).isNull()
     }
 
     @Test

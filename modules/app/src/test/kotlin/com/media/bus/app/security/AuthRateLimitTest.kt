@@ -81,7 +81,7 @@ class AuthRateLimitTest {
             listOf("auth", "audit").forEach { TransactionManager.current().exec("CREATE SCHEMA IF NOT EXISTS $it") }
             SchemaUtils.create(MemberTable, RoleTable, PermissionTable, MemberRoleTable, RolePermissionTable, AuditLogTable)
             val member = MemberEntity.create(
-                loginId, passwordEncoder.encode(PASSWORD)!!, "$loginId@example.com", "01012345678", null, "홍길동",
+                loginId, checkNotNull(passwordEncoder.encode(PASSWORD)), "$loginId@example.com", "01012345678", null, "홍길동",
             )
             val role = RoleEntity.find { RoleTable.name eq MemberType.MEMBER.name }.firstOrNull()
                 ?: RoleEntity.create(MemberType.MEMBER.name, MemberType.MEMBER.displayName)

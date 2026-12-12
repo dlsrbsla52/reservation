@@ -92,7 +92,7 @@ STOP_IT_JDBC_URL=jdbc:postgresql://localhost:25501/postgres ./gradlew :modules:s
 
 ### Client
 
-- **`SeoulBusApiClient`** — 서울 열린데이터광장 `busStopLocationXyInfo` API 클라이언트. 생성자 주입으로 `apiKey`, `baseUrl` 설정
+- **`SeoulBusApiClient`** — 서울 열린데이터광장 `busStopLocationXyInfo` API 클라이언트. 접속 설정은 `SeoulApiProperties`(`seoul.api.key`·`seoul.api.base-url`)로 받는다
   - Base URL: `http://openapi.seoul.go.kr:8088`
   - Page size: 1000
   - API key: `${seoul.api.key}` (환경변수 `SEOUL_API_KEY`)

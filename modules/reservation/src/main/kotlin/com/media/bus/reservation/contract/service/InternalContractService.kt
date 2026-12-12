@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
+import java.time.Clock
 import java.time.OffsetDateTime
 import java.util.*
 
@@ -24,6 +25,7 @@ import java.util.*
 class InternalContractService(
     private val contractRepository: ContractRepository,
     private val contractDetailRepository: ContractDetailRepository,
+    private val clock: Clock = Clock.systemUTC(),
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -81,7 +83,7 @@ class InternalContractService(
             throw BusinessException(ContractResult.CONTRACT_INVALID_STATE_TRANSITION)
         }
         if (status == ContractStatus.CANCELLED) {
-            contract.cancel(OffsetDateTime.now(), cancelReason)
+            contract.cancel(OffsetDateTime.now(clock), cancelReason)
         } else {
             contract.status = status
         }
@@ -103,7 +105,7 @@ class InternalContractService(
         val before = paymentValues(detail)
         if (status == PaymentStatus.PAID) {
             detail.paidAmount = paidAmount ?: detail.paidAmount ?: detail.totalAmount
-            detail.paidAt = paidAt ?: detail.paidAt ?: OffsetDateTime.now()
+            detail.paidAt = paidAt ?: detail.paidAt ?: OffsetDateTime.now(clock)
         } else {
             detail.paidAmount = null
             detail.paidAt = null

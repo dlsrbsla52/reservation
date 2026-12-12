@@ -1,14 +1,13 @@
 package com.media.bus.content.scheduler
 
+import com.media.bus.content.guard.InquiryProperties
 import com.media.bus.content.service.InquiryService
 import org.slf4j.LoggerFactory
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import java.time.Clock
-import java.time.Duration
 import java.time.OffsetDateTime
 
 /** 처리 완료 후 보관 기간이 지난 온라인 문의를 매일 삭제하는 스케줄러 */
@@ -17,7 +16,7 @@ import java.time.OffsetDateTime
 @ConditionalOnProperty(prefix = "content.inquiry", name = ["purge-enabled"], havingValue = "true", matchIfMissing = true)
 class InquiryPurgeScheduler(
     private val inquiryService: InquiryService,
-    @param:Value("\${content.inquiry.retention:90d}") private val retention: Duration,
+    private val properties: InquiryProperties,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -25,7 +24,7 @@ class InquiryPurgeScheduler(
     @Scheduled(cron = "\${content.inquiry.purge-cron:0 30 3 * * *}", zone = "Asia/Seoul")
     fun purgeExpiredInquiries() {
         try {
-            val cutoff = OffsetDateTime.now(Clock.systemUTC()).minus(retention)
+            val cutoff = OffsetDateTime.now(Clock.systemUTC()).minus(properties.retention)
             val deleted = inquiryService.purgeHandledBefore(cutoff)
             log.info("[InquiryPurgeScheduler] 보관 기간이 지난 문의 {}건 삭제", deleted)
         } catch (e: Exception) {

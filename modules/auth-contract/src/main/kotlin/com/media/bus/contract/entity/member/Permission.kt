@@ -18,4 +18,9 @@ enum class Permission(
     WRITE("등록/수정"),
     DELETE("삭제"),
     MANAGE("관리 — READ+WRITE+DELETE 포함"),
+    ;
+
+    companion object {
+        fun fromName(name: String): Permission? = BaseEnum.fromName<Permission>(name)
+    }
 }

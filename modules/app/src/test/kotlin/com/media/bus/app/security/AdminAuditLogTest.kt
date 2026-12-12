@@ -99,7 +99,7 @@ class AdminAuditLogTest {
             )
             seedTestRegions()
             val member = MemberEntity.create(
-                loginId, passwordEncoder.encode(PASSWORD)!!, "$loginId@example.com", "01012345678", null, "홍길동",
+                loginId, checkNotNull(passwordEncoder.encode(PASSWORD)), "$loginId@example.com", "01012345678", null, "홍길동",
             )
             MemberRoleEntity.create(member, role(MemberType.MEMBER))
             role(MemberType.ADMIN_USER)

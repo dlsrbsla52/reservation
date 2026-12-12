@@ -66,7 +66,7 @@ class AdminMemberServiceTest {
         id: UUID = targetMemberId,
         status: MemberStatus = MemberStatus.ACTIVE,
     ): MemberEntity {
-        val member = mockk<MemberEntity>(relaxed = true)
+        val member = mockk<MemberEntity>(relaxUnitFun = true)
         val entityId = mockk<EntityID<UUID>>()
         every { entityId.value } returns id
         every { member.id } returns entityId
@@ -83,7 +83,7 @@ class AdminMemberServiceTest {
     }
 
     private fun mockRole(name: String = "MEMBER"): RoleEntity {
-        val role = mockk<RoleEntity>(relaxed = true)
+        val role = mockk<RoleEntity>(relaxUnitFun = true)
         val entityId = mockk<EntityID<UUID>>()
         every { entityId.value } returns UUID.randomUUID()
         every { role.id } returns entityId
@@ -93,7 +93,7 @@ class AdminMemberServiceTest {
     }
 
     private fun mockPermission(name: String = "READ"): PermissionEntity {
-        val perm = mockk<PermissionEntity>(relaxed = true)
+        val perm = mockk<PermissionEntity>(relaxUnitFun = true)
         val entityId = mockk<EntityID<UUID>>()
         every { entityId.value } returns UUID.randomUUID()
         every { perm.id } returns entityId
@@ -103,7 +103,7 @@ class AdminMemberServiceTest {
     }
 
     private fun mockRolePermission(permission: PermissionEntity): RolePermissionEntity {
-        val rp = mockk<RolePermissionEntity>(relaxed = true)
+        val rp = mockk<RolePermissionEntity>(relaxUnitFun = true)
         every { rp.permission } returns permission
         return rp
     }
@@ -138,7 +138,7 @@ class AdminMemberServiceTest {
             val member = mockMember()
             val role = mockRole()
             val permission = mockPermission()
-            val memberRole = mockk<MemberRoleEntity>(relaxed = true)
+            val memberRole = mockk<MemberRoleEntity>(relaxUnitFun = true)
             every { memberRole.role } returns role
 
             every { memberRepository.findById(targetMemberId) } returns member
@@ -177,7 +177,7 @@ class AdminMemberServiceTest {
             every { loginSessionService.endAll(targetMemberId) } just Runs
 
             mockkObject(MemberStatusHistoryEntity.Companion)
-            every { MemberStatusHistoryEntity.create(any(), any(), any(), any(), any()) } returns mockk(relaxed = true)
+            every { MemberStatusHistoryEntity.create(any(), any(), any(), any(), any()) } returns mockk(relaxUnitFun = true)
 
             adminMemberService.suspendMember(requesterId, targetMemberId, "이용약관 위반")
 
@@ -221,7 +221,7 @@ class AdminMemberServiceTest {
             every { memberRepository.findById(requesterId) } returns requester
 
             mockkObject(MemberStatusHistoryEntity.Companion)
-            every { MemberStatusHistoryEntity.create(any(), any(), any(), any(), any()) } returns mockk(relaxed = true)
+            every { MemberStatusHistoryEntity.create(any(), any(), any(), any(), any()) } returns mockk(relaxUnitFun = true)
 
             adminMemberService.unsuspendMember(requesterId, targetMemberId, "경고 조치 완료")
 

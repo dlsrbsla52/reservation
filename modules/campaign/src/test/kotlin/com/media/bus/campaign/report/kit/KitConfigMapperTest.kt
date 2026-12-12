@@ -60,7 +60,7 @@ class KitConfigMapperTest {
 
     @Test
     fun `합성 스냅샷을 키트 설정 예시와 키 이름·구조·값이 같은 JSON으로 바꾼다`() {
-        val expected = mapper.readTree(javaClass.getResource("/kit/synthetic-config.json")!!.readText())
+        val expected = mapper.readTree(checkNotNull(javaClass.getResource("/kit/synthetic-config.json")).readText())
 
         val actual = json(snapshot)
 

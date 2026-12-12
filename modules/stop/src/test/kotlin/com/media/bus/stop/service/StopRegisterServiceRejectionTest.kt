@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.data.redis.core.ValueOperations
+import org.springframework.data.redis.core.script.RedisScript
 
 /** 정류소 일괄 등록에서 **모든 행이 거부되면 실패**로 끝나는 계약. */
 class StopRegisterServiceRejectionTest {
@@ -18,8 +19,9 @@ class StopRegisterServiceRejectionTest {
     private val valueOps = mockk<ValueOperations<String, String>>().also {
         every { it.setIfAbsent(any(), any(), any<java.time.Duration>()) } returns true
     }
-    private val redisTemplate = mockk<StringRedisTemplate>(relaxed = true).also {
+    private val redisTemplate = mockk<StringRedisTemplate>().also {
         every { it.opsForValue() } returns valueOps
+        every { it.execute(any<RedisScript<Long>>(), any<List<String>>(), *anyVararg()) } returns 1L
     }
     private val seoulBusApiClient = mockk<SeoulBusApiClient>().also {
         every { it.pageSize } returns 2

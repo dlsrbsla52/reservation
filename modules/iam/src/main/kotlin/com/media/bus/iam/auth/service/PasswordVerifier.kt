@@ -1,5 +1,7 @@
 package com.media.bus.iam.auth.service
 
+import com.media.bus.common.exceptions.ServiceException
+import com.media.bus.common.result.type.CommonResult
 import io.github.resilience4j.bulkhead.BulkheadRegistry
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Component
@@ -22,7 +24,9 @@ class PasswordVerifier(
     }
 
     /** 비밀번호를 저장할 해시로 바꾼다. */
-    fun encode(rawPassword: String): String = bulkhead.executeSupplier { passwordEncoder.encode(rawPassword)!! }
+    fun encode(rawPassword: String): String = bulkhead.executeSupplier {
+        passwordEncoder.encode(rawPassword) ?: throw ServiceException(CommonResult.ERROR)
+    }
 
     private companion object {
         const val BULKHEAD_NAME = "passwordHash"

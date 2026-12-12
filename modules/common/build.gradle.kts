@@ -63,7 +63,7 @@ tasks.register<JavaExec>("demoLogging") {
     description = "MDC 로깅 필터 동작을 콘솔에 시각화합니다"
     dependsOn(tasks.named("testClasses"))
     classpath = sourceSets["test"].runtimeClasspath
-    // Kotlin object로 변환 후에도 JVM 클래스명 동일 유지
-    mainClass.set("com.media.bus.common.logging.MdcLoggingFilterDemo")
+    // 파일 최상위 main()의 JVM 클래스명(파일명 + Kt)
+    mainClass.set("com.media.bus.common.logging.MdcLoggingFilterDemoKt")
     jvmArgs("-Dnet.bytebuddy.experimental=true")
 }

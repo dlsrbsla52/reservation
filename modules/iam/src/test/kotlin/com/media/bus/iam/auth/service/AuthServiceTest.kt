@@ -33,7 +33,7 @@ import java.util.function.Consumer
 @DisplayName("AuthService 단위 테스트")
 class AuthServiceTest {
 
-    @MockK(relaxed = true) private lateinit var loginSessionService: com.media.bus.iam.auth.session.LoginSessionService
+    @MockK(relaxUnitFun = true) private lateinit var loginSessionService: com.media.bus.iam.auth.session.LoginSessionService
 
     @MockK private lateinit var memberRepository: MemberRepository
 
@@ -41,13 +41,13 @@ class AuthServiceTest {
 
     @MockK private lateinit var passwordVerifier: PasswordVerifier
 
-    @MockK(relaxed = true) private lateinit var authRateLimiter: AuthRateLimiter
+    @MockK(relaxUnitFun = true) private lateinit var authRateLimiter: AuthRateLimiter
 
     @MockK private lateinit var redisTemplate: StringRedisTemplate
 
     @MockK private lateinit var passwordResetValidator: PasswordResetValidator
 
-    @MockK(relaxed = true) private lateinit var auditLogService: com.media.bus.iam.audit.service.AuditLogService
+    @MockK(relaxUnitFun = true) private lateinit var auditLogService: com.media.bus.iam.audit.service.AuditLogService
 
     @MockK private lateinit var valueOps: ValueOperations<String, String>
 
@@ -60,7 +60,7 @@ class AuthServiceTest {
         status: MemberStatus = MemberStatus.ACTIVE,
         password: String = "encodedPassword",
     ): MemberEntity {
-        val member = mockk<MemberEntity>(relaxed = true)
+        val member = mockk<MemberEntity>(relaxUnitFun = true)
         val entityId = mockk<EntityID<UUID>>()
         every { entityId.value } returns testMemberId
         every { member.id } returns entityId
@@ -116,7 +116,7 @@ class AuthServiceTest {
 
             givenCredential(matches = true)
             every { authMemberStore.createPrincipal(any(), any()) } returns mockk()
-            every { redisTemplate.opsForValue() } returns mockk(relaxed = true)
+            every { redisTemplate.opsForValue() } returns mockk(relaxUnitFun = true)
             authService.login(LoginRequest("testuser", "Password123!"), LoginSite.USER, CLIENT_IP)
             authService.verifyMember(testMemberIdStr, VerifyMemberRequest("Password123!"))
             verify(exactly = 1) { authRateLimiter.clearLogin("testuser") }

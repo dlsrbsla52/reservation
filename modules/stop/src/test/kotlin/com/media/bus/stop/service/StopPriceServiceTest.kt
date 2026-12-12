@@ -75,7 +75,7 @@ class StopPriceServiceTest {
         val changedById = UUID.randomUUID()
         val previousPrice = BigDecimal("1000000.00")
         val newPrice = BigDecimal("1500000.00")
-        val entity = mockk<StopPriceEntity>(relaxed = true) {
+        val entity = mockk<StopPriceEntity>(relaxUnitFun = true) {
             every { id } returns EntityID(UUID.randomUUID(), StopPriceTable)
             every { unitPrice } returns previousPrice
             every { this@mockk.stopId } returns stopId
@@ -107,7 +107,7 @@ class StopPriceServiceTest {
         val stopId = UUID.randomUUID()
         val changedById = UUID.randomUUID()
         val previousPrice = BigDecimal("1000000.00")
-        val entity = mockk<StopPriceEntity>(relaxed = true) {
+        val entity = mockk<StopPriceEntity>(relaxUnitFun = true) {
             every { unitPrice } returns previousPrice
             every { this@mockk.stopId } returns stopId
         }

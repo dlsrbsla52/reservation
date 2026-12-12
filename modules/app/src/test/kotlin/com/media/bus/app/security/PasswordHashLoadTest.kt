@@ -2,6 +2,7 @@ package com.media.bus.app.security
 
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.app.web.RedisAuditMockTestConfig
+import com.media.bus.app.web.answerAsEmptyRedis
 import com.media.bus.app.web.logIn
 import com.media.bus.app.web.siteHeader
 import com.media.bus.contract.entity.member.MemberType
@@ -111,7 +112,7 @@ class PasswordHashLoadTest {
     private var port: Int = 0
 
     private val http = HttpClient.newHttpClient()
-    private val valueOps = mockk<ValueOperations<String, String>>(relaxed = true)
+    private val valueOps = mockk<ValueOperations<String, String>>(relaxUnitFun = true)
 
     private lateinit var loginId: String
     private lateinit var memberId: UUID
@@ -119,7 +120,9 @@ class PasswordHashLoadTest {
     @BeforeEach
     fun setUp() {
         clearMocks(redisTemplate)
+        redisTemplate.answerAsEmptyRedis()
         every { redisTemplate.opsForValue() } returns valueOps
+        every { valueOps.get(any()) } returns null
         loginId = "user_${UUID.randomUUID().toString().take(8)}"
         memberId = inTransaction {
             listOf("auth", "reservation").forEach { TransactionManager.current().exec("CREATE SCHEMA IF NOT EXISTS $it") }

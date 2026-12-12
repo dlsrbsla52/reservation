@@ -1,6 +1,6 @@
 package com.media.bus.app.security
 
-import org.springframework.beans.factory.annotation.Value
+import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.web.cors.CorsConfiguration
@@ -9,18 +9,14 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource
 
 /** CORS 설정 (예전 gateway `CorsConfig`의 서블릿판) */
 @Configuration
-class CorsConfig(
-    @param:Value("\${cors.allowed-origin}")
-    private val allowedOrigin: String,
-    @param:Value("\${cors.admin-allowed-origin:}")
-    private val adminAllowedOrigin: String,
-) {
+@EnableConfigurationProperties(CorsProperties::class)
+class CorsConfig(private val properties: CorsProperties) {
 
     @Bean
     fun corsConfigurationSource(): CorsConfigurationSource {
-        val adminOrigin = adminAllowedOrigin.ifBlank { allowedOrigin }
+        val adminOrigin = properties.adminAllowedOrigin.ifBlank { properties.allowedOrigin }
         val adminOnly = corsConfiguration(listOf(adminOrigin))
-        val common = corsConfiguration(listOf(allowedOrigin, adminOrigin).distinct())
+        val common = corsConfiguration(listOf(properties.allowedOrigin, adminOrigin).distinct())
 
         return UrlBasedCorsConfigurationSource().apply {
             ADMIN_ONLY_PATTERNS.forEach { registerCorsConfiguration(it, adminOnly) }

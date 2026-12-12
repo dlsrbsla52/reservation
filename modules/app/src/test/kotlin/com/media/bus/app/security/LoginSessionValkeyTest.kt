@@ -90,7 +90,7 @@ class LoginSessionValkeyTest {
     private fun createAccount(type: MemberType, vararg permissions: Permission): Account {
         val loginId = "user_${UUID.randomUUID().toString().take(8)}"
         val entity = MemberEntity.create(
-            loginId, passwordEncoder.encode(PASSWORD)!!, "$loginId@example.com", "01012345678", null, "홍길동",
+            loginId, checkNotNull(passwordEncoder.encode(PASSWORD)), "$loginId@example.com", "01012345678", null, "홍길동",
         )
         val role = RoleEntity.find { RoleTable.name eq type.name }.firstOrNull()
             ?: RoleEntity.create(type.name, type.displayName).also { role ->
@@ -335,7 +335,7 @@ class LoginSessionValkeyTest {
     @Test
     fun `쓰지 않으면 일반은 7일, 관리자는 30분 뒤에 만료된다`() {
         fun idleTimeout(browser: Browser, site: LoginSite) =
-            sessionRepository.findById(browser.sessionId(site))!!.maxInactiveInterval
+            checkNotNull(sessionRepository.findById(browser.sessionId(site))).maxInactiveInterval
 
         assertThat(idleTimeout(loggedIn(member), LoginSite.USER)).isEqualTo(Duration.ofDays(7))
         assertThat(idleTimeout(loggedIn(admin, LoginSite.ADMIN), LoginSite.ADMIN)).isEqualTo(Duration.ofMinutes(30))

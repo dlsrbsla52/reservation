@@ -37,7 +37,7 @@ class AuthMemberStoreTest {
         memberType: MemberType = MemberType.MEMBER,
         passwordHash: String = "hash",
     ): MemberEntity {
-        val member = mockk<MemberEntity>(relaxed = true)
+        val member = mockk<MemberEntity>(relaxUnitFun = true)
         every { member.id } returns mockk { every { value } returns memberId }
         every { member.status } returns status
         every { member.password } returns passwordHash

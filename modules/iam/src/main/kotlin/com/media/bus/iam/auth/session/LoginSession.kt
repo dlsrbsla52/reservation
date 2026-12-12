@@ -73,7 +73,11 @@ data class LoginSession(
             )
         }
 
-        private fun uuidOrNull(value: String): UUID? = runCatching { UUID.fromString(value) }.getOrNull()
+        private fun uuidOrNull(value: String): UUID? = try {
+            UUID.fromString(value)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
 
         private fun instantOrNull(value: String): Instant? = value.toLongOrNull()?.let(Instant::ofEpochMilli)
     }

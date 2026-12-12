@@ -5,6 +5,7 @@ import com.media.bus.reservation.contract.result.ContractResult
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertDoesNotThrow
 import org.junit.jupiter.api.assertThrows
 import java.math.BigDecimal
 
@@ -76,8 +77,10 @@ class PricingRuleTest {
 
     @Test
     fun `할인율 100과 소수 2자리는 받는다`() {
-        rule(plans = mapOf(PaymentPlan.MONTHLY to PlanTerms(3, listOf(tier(1, "100"))), PaymentPlan.LUMP_SUM to lumpSum))
-        rule(plans = mapOf(PaymentPlan.MONTHLY to PlanTerms(3, listOf(tier(1, "3.10"))), PaymentPlan.LUMP_SUM to lumpSum))
+        assertDoesNotThrow {
+            rule(plans = mapOf(PaymentPlan.MONTHLY to PlanTerms(3, listOf(tier(1, "100"))), PaymentPlan.LUMP_SUM to lumpSum))
+            rule(plans = mapOf(PaymentPlan.MONTHLY to PlanTerms(3, listOf(tier(1, "3.10"))), PaymentPlan.LUMP_SUM to lumpSum))
+        }
     }
 
     @Test
@@ -108,9 +111,11 @@ class PricingRuleTest {
 
     @Test
     fun `할증 상한이 혜택 최소 개월보다 작거나 할증이 붙지 않으면 받는다`() {
-        rule(surchargeMaxMonths = 11, benefitMin = 12)
-        rule(surcharge = "0", surchargeMaxMonths = 12, benefitMin = 12)
-        rule(surchargeMaxMonths = 0, benefitMin = 1, benefitMax = 1)
+        assertDoesNotThrow {
+            rule(surchargeMaxMonths = 11, benefitMin = 12)
+            rule(surcharge = "0", surchargeMaxMonths = 12, benefitMin = 12)
+            rule(surchargeMaxMonths = 0, benefitMin = 1, benefitMax = 1)
+        }
     }
 
     @Test

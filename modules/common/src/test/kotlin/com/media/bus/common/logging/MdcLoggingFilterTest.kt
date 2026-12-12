@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicReference
 @DisplayName("MdcLoggingFilter")
 class MdcLoggingFilterTest {
 
-    private val filterChain = mockk<FilterChain>(relaxed = true)
+    private val filterChain = mockk<FilterChain>(relaxUnitFun = true)
     private val filter = MdcLoggingFilter()
 
     @BeforeEach

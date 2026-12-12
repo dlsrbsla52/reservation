@@ -10,17 +10,19 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.data.redis.core.ValueOperations
+import org.springframework.data.redis.core.script.RedisScript
 import org.springframework.http.HttpStatus
 
 /** 정류소 일괄 등록의 **동시 실행 방지** 계약. */
 class StopRegisterServiceLockTest {
 
     private val valueOps = mockk<ValueOperations<String, String>>()
-    private val redisTemplate = mockk<StringRedisTemplate>(relaxed = true).also {
+    private val redisTemplate = mockk<StringRedisTemplate>().also {
         every { it.opsForValue() } returns valueOps
+        every { it.execute(any<RedisScript<Long>>(), any<List<String>>(), *anyVararg()) } returns 1L
     }
     private val seoulBusApiClient = mockk<SeoulBusApiClient>()
-    private val service = StopRegisterService(seoulBusApiClient, mockk(relaxed = true), redisTemplate)
+    private val service = StopRegisterService(seoulBusApiClient, mockk(relaxUnitFun = true), redisTemplate)
 
     @Test
     fun `이미 실행 중이면 409 를 던지고 공공 API 를 호출하지 않는다`() {

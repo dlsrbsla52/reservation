@@ -30,7 +30,9 @@ import java.util.*
 class SessionAuthenticationFilterTest {
 
     private val loginSessionService = mockk<LoginSessionService>()
-    private val exceptionResolver = mockk<HandlerExceptionResolver>(relaxed = true)
+    private val exceptionResolver = mockk<HandlerExceptionResolver> {
+        every { resolveException(any(), any(), any(), any()) } returns null
+    }
     private val filter = filter(exposeApiDocs = false)
 
     private var passed: HttpServletRequest? = null
@@ -114,10 +116,10 @@ class SessionAuthenticationFilterTest {
 
             run(req)
 
-            val names = Collections.list(passed!!.headerNames).map { it.lowercase() }
+            val names = Collections.list(checkNotNull(passed).headerNames).map { it.lowercase() }
             assertThat(names).doesNotContainAnyElementsOf(MemberPrincipal.TRUSTED_HEADERS.map { it.lowercase() })
-            assertThat(passed!!.getHeader("x-email-verified")).isNull()
-            assertThat(passed!!.getHeader("X-Request-ID")).isEqualTo("keep-me")
+            assertThat(checkNotNull(passed).getHeader("x-email-verified")).isNull()
+            assertThat(checkNotNull(passed).getHeader("X-Request-ID")).isEqualTo("keep-me")
         }
     }
 

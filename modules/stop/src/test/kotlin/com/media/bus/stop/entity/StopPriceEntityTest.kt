@@ -7,23 +7,22 @@ import org.jetbrains.exposed.v1.jdbc.SchemaUtils
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
 import java.math.BigDecimal
 import java.util.*
 
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class StopPriceEntityTest {
 
-    companion object {
-        @JvmStatic
-        @BeforeAll
-        fun setUpDb() {
-            Database.connect(
-                url = "jdbc:h2:mem:stoppriceentitytest;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
-                driver = "org.h2.Driver",
-            )
-            transaction {
-                exec("CREATE SCHEMA IF NOT EXISTS stop")
-                SchemaUtils.create(StopPriceTable, StopPriceHistoryTable)
-            }
+    @BeforeAll
+    fun setUpDb() {
+        Database.connect(
+            url = "jdbc:h2:mem:stoppriceentitytest;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
+            driver = "org.h2.Driver",
+        )
+        transaction {
+            exec("CREATE SCHEMA IF NOT EXISTS stop")
+            SchemaUtils.create(StopPriceTable, StopPriceHistoryTable)
         }
     }
 

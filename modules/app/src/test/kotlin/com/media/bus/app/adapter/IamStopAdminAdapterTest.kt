@@ -110,7 +110,7 @@ class IamStopAdminAdapterTest {
 
         val result = adapter.getStopsInBounds("37.4", "126.9", "37.6", "127.1", null, null)
 
-        assertThat(result.items!!.single().stopsType).isEqualTo("VILLAGE_BUS")
+        assertThat(checkNotNull(result.items).single().stopsType).isEqualTo("VILLAGE_BUS")
         assertThat(result.truncated).isTrue()
         assertThat(result.limit).isEqualTo(1000)
     }
