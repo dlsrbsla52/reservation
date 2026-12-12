@@ -18,8 +18,7 @@ import com.media.bus.iam.auth.entity.*
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.MemberTable
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
-import com.media.bus.reservation.contract.entity.ContractDetailTable
-import com.media.bus.reservation.contract.entity.ContractTable
+import com.media.bus.reservation.contract.entity.*
 import com.media.bus.reservation.reservation.entity.ReservationConsultationTable
 import com.media.bus.reservation.reservation.entity.ReservationEntity
 import com.media.bus.reservation.reservation.entity.ReservationTable
@@ -54,6 +53,7 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.util.*
 
 /** 누가 무엇을 했는지 감사 로그에 남고, 개인정보 원문은 남지 않는지 실제 요청과 DB로 확인한다 */
@@ -90,7 +90,8 @@ class AdminAuditLogTest {
             SchemaUtils.create(
                 MemberTable, RoleTable, PermissionTable, MemberRoleTable, RolePermissionTable, ManagerCommissionTable,
                 CommissionRateHistoryTable, AuditLogTable, ReservationTable, ReservationConsultationTable, ContractTable,
-                ContractDetailTable, StopTable, StopPriceTable, InquiryTable,
+                ContractDetailTable, StopTable, StopPriceTable, InquiryTable, ContractPricingPolicyTable,
+                ContractPricingPlanRuleTable, ContractPricingDiscountTierTable,
             )
             val member = MemberEntity.create(
                 loginId, passwordEncoder.encode(PASSWORD)!!, "$loginId@example.com", "01012345678", null, "홍길동",
@@ -317,6 +318,47 @@ class AdminAuditLogTest {
         }
     }
 
+    @Nested
+    @DisplayName("계약 판매 조건")
+    inner class PricingPolicy {
+
+        private val effectiveFrom = LocalDate.now(ZoneId.of("Asia/Seoul")).plusDays(500L + Random().nextInt(20_000))
+
+        private fun body(firstTierMin: Int = 1) = """{"effectiveFrom":"$effectiveFrom","shortTermSurchargeMonthly":12345,
+            "shortTermMaxMonths":5,"benefitMinMonths":12,"benefitMaxMonths":12,"freeDesignChangesPerYear":3,
+            "terminationNoticeDays":17,"billingMonthsAfterTermination":2,"plans":[
+            {"paymentPlan":"MONTHLY","bonusMonths":3,"discountTiers":[{"minPaidStops":$firstTierMin,"discountRate":0},
+              {"minPaidStops":3,"discountRate":3}]},
+            {"paymentPlan":"LUMP_SUM","bonusMonths":5,"discountTiers":[{"minPaidStops":1,"discountRate":11}]}]}"""
+
+        @Test
+        fun `판매 조건 판을 등록하고 지우면 판과 등록한 값을 남긴다`() {
+            val created = admin("POST", "/contract/pricing-policies", body())
+            assertOk(created)
+            val id = jsonMapper.readTree(created.body()).path("data").path("id").asString()
+
+            assertOk(admin("DELETE", "/contract/pricing-policies/$id"))
+
+            val rows = myRows()
+            assertThat(rows.map { it.action }).containsExactly("CONTRACT_PRICING_POLICY_CREATE", "CONTRACT_PRICING_POLICY_DELETE")
+            assertThat(rows).allMatch { it.targetId == id }
+            assertThat(rows).allMatch { it.detail.path("effectiveFrom").asString() == effectiveFrom.toString() }
+            assertThat(rows[0].detail.path("terminationNoticeDays").asInt()).isEqualTo(17)
+            assertThat(rows[1].detail.path("plans").toNodeList().map { it.path("paymentPlan").asString() }).containsExactly("MONTHLY", "LUMP_SUM")
+            assertThat(rows[1].detail.path("plans").path(0).path("discountTiers").toNodeList().map { it.path("minPaidStops").asInt() })
+                .containsExactly(1, 3)
+            assertThat(rows[0].detail).describedAs("등록과 삭제 기록의 값 형식이 같다").isEqualTo(rows[1].detail)
+            assertThat(rows[0].detail.path("shortTermSurchargeMonthly").asString()).isEqualTo("12345.00")
+        }
+
+        @Test
+        fun `등록하지 못하면 기록하지 않는다`() {
+            assertThat(admin("POST", "/contract/pricing-policies", body(firstTierMin = 2)).statusCode()).isEqualTo(400)
+
+            assertThat(myRows()).isEmpty()
+        }
+    }
+
     private data class AuditRow(
         val actorId: String?,
         val action: String,
@@ -369,4 +411,6 @@ class AdminAuditLogTest {
     private companion object {
         const val PASSWORD = "DummyPass123!"
     }
+
+    private fun JsonNode.toNodeList(): List<JsonNode> = (0 until size()).map { get(it) }
 }

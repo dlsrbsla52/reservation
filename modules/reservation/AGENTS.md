@@ -27,8 +27,11 @@ modules/reservation/src/main/kotlin/com/media/bus/reservation/
     service/InternalContractFacade  # 관리자 계약 진입점. 입력 검증·페이지 보정 포함
     service/ContractService         # @Transactional DB 저장
     service/MemberVerificationService  # 회원 재검증 (MemberLookupPort 경유)
+    service/ContractPricingPolicyFacade   # 관리자 판매 조건 진입점. 입력을 PricingRule로 검증, 오늘(KST) 결정
+    service/ContractPricingPolicyService  # 판매 조건 판 저장·조회(findRuleEffectiveOn)
     port/MemberLookupPort           # iam 회원 조회 포트. 구현은 app 어댑터
-    entity/                         # ContractEntity, ContractDetailEntity (Exposed DAO)
+    pricing/                        # 금액 계산(DB·Spring 없음): PaymentPlan, PricingRule, ContractPriceCalculator
+    entity/                         # ContractEntity, ContractDetailEntity, ContractPricing*Entity (Exposed DAO)
     dto/
   reservation/           # 예약 도메인
     controller/ReservationController
@@ -69,6 +72,19 @@ docker stop reservation-it-pg
 ```
 
 접속 계정은 `RESERVATION_IT_DB_USER` / `RESERVATION_IT_DB_PASSWORD`로 바꾼다(기본 postgres / it). 스키마를 만들고 데이터를 쓰므로 개발·운영 DB를 가리키지 않는다.
+
+## 판매 조건과 금액 계산
+
+근거는 로컬 정책 문서 3.2절·5장이다. 금액·비율·보너스 개월은 이 저장소의 코드·테스트·문서·`.http`에 옮기지 않는다(테스트는 3%·11%·할증 12,345원·정가 111,111원 같은 정책과 무관한 더미 값).
+
+- **판매 조건은 데이터다** — 할인 구간·보너스 개월·단기 할증·혜택 개월 범위·연간 무료 시안 변경·해지 통보 일수·해지월 이후 청구 개월을 `contract_pricing_policy`(+ `_plan_rule`, `_discount_tier`)에 적용 시작일 이력으로 둔다. **시드를 넣지 않는다.** 관리자 API는 iam `/api/v1/admin/contract/pricing-policies`(ADMIN_MASTER + MANAGE).
+- **판 고르기** — 기준일에 적용 시작일이 기준일 이하인 가장 늦은 판을 쓴다(`ContractPricingPolicyService.findRuleEffectiveOn`). 없으면 409 `C0024`. 기준일은 체결일(KST)이다(정책 Q19).
+- **적용된 판은 바꾸지 않는다** — 적용 시작일은 내일(KST) 이후만 받고(`C0022`), 오늘 이전 판은 지우지 못한다(`C0025`). 삭제는 판을 `FOR UPDATE`로 잠근 뒤에 오늘을 정한다. 바꾸려면 다음 판을 등록한다. 같은 적용 시작일은 409 `C0026`(동시 등록은 유니크 제약에서 같은 코드로 바꾼다).
+- **`PricingRule`이 값 검증을 맡고 DB CHECK가 같은 범위를 막는다** — 납부 방식마다 한 번, 할인 구간은 최소 유상 정류장 수 1부터 오름차순, 할인율 0~100(소수 2자리), 금액은 원 단위. 단기 할증이 붙는 개월(1~상한)과 혜택 개월은 겹치지 않는다(`C0027`, 정책 리뷰 R4). 한쪽 범위를 바꾸면 V005 CHECK도 changelog로 바꾼다. 저장된 판이 검증을 통과하지 못하면(구간 구조처럼 CHECK가 못 막는 손상) 400이 아니라 500(`00130`)과 판 ID 로그로 끝난다.
+- **저장 자릿수** — 금액·할인율은 소수 2자리로 저장하고, 등록 응답도 `PricingRule.normalized()`로 같은 자릿수로 돌려준다.
+- **`ContractPriceCalculator.quote`** — 할인 구간은 "유상 정류장 수 이하인 가장 큰 구간", 할인·보너스 개월·무료 시안 변경은 계약 개월 수가 혜택 범위 안일 때만, 단기 할증은 상한 개월 이하일 때 정류장마다 붙는다. 할인은 정류장별 (정가 월액 + 할증)에 적용해 **원 미만을 버린 뒤**(정책 Q18) 청구 개월을 곱한다. 보너스 개월은 노출 개월에만 더한다. 전부 무상이면 400 `C0016`.
+- **무상 줄** — 정가 월액만 남기고 할증·할인 후 월 금액·정가 합계·판매 합계는 0이다. 그래서 묶음 정가·판매 합계는 줄 합계와 같고, 무상 줄은 할인액에 들어가지 않는다. 할인 개수에서도 뺀다.
+- 검증: 계산 규칙은 `ContractPriceCalculatorTest`·`PricingRuleTest`, 저장·적용 시작일·삭제·CHECK·동시 등록은 `ContractPricingPolicyPostgresIT`(위와 같은 `RESERVATION_IT_JDBC_URL`로 실행, 기본 비활성), API 오류 코드는 app의 `AdminContractPricingApiTest`.
 
 ## Database
 

@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog logicalFilePath="db/changelog/reservation/V005__contract_pricing_policy.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- ========================
+       V005. 계약 판매 조건(할인 구간·기간 보너스·단기 할증·해지 조건)
+       - 관리자가 적용 시작일을 정해 판 단위로 등록한다. 기준일에는 적용 시작일이 기준일 이하인 가장 늦은 판을 쓴다
+       - 적용이 시작된 판은 고치거나 지우지 않는다. 바꾸려면 새 적용 시작일로 다음 판을 등록한다
+       - 값은 판매 가이드가 바뀔 수 있어 코드 상수가 아니라 데이터로 둔다. 시드는 넣지 않는다
+       - CHECK 범위는 PricingRule 검증과 같다. 한쪽을 바꾸면 다른 쪽도 바꾼다(읽을 때 PricingRule로 다시 검증한다)
+       ======================== -->
+
+  <!-- V005-1. 판매 조건 판 -->
+  <changeSet id="V005-1" author="hig">
+
+    <createTable tableName="contract_pricing_policy" schemaName="reservation"
+                 remarks="계약 판매 조건 판. 적용 시작일 이력">
+
+      <column name="id" type="UUID" remarks="판매 조건 PK (UUID v7)">
+        <constraints primaryKey="true" nullable="false"/>
+      </column>
+
+      <column name="effective_from" type="DATE" remarks="적용 시작일(KST). 판마다 하나">
+        <constraints nullable="false" unique="true" uniqueConstraintName="uq_contract_pricing_policy_effective_from"/>
+      </column>
+
+      <column name="short_term_surcharge_monthly" type="NUMERIC(15,2)" remarks="단기 할증 월액(정류장당, 원)">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="short_term_max_months" type="INTEGER" remarks="단기 할증을 붙이는 최대 계약 개월 수. 0이면 할증 없음">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="benefit_min_months" type="INTEGER" remarks="혜택(할인·보너스 개월·무료 시안 변경)을 주는 최소 계약 개월 수">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="benefit_max_months" type="INTEGER" remarks="혜택을 주는 최대 계약 개월 수">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="free_design_changes_per_year" type="INTEGER" remarks="혜택 계약의 연간 무료 시안 변경 횟수">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="termination_notice_days" type="INTEGER" remarks="해지 희망일 전 통보 일수">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="billing_months_after_termination" type="INTEGER" remarks="해지월 이후 청구하는 개월 수">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="created_by" type="UUID" remarks="등록한 관리자 member ID">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="created_at" type="TIMESTAMP WITH TIME ZONE"
+              defaultValueComputed="CURRENT_TIMESTAMP" remarks="생성일">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="updated_at" type="TIMESTAMP WITH TIME ZONE"
+              defaultValueComputed="CURRENT_TIMESTAMP" remarks="최종 수정일">
+        <constraints nullable="false"/>
+      </column>
+
+    </createTable>
+
+    <sql>
+      ALTER TABLE reservation.contract_pricing_policy
+        ADD CONSTRAINT ck_contract_pricing_policy_values CHECK (
+              short_term_surcharge_monthly >= 0
+          AND short_term_surcharge_monthly = trunc(short_term_surcharge_monthly)
+          AND short_term_max_months BETWEEN 0 AND 120
+          AND benefit_min_months >= 1
+          AND benefit_min_months &lt;= benefit_max_months
+          AND benefit_max_months &lt;= 120
+          AND free_design_changes_per_year BETWEEN 0 AND 100
+          AND termination_notice_days BETWEEN 0 AND 365
+          AND billing_months_after_termination BETWEEN 0 AND 12
+        )
+    </sql>
+
+    <!-- 단기 할증이 붙는 개월(1~상한)과 혜택 개월은 겹치지 않는다. 겹치면 할증에도 할인을 적용할지 해석이 갈린다 -->
+    <sql>
+      ALTER TABLE reservation.contract_pricing_policy
+        ADD CONSTRAINT ck_contract_pricing_policy_surcharge_before_benefit CHECK (
+              short_term_surcharge_monthly = 0
+           OR short_term_max_months &lt; benefit_min_months
+        )
+    </sql>
+
+    <rollback>
+      <dropTable tableName="contract_pricing_policy" schemaName="reservation"/>
+    </rollback>
+  </changeSet>
+
+  <!-- V005-2. 납부 방식별 기간 보너스 -->
+  <changeSet id="V005-2" author="hig">
+
+    <createTable tableName="contract_pricing_plan_rule" schemaName="reservation"
+                 remarks="판매 조건의 납부 방식별 기간 보너스. 판마다 납부 방식별 1건">
+
+      <column name="id" type="UUID" remarks="PK (UUID v7)">
+        <constraints primaryKey="true" nullable="false"/>
+      </column>
+
+      <column name="policy_id" type="UUID" remarks="판매 조건 판 ID">
+        <constraints nullable="false" foreignKeyName="fk_contract_pricing_plan_rule_policy"
+                     referencedTableSchemaName="reservation" referencedTableName="contract_pricing_policy"
+                     referencedColumnNames="id" deleteCascade="true"/>
+      </column>
+
+      <column name="payment_plan" type="VARCHAR(20)" remarks="납부 방식 (MONTHLY, LUMP_SUM)">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="bonus_months" type="INTEGER" remarks="혜택 계약에 청구 없이 더하는 노출 개월 수">
+        <constraints nullable="false"/>
+      </column>
+
+    </createTable>
+
+    <addUniqueConstraint schemaName="reservation" tableName="contract_pricing_plan_rule"
+                         columnNames="policy_id, payment_plan"
+                         constraintName="uq_contract_pricing_plan_rule_policy_plan"/>
+
+    <sql>
+      ALTER TABLE reservation.contract_pricing_plan_rule
+        ADD CONSTRAINT ck_contract_pricing_plan_rule_values CHECK (
+              payment_plan IN ('MONTHLY', 'LUMP_SUM')
+          AND bonus_months BETWEEN 0 AND 12
+        )
+    </sql>
+
+    <rollback>
+      <dropTable tableName="contract_pricing_plan_rule" schemaName="reservation"/>
+    </rollback>
+  </changeSet>
+
+  <!-- V005-3. 납부 방식별 수량 할인 구간 -->
+  <changeSet id="V005-3" author="hig">
+
+    <createTable tableName="contract_pricing_discount_tier" schemaName="reservation"
+                 remarks="판매 조건의 납부 방식별 할인 구간. 유상 정류장 수 이하인 가장 큰 구간을 쓴다">
+
+      <column name="id" type="UUID" remarks="PK (UUID v7)">
+        <constraints primaryKey="true" nullable="false"/>
+      </column>
+
+      <column name="policy_id" type="UUID" remarks="판매 조건 판 ID">
+        <constraints nullable="false" foreignKeyName="fk_contract_pricing_discount_tier_policy"
+                     referencedTableSchemaName="reservation" referencedTableName="contract_pricing_policy"
+                     referencedColumnNames="id" deleteCascade="true"/>
+      </column>
+
+      <column name="payment_plan" type="VARCHAR(20)" remarks="납부 방식 (MONTHLY, LUMP_SUM)">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="min_paid_stops" type="INTEGER" remarks="구간이 시작되는 유상 정류장 수">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="discount_rate" type="NUMERIC(5,2)" remarks="할인율(%). 3.00 = 3%">
+        <constraints nullable="false"/>
+      </column>
+
+    </createTable>
+
+    <addUniqueConstraint schemaName="reservation" tableName="contract_pricing_discount_tier"
+                         columnNames="policy_id, payment_plan, min_paid_stops"
+                         constraintName="uq_contract_pricing_discount_tier_policy_plan_min"/>
+
+    <sql>
+      ALTER TABLE reservation.contract_pricing_discount_tier
+        ADD CONSTRAINT ck_contract_pricing_discount_tier_values CHECK (
+              payment_plan IN ('MONTHLY', 'LUMP_SUM')
+          AND min_paid_stops >= 1
+          AND discount_rate BETWEEN 0 AND 100
+        )
+    </sql>
+
+    <rollback>
+      <dropTable tableName="contract_pricing_discount_tier" schemaName="reservation"/>
+    </rollback>
+  </changeSet>
+
+</databaseChangeLog>

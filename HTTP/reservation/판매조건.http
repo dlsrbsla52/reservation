@@ -1,0 +1,30 @@
+### 계약 판매 조건(할인 구간·기간 보너스·단기 할증·해지 조건) — ADMIN_MASTER + MANAGE
+### 관리자 로그인은 계약.http 의 로그인 요청을 먼저 실행한다.
+### 조건 값은 git 에서 빠진 HTTP/env/http-client.private.env.json 의 pricing* 변수에서 읽는다(예시는 .example 의 더미 값).
+
+### 판매 조건 판 목록 (적용 시작일이 늦은 순, state: SCHEDULED·CURRENT·SUPERSEDED)
+GET {{domain-gateway}}/api/v1/admin/contract/pricing-policies
+X-Site: admin
+
+### 판매 조건 판 등록 (적용 시작일은 내일 이후)
+POST {{domain-gateway}}/api/v1/admin/contract/pricing-policies
+Content-Type: {{json}}
+X-Site: admin
+
+{
+    "effectiveFrom": "{{pricingEffectiveFrom}}",
+    "shortTermSurchargeMonthly": {{pricingShortTermSurchargeMonthly}},
+    "shortTermMaxMonths": {{pricingShortTermMaxMonths}},
+    "benefitMinMonths": {{pricingBenefitMinMonths}},
+    "benefitMaxMonths": {{pricingBenefitMaxMonths}},
+    "freeDesignChangesPerYear": {{pricingFreeDesignChangesPerYear}},
+    "terminationNoticeDays": {{pricingTerminationNoticeDays}},
+    "billingMonthsAfterTermination": {{pricingBillingMonthsAfterTermination}},
+    "plans": {{pricingPlans}}
+}
+
+> {% client.global.set("pricingPolicyId", response.body.data.id); %}
+
+### 판매 조건 판 삭제 (적용 시작 전 판만)
+DELETE {{domain-gateway}}/api/v1/admin/contract/pricing-policies/{{pricingPolicyId}}
+X-Site: admin

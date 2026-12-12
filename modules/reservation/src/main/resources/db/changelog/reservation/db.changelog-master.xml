@@ -10,5 +10,6 @@
   <include file="/db/changelog/reservation/V001__create_reservation_table.xml"/>
   <include file="/db/changelog/reservation/V002__contract_reservation_table.xml"/>
   <include file="/db/changelog/reservation/V003__stop_hold.xml"/>
+  <include file="/db/changelog/reservation/V005__contract_pricing_policy.xml"/>
 
 </databaseChangeLog>
