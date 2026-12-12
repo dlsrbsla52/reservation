@@ -1,7 +1,8 @@
 #!/bin/bash
 # 컴파일·lint 게이트
+#   baseline: SessionStart에서 세션 시작 커밋과 그때의 작업 트리 상태를 기록한다.
 #   record: PostToolUse(Edit|Write)에서 바뀐 Kotlin·Gradle·lint 설정 파일 경로를 세션별로 기록한다.
-#   check : Stop에서 기록된 파일이 속한 모듈만 컴파일하고 busLint(루트 build.gradle.kts의 lint 묶음)를 돌린다. 실패하면 decision:block으로 오류를 돌려줘
+#   check : Stop에서 기록된 파일과, 세션 시작 뒤 git 기준으로 바뀐 파일(셸·다른 도구로 고친 것 포함)이 속한 모듈만 컴파일하고 busLint(루트 build.gradle.kts의 lint 묶음)를 돌린다. 실패하면 decision:block으로 오류를 돌려줘
 #           Claude가 고치고 다시 마치게 한다. 공유 모듈(common, auth-contract), 루트 빌드 스크립트, lint 설정이
 #           바뀌면 전체 모듈을 검사한다. 검사 도구 목록은 busLint가 정하므로 도구를 늘려도 이 파일은 그대로 둔다.
 # Claude Code(.claude/settings.json)와 Codex(.codex/hooks.json)가 같이 쓴다. 입력 형식 차이는 아래에서 흡수한다.
@@ -28,8 +29,35 @@ state_dir="${TMPDIR:-/tmp}/claude-compile-gate"
 mkdir -p "$state_dir"
 touched="$state_dir/${session_id}.touched"
 fails="$state_dir/${session_id}.fails"
+base="$state_dir/${session_id}.base"
+lastok="$state_dir/${session_id}.lastok"
+
+# 세션 시작 커밋 뒤로 바뀐 검사 대상 파일(커밋한 것, 작업 트리, 새 파일)을 저장소 상대 경로로 낸다.
+# Edit·Write 기록에 없는 변경(셸, MCP 편집 도구)도 여기서 잡힌다.
+changed_since_base() {
+  local from
+  from="$(cat "$base" 2>/dev/null)"
+  [ -n "$from" ] || from=HEAD
+  {
+    git -C "$project_dir" diff --name-only "$from" -- 2>/dev/null
+    git -C "$project_dir" ls-files --others --exclude-standard 2>/dev/null
+  } | grep -E '(\.kts?$|^lint/|^\.editorconfig$)' | grep -vE '(^|/)build/' | LC_ALL=C sort -u
+}
+
+# 위 파일들의 현재 내용 서명. 마지막으로 통과한 뒤 바뀐 것이 없으면 다시 검사하지 않는다.
+signature() {
+  changed_since_base | while IFS= read -r f; do
+    if [ -f "$project_dir/$f" ]; then shasum "$project_dir/$f"; else printf 'deleted %s\n' "$f"; fi
+  done | shasum | cut -d' ' -f1
+}
 
 case "$mode" in
+  baseline)
+    [ -f "$base" ] && exit 0
+    git -C "$project_dir" rev-parse HEAD > "$base" 2>/dev/null
+    signature > "$lastok"
+    exit 0
+    ;;
   record)
     edited_files | while IFS= read -r f; do
       case "$f" in
@@ -39,7 +67,13 @@ case "$mode" in
     exit 0
     ;;
   check)
-    [ -s "$touched" ] || exit 0
+    sig="$(signature)"
+    [ ! -s "$touched" ] && [ "$sig" = "$(cat "$lastok" 2>/dev/null)" ] && exit 0
+    targets="$( { cat "$touched" 2>/dev/null; changed_since_base | sed "s#^#$project_dir/#"; } | sort -u)"
+    if [ -z "$targets" ]; then
+      printf '%s\n' "$sig" > "$lastok"
+      exit 0
+    fi
     tasks=""
     full=0
     while IFS= read -r f; do
@@ -49,7 +83,7 @@ case "$mode" in
         modules/*/*) m="${rel#modules/}"; tasks="$tasks :modules:${m%%/*}:testClasses :modules:${m%%/*}:busLint" ;;
         *) full=1 ;;
       esac
-    done < <(sort -u "$touched")
+    done <<< "$targets"
     [ "$full" = "1" ] && tasks="testClasses busLint"
     tasks="$(printf '%s\n' $tasks | sort -u | tr '\n' ' ')"
 
@@ -57,6 +91,7 @@ case "$mode" in
     out="$(./gradlew $tasks -q --console=plain 2>&1)"
     if [ $? -eq 0 ]; then
       rm -f "$touched" "$fails"
+      printf '%s\n' "$sig" > "$lastok"
       exit 0
     fi
 

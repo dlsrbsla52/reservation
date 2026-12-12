@@ -65,7 +65,22 @@
           {
             "type": "command",
             "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/compile-gate.sh",
-            "args": ["record"],
+            "args": [
+              "record"
+            ],
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/lint-guard.sh",
+            "args": [
+              "approved"
+            ],
             "timeout": 10
           }
         ]
@@ -76,10 +91,47 @@
         "hooks": [
           {
             "type": "command",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/lint-guard.sh",
+            "args": [
+              "verify"
+            ],
+            "timeout": 20,
+            "statusMessage": "lint 설정 변경 확인 중"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
             "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/compile-gate.sh",
-            "args": ["check"],
+            "args": [
+              "check"
+            ],
             "timeout": 300,
             "statusMessage": "변경 모듈 컴파일 확인 중"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/lint-guard.sh",
+            "args": [
+              "snapshot"
+            ],
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/compile-gate.sh",
+            "args": [
+              "baseline"
+            ],
+            "timeout": 10
           }
         ]
       }
