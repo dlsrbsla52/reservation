@@ -13,6 +13,35 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.*
 
+private const val MAX_PREMIUM_DISTRICTS = 100
+private const val PREMIUM_DISTRICTS_TOO_MANY = "할증 자치구는 ${MAX_PREMIUM_DISTRICTS}개 이하로 입력해주세요."
+
+/** 요율표 판 한 장의 요율 칸. 단건 등록 요청과 묶음 등록 요청이 같은 검증을 받는다 */
+interface CommissionRateTableFields {
+    @get:NotNull(message = "기본 요율을 입력해주세요.")
+    @get:DecimalMin(value = "0.00", message = "요율은 0% 이상이어야 합니다.")
+    @get:DecimalMax(value = "100.00", message = "요율은 100% 이하이어야 합니다.")
+    @get:Digits(integer = 3, fraction = 2, message = "요율은 소수점 둘째 자리까지 입력해주세요.")
+    val baseRate: BigDecimal
+
+    @get:NotNull(message = "할증 자치구 요율을 입력해주세요.")
+    @get:DecimalMin(value = "0.00", message = "요율은 0% 이상이어야 합니다.")
+    @get:DecimalMax(value = "100.00", message = "요율은 100% 이하이어야 합니다.")
+    @get:Digits(integer = 3, fraction = 2, message = "요율은 소수점 둘째 자리까지 입력해주세요.")
+    val premiumRate: BigDecimal
+
+    @get:Min(value = 0, message = "하위 구간 개수는 0 이상이어야 합니다.")
+    @get:Max(value = 1000, message = "하위 구간 개수는 1000 이하이어야 합니다.")
+    val lowTierCount: Int?
+
+    @get:DecimalMin(value = "0.00", message = "요율은 0% 이상이어야 합니다.")
+    @get:DecimalMax(value = "100.00", message = "요율은 100% 이하이어야 합니다.")
+    @get:Digits(integer = 3, fraction = 2, message = "요율은 소수점 둘째 자리까지 입력해주세요.")
+    val lowTierRate: BigDecimal?
+
+    val premiumCountsTowardTier: Boolean?
+}
+
 /** 수수료 요율표 판 등록 요청. 급여형은 하위 구간 칸 셋이 필수이고, 인센티브형은 셋 모두 비운다 */
 data class CreateCommissionRateTableRequest(
     @param:Schema(description = "판매자 유형 (SALARIED | INCENTIVE)")
@@ -22,31 +51,68 @@ data class CreateCommissionRateTableRequest(
     @field:NotNull(message = "적용 시작일을 입력해주세요.")
     val effectiveFrom: LocalDate,
     @param:Schema(description = "기본 요율(%). 급여형은 하위 구간 밖 정류장 요율")
-    @field:NotNull(message = "기본 요율을 입력해주세요.")
-    @field:DecimalMin(value = "0.00", message = "요율은 0% 이상이어야 합니다.")
-    @field:DecimalMax(value = "100.00", message = "요율은 100% 이하이어야 합니다.")
-    @field:Digits(integer = 3, fraction = 2, message = "요율은 소수점 둘째 자리까지 입력해주세요.")
-    val baseRate: BigDecimal,
+    override val baseRate: BigDecimal,
     @param:Schema(description = "할증 자치구 정류장 요율(%)")
-    @field:NotNull(message = "할증 자치구 요율을 입력해주세요.")
-    @field:DecimalMin(value = "0.00", message = "요율은 0% 이상이어야 합니다.")
-    @field:DecimalMax(value = "100.00", message = "요율은 100% 이하이어야 합니다.")
-    @field:Digits(integer = 3, fraction = 2, message = "요율은 소수점 둘째 자리까지 입력해주세요.")
-    val premiumRate: BigDecimal,
+    override val premiumRate: BigDecimal,
     @param:Schema(description = "급여형 하위 구간 개수(0~1000). 인센티브형은 생략")
-    @field:Min(value = 0, message = "하위 구간 개수는 0 이상이어야 합니다.")
-    @field:Max(value = 1000, message = "하위 구간 개수는 1000 이하이어야 합니다.")
-    val lowTierCount: Int?,
+    override val lowTierCount: Int?,
     @param:Schema(description = "급여형 하위 구간 요율(%). 인센티브형은 생략")
-    @field:DecimalMin(value = "0.00", message = "요율은 0% 이상이어야 합니다.")
-    @field:DecimalMax(value = "100.00", message = "요율은 100% 이하이어야 합니다.")
-    @field:Digits(integer = 3, fraction = 2, message = "요율은 소수점 둘째 자리까지 입력해주세요.")
-    val lowTierRate: BigDecimal?,
+    override val lowTierRate: BigDecimal?,
     @param:Schema(description = "급여형에서 할증 자치구 정류장을 하위 구간 개수·순위에 넣는지. 인센티브형은 생략")
-    val premiumCountsTowardTier: Boolean?,
+    override val premiumCountsTowardTier: Boolean?,
     @param:Schema(description = "등록 사유(500자 이하)")
     @field:Size(max = 500, message = "사유는 500자 이하로 입력해주세요.")
     val reason: String?,
+) : CommissionRateTableFields
+
+/** 묶음 등록의 요율표 한 장. 유형·시작일·사유는 묶음 요청이 정한다 */
+data class CommissionRateTableValues(
+    @param:Schema(description = "기본 요율(%). 급여형은 하위 구간 밖 정류장 요율")
+    override val baseRate: BigDecimal,
+    @param:Schema(description = "할증 자치구 정류장 요율(%)")
+    override val premiumRate: BigDecimal,
+    @param:Schema(description = "급여형 하위 구간 개수(0~1000). 인센티브형은 생략")
+    override val lowTierCount: Int?,
+    @param:Schema(description = "급여형 하위 구간 요율(%). 인센티브형은 생략")
+    override val lowTierRate: BigDecimal?,
+    @param:Schema(description = "급여형에서 할증 자치구 정류장을 하위 구간 개수·순위에 넣는지. 인센티브형은 생략")
+    override val premiumCountsTowardTier: Boolean?,
+) : CommissionRateTableFields
+
+/** 같은 적용 시작일로 인센티브형 요율표·급여형 요율표·할증 자치구 목록 판 중 하나 이상을 함께 등록하는 요청 */
+data class CreateCommissionPolicyVersionsRequest(
+    @param:Schema(description = "적용 시작일(yyyy-MM-dd, 한국 날짜 이번 달 1일 이후, 포함). 묶음의 모든 판에 쓴다")
+    @field:NotNull(message = "적용 시작일을 입력해주세요.")
+    val effectiveFrom: LocalDate,
+    @param:Schema(description = "등록 사유(500자 이하). 묶음의 모든 판에 쓴다")
+    @field:Size(max = 500, message = "사유는 500자 이하로 입력해주세요.")
+    val reason: String?,
+    @param:Schema(description = "인센티브형 요율표. 하위 구간 칸 셋은 비운다. 생략하면 등록하지 않는다")
+    @field:Valid
+    val incentive: CommissionRateTableValues?,
+    @param:Schema(description = "급여형 요율표. 하위 구간 칸 셋이 필수다. 생략하면 등록하지 않는다")
+    @field:Valid
+    val salaried: CommissionRateTableValues?,
+    @param:Schema(description = "할증 자치구 목록 전체(최대 100개, 중복 불가). 빈 목록이면 그날부터 할증 자치구가 없다. 생략하면 등록하지 않는다")
+    @field:Size(max = MAX_PREMIUM_DISTRICTS, message = PREMIUM_DISTRICTS_TOO_MANY)
+    @field:Valid
+    val premiumDistricts: List<PremiumDistrictItem>?,
+)
+
+/** 묶음 등록 결과. 판마다 새 판과 그 시작일에 그때까지 적용되던 판이고, 보내지 않은 판은 null이다 */
+data class CommissionPolicyVersionsChange(
+    val effectiveFrom: LocalDate,
+    val incentive: Change<CommissionRateTableResponse>?,
+    val salaried: Change<CommissionRateTableResponse>?,
+    val premiumDistricts: Change<PremiumDistrictVersionResponse>?,
+)
+
+/** 묶음 등록 응답. 보내지 않은 판은 null이다 */
+data class CommissionPolicyVersionsResponse(
+    val effectiveFrom: LocalDate,
+    val incentive: CommissionRateTableResponse?,
+    val salaried: CommissionRateTableResponse?,
+    val premiumDistricts: PremiumDistrictVersionResponse?,
 )
 
 /** 수수료 요율표 판 응답. revision은 같은 시작일 안의 등록 순번이고 큰 판이 쓰인다 */
@@ -109,7 +175,7 @@ data class CreatePremiumDistrictVersionRequest(
     val effectiveFrom: LocalDate,
     @param:Schema(description = "할증 자치구 목록 전체(최대 100개, 중복 불가)")
     @field:NotNull(message = "할증 자치구 목록을 보내주세요.")
-    @field:Size(max = 100, message = "할증 자치구는 100개 이하로 입력해주세요.")
+    @field:Size(max = MAX_PREMIUM_DISTRICTS, message = PREMIUM_DISTRICTS_TOO_MANY)
     @field:Valid
     val districts: List<PremiumDistrictItem>,
     @param:Schema(description = "등록 사유(500자 이하)")

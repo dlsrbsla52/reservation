@@ -3,6 +3,7 @@ package com.media.bus.app.web
 import com.media.bus.iam.admin.dto.CreateAdminContractRequest
 import com.media.bus.iam.admin.dto.CreateContractPricingPolicyRequest
 import com.media.bus.iam.port.dto.content.*
+import com.media.bus.iam.sales.dto.CreateCommissionPolicyVersionsRequest
 import com.media.bus.iam.sales.dto.CreateCommissionRateTableRequest
 import com.media.bus.iam.sales.dto.CreateSellerTypePeriodRequest
 import org.assertj.core.api.Assertions.assertThat
@@ -110,6 +111,22 @@ class RequestBodyDeserializationTest {
         assertThat(rateTable.lowTierRate).isNull()
         assertThat(rateTable.premiumCountsTowardTier).isNull()
         assertThat(rateTable.reason).isNull()
+    }
+
+    @Test
+    fun `요율 묶음 요청은 보내지 않은 판과 생략 가능한 칸을 null로 읽고 빈 할증 자치구 목록은 빈 목록으로 읽는다`() {
+        val districtsOnly = mapper.readValue("""{"effectiveFrom":"2031-01-10","premiumDistricts":[]}""", CreateCommissionPolicyVersionsRequest::class.java)
+        val incentiveOnly = mapper.readValue(
+            """{"effectiveFrom":"2031-01-10","incentive":{"baseRate":1.11,"premiumRate":2.22}}""",
+            CreateCommissionPolicyVersionsRequest::class.java,
+        )
+
+        assertThat(listOf(districtsOnly.incentive, districtsOnly.salaried, districtsOnly.reason)).containsOnlyNulls()
+        assertThat(districtsOnly.premiumDistricts).isEmpty()
+        assertThat(incentiveOnly.premiumDistricts).isNull()
+        assertThat(incentiveOnly.incentive?.baseRate).isEqualByComparingTo("1.11")
+        assertThat(listOf(incentiveOnly.incentive?.lowTierCount, incentiveOnly.incentive?.lowTierRate, incentiveOnly.incentive?.premiumCountsTowardTier))
+            .containsOnlyNulls()
     }
 
     @Test

@@ -1,18 +1,22 @@
 package com.media.bus.iam.sales.service
 
 import com.media.bus.iam.auth.result.AuthResult
+import com.media.bus.iam.port.dto.stop.RegionInfo
 import com.media.bus.iam.sales.SalesTestDatabase
-import com.media.bus.iam.sales.dto.CreateCommissionRateTableRequest
-import com.media.bus.iam.sales.dto.CreatePremiumDistrictVersionRequest
-import com.media.bus.iam.sales.dto.CreateSalesAgencyRateRequest
-import com.media.bus.iam.sales.dto.PremiumDistrictItem
+import com.media.bus.iam.sales.TEST_REGIONS
+import com.media.bus.iam.sales.commissionRateService
+import com.media.bus.iam.sales.dto.*
 import com.media.bus.iam.sales.entity.enums.SellerType
+import com.media.bus.iam.sales.regionPortOf
 import com.media.bus.iam.sales.repository.CommissionPremiumDistrictRepository
 import com.media.bus.iam.sales.repository.CommissionRateTableRepository
 import com.media.bus.iam.sales.repository.SalesAgencyRateRepository
 import com.media.bus.iam.sales.repository.SalesAgencyRepository
 import com.media.bus.iam.sales.salesCalendarOn
+import io.mockk.spyk
+import io.mockk.verifyOrder
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -23,10 +27,7 @@ class CommissionRateServiceTest {
     private val database = SalesTestDatabase()
     private val today = LocalDate.of(2030, 3, 15)
     private val monthStart = LocalDate.of(2030, 3, 1)
-    private val service = CommissionRateService(
-        CommissionRateTableRepository(), CommissionPremiumDistrictRepository(), SalesAgencyRepository(), SalesAgencyRateRepository(),
-        salesCalendarOn(today),
-    )
+    private val service = commissionRateService(salesCalendarOn(today))
     private val adminId = UUID.randomUUID()
 
     @Test
@@ -142,6 +143,141 @@ class CommissionRateServiceTest {
         }
         database.assertRejected(AuthResult.SALES_AGENCY_NOT_FOUND) { service.findAgencyRates(unknown) }
     }
+
+    @Test
+    fun `묶음은 보낸 판만 같은 시작일과 사유로 쌓고 보내지 않은 판은 null이다`() {
+        val districtsOnly = database.tx { service.createPolicyVersions(bundle(today, districts = emptyList()), adminId) }
+        val ratesOnly = database.tx { service.createPolicyVersions(bundle(today.plusDays(1), incentive = incentiveValues(), salaried = salariedValues()), adminId) }
+        val all = database.tx {
+            service.createPolicyVersions(
+                bundle(today.plusDays(2), incentive = incentiveValues(), salaried = salariedValues(), districts = listOf(PremiumDistrictItem(" SIDO-A ", "GU-1"))),
+                adminId,
+            )
+        }
+
+        assertThat(listOf(districtsOnly.incentive, districtsOnly.salaried)).containsOnlyNulls()
+        assertThat(districtsOnly.premiumDistricts?.after?.districts).isEmpty()
+        assertThat(ratesOnly.premiumDistricts).isNull()
+        assertThat(ratesOnly.incentive?.after?.sellerType to ratesOnly.salaried?.after?.sellerType).isEqualTo(SellerType.INCENTIVE to SellerType.SALARIED)
+        assertThat(all.premiumDistricts?.after?.districts).containsExactly(PremiumDistrictItem("SIDO-A", "GU-1"))
+        val created = listOfNotNull(all.incentive?.after, all.salaried?.after)
+        assertThat(created.map { Triple(it.effectiveFrom, it.revision, it.reason) }).containsOnly(Triple(today.plusDays(2), 1, "더미"))
+        assertThat(all.premiumDistricts?.after?.let { Triple(it.effectiveFrom, it.revision, it.reason) }).isEqualTo(Triple(today.plusDays(2), 1, "더미"))
+        assertThat(all.salaried?.after?.lowTierCount).isEqualTo(2)
+        assertThat(all.incentive?.before?.id).isEqualTo(ratesOnly.incentive?.after?.id)
+        assertThat(all.premiumDistricts?.before?.id).isEqualTo(districtsOnly.premiumDistricts?.after?.id)
+        assertThat(database.tx { service.findRateTables(null) }).hasSize(4)
+        assertThat(database.tx { service.findPremiumDistrictVersions() }).hasSize(2)
+    }
+
+    @Test
+    fun `묶음의 판은 단건 등록과 같은 등록 순번을 이어 받는다`() {
+        val single = database.tx { service.createRateTable(incentive(today, "1.11"), adminId) }
+
+        val bundled = database.tx { service.createPolicyVersions(bundle(today, incentive = incentiveValues()), adminId) }
+
+        assertThat(bundled.incentive?.after?.revision).isEqualTo(2)
+        assertThat(bundled.incentive?.before?.id).isEqualTo(single.after.id)
+        assertThat(database.tx { service.findEffective(today) }.incentive?.id).isEqualTo(bundled.incentive?.after?.id)
+    }
+
+    @Test
+    fun `묶음에서 하나라도 단건 등록 규칙에 어긋나면 어느 판도 저장하지 않는다`() {
+        val districts = listOf(PremiumDistrictItem("SIDO-A", "GU-1"))
+        val duplicated = listOf(PremiumDistrictItem("SIDO-A", "GU-1"), PremiumDistrictItem("SIDO-A", " GU-1"))
+
+        database.assertRejected(AuthResult.COMMISSION_RATE_TABLE_FIELD_REQUIRED) {
+            service.createPolicyVersions(bundle(today, incentiveValues(), salariedValues().copy(lowTierRate = null), districts), adminId)
+        }
+        database.assertRejected(AuthResult.COMMISSION_RATE_TABLE_FIELD_NOT_ALLOWED) {
+            service.createPolicyVersions(bundle(today, incentiveValues().copy(lowTierCount = 2), salariedValues(), districts), adminId)
+        }
+        database.assertRejected(AuthResult.PREMIUM_DISTRICT_DUPLICATED) {
+            service.createPolicyVersions(bundle(today, incentiveValues(), salariedValues(), duplicated), adminId)
+        }
+        database.assertRejected(AuthResult.EFFECTIVE_FROM_BEFORE_OPEN_MONTH) {
+            service.createPolicyVersions(bundle(monthStart.minusDays(1), incentiveValues(), salariedValues(), districts), adminId)
+        }
+
+        assertThat(database.tx { service.findRateTables(null) }).isEmpty()
+        assertThat(database.tx { service.findPremiumDistrictVersions() }).isEmpty()
+    }
+
+    @Test
+    fun `마지막 판을 만들다 실패하면 앞서 쌓은 요율표도 함께 되돌린다`() {
+        val tooLongCode = "G".repeat(51)
+        val lenient = commissionRateService(salesCalendarOn(today), regionPortOf(TEST_REGIONS + RegionInfo(tooLongCode, "긴구", RegionInfo.SIGUNGU, "SIDO-A", true)))
+        val tooLong = listOf(PremiumDistrictItem("SIDO-A", tooLongCode))
+
+        assertThatThrownBy { database.tx { lenient.createPolicyVersions(bundle(today, incentiveValues(), salariedValues(), tooLong), adminId) } }
+            .isInstanceOf(IllegalArgumentException::class.java)
+
+        assertThat(database.tx { service.findRateTables(null) }).isEmpty()
+        assertThat(database.tx { service.findPremiumDistrictVersions() }).isEmpty()
+    }
+
+    @Test
+    fun `묶음에 아무 판도 없으면 거절한다`() {
+        database.assertRejected(AuthResult.COMMISSION_POLICY_VERSIONS_EMPTY) { service.createPolicyVersions(bundle(today), adminId) }
+    }
+
+    @Test
+    fun `묶음 등록은 보낸 순서와 상관없이 인센티브형과 급여형과 할증 자치구 순서로 잠근다`() {
+        val rateTables = spyk(CommissionRateTableRepository())
+        val premium = spyk(CommissionPremiumDistrictRepository())
+        val spied = CommissionRateService(rateTables, premium, SalesAgencyRepository(), SalesAgencyRateRepository(), salesCalendarOn(today), regionPortOf())
+
+        database.tx { spied.createPolicyVersions(bundle(today, incentiveValues(), salariedValues(), emptyList()), adminId) }
+
+        verifyOrder {
+            rateTables.lockSellerType(SellerType.INCENTIVE)
+            rateTables.lockSellerType(SellerType.SALARIED)
+            premium.lockVersions()
+        }
+    }
+
+    @Test
+    fun `할증 자치구는 사용 중인 시군구와 그 상위 시도일 때만 받고 단건과 묶음 모두 같은 규칙이다`() {
+        val invalid = listOf(
+            PremiumDistrictItem("SIDO-A", "GU-404"),
+            PremiumDistrictItem("SIDO-404", "GU-1"),
+            PremiumDistrictItem("SIDO-B", "GU-1"),
+            PremiumDistrictItem("SIDO-A", "GU-9"),
+            PremiumDistrictItem("GU-1", "GU-2"),
+            PremiumDistrictItem("SIDO-A", "SIDO-A"),
+        )
+
+        invalid.forEach { district ->
+            val districts = listOf(PremiumDistrictItem("SIDO-A", "GU-2"), district)
+            database.assertRejected(AuthResult.PREMIUM_DISTRICT_REGION_INVALID) {
+                service.createPremiumDistrictVersion(CreatePremiumDistrictVersionRequest(today, districts, null), adminId)
+            }
+            database.assertRejected(AuthResult.PREMIUM_DISTRICT_REGION_INVALID) {
+                service.createPolicyVersions(bundle(today, incentive = incentiveValues(), districts = districts), adminId)
+            }
+        }
+        val accepted = database.tx {
+            service.createPremiumDistrictVersion(
+                CreatePremiumDistrictVersionRequest(today, listOf(PremiumDistrictItem(" SIDO-B", "GU-3 "), PremiumDistrictItem("SIDO-A", "GU-1")), null),
+                adminId,
+            )
+        }
+
+        assertThat(accepted.after.districts.map { it.sigunguCode }).containsExactly("GU-1", "GU-3")
+        assertThat(database.tx { service.findRateTables(null) }).isEmpty()
+        assertThat(database.tx { service.findPremiumDistrictVersions() }).hasSize(1)
+    }
+
+    private fun bundle(
+        from: LocalDate,
+        incentive: CommissionRateTableValues? = null,
+        salaried: CommissionRateTableValues? = null,
+        districts: List<PremiumDistrictItem>? = null,
+    ) = CreateCommissionPolicyVersionsRequest(from, "더미", incentive, salaried, districts)
+
+    private fun incentiveValues() = CommissionRateTableValues(BigDecimal("1.11"), BigDecimal("2.22"), null, null, null)
+
+    private fun salariedValues() = CommissionRateTableValues(BigDecimal("1.11"), BigDecimal("2.22"), 2, BigDecimal("0.50"), false)
 
     private fun incentive(from: LocalDate, baseRate: String) = CreateCommissionRateTableRequest(
         sellerType = SellerType.INCENTIVE,

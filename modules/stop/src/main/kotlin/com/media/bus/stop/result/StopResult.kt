@@ -31,6 +31,8 @@ enum class StopResult(
     INVALID_STANDARD_STOP_ID("S0018", "정류소 ID(stopId)는 9자리 숫자 표준 정류소 ID여야 합니다. 5자리 정류장 번호는 arsNo로 보내주세요."),
     INVALID_ARS_NO("S0019", "정류장 번호(arsNo)는 5자리 숫자여야 합니다."),
     BULK_REGISTER_ALL_REJECTED("S0020", "공공 API의 정류소 행이 모두 형식 검사에서 거부돼 일괄 등록에 실패했습니다.", HttpStatus.INTERNAL_SERVER_ERROR),
+    REGION_NOT_FOUND("S0021", "지역을 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
+    INVALID_REGION_CODE("S0022", "지역 코드는 시도 2자리 또는 시군구 5자리 숫자여야 합니다. parentCode는 시도 2자리입니다."),
     ;
 
     override fun httpStatus(): HttpStatus = httpStatus

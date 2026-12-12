@@ -60,6 +60,22 @@ class AdminCommissionPolicyController(
     ): ApiResponse<CommissionRateTableResponse> =
         ApiResponse.success(adminCommissionPolicyFacade.createRateTable(requester.id, request))
 
+    /** 같은 시작일의 요율표·할증 자치구 판을 한 번에 등록한다 */
+    @Operation(
+        summary = "요율 판 묶음 등록",
+        description = "incentive, salaried, premiumDistricts 중 하나 이상을 같은 시작일로 등록한다. 모두 저장되거나 하나도 저장되지 않는다. " +
+            "칸 규칙은 단건 등록과 같다. 시작일은 이번 달 1일(한국 날짜) 이후. 셋 다 없으면 400 A0047. " +
+            "premiumDistricts는 목록 전체이고 빈 목록이면 그날부터 할증 자치구가 없다.",
+    )
+    @Authorize(types = [MemberType.ADMIN_MASTER], permissions = [Permission.MANAGE])
+    @PostMapping("/policy-versions")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun createPolicyVersions(
+        @CurrentMember requester: MemberPrincipal,
+        @RequestBody @Valid request: CreateCommissionPolicyVersionsRequest,
+    ): ApiResponse<CommissionPolicyVersionsResponse> =
+        ApiResponse.success(adminCommissionPolicyFacade.createPolicyVersions(requester.id, request))
+
     /** 할증 자치구 목록 판을 최신 적용 순으로 조회한다 */
     @Operation(summary = "할증 자치구 판 목록")
     @GetMapping("/premium-district")

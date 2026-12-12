@@ -1,13 +1,16 @@
 package com.media.bus.iam.sales.facade
 
+import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.iam.audit.AuditAction
 import com.media.bus.iam.audit.AuditTargetType
 import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.sales.dto.*
 import com.media.bus.iam.sales.entity.enums.SalesAgencyStatus
 import com.media.bus.iam.sales.service.SalesAgencyService
+import com.media.bus.iam.sales.service.SalesCalendar
 import com.media.bus.iam.sales.service.SellerTypeService
 import org.springframework.stereotype.Service
+import java.time.LocalDate
 import java.util.*
 
 /** 대행사·판매자 유형 관리 Facade. 감사 로그는 서비스의 트랜잭션이 끝나 DB 연결을 돌려준 뒤에 기록한다 */
@@ -16,6 +19,7 @@ class AdminSalesFacade(
     private val salesAgencyService: SalesAgencyService,
     private val sellerTypeService: SellerTypeService,
     private val auditLogService: AuditLogService,
+    private val salesCalendar: SalesCalendar,
 ) {
 
     fun findAgencies(status: SalesAgencyStatus?): List<SalesAgencyResponse> = salesAgencyService.findAll(status)
@@ -37,6 +41,28 @@ class AdminSalesFacade(
             agencyValues(change.before), agencyValues(change.after),
         )
         return change.after
+    }
+
+    /** 판매자 목록을 기준일(없으면 오늘) 유형과 함께 돌려주고, 회원 검색과 같이 조건 이름과 건수만 감사 기록한다 */
+    fun findSellers(
+        adminId: UUID,
+        date: LocalDate?,
+        sellerType: SellerTypeFilter?,
+        keyword: String?,
+        page: Int,
+        size: Int,
+    ): PageResult<SellerListResponse> {
+        val condition = SellerSearchCondition(date ?: salesCalendar.today(), sellerType, keyword, page, size)
+        return sellerTypeService.findSellers(condition).also {
+            val conditions = listOfNotNull(
+                "date".takeIf { date != null },
+                "sellerType".takeIf { sellerType != null },
+                "keyword".takeUnless { keyword.isNullOrBlank() },
+            )
+            auditLogService.adminAction(
+                adminId, AuditAction.MEMBER_SEARCH, AuditTargetType.MEMBER, null, "conditions" to conditions, "count" to it.items.size,
+            )
+        }
     }
 
     fun findSellerTypes(memberId: UUID): List<SellerTypePeriodResponse> = sellerTypeService.findPeriods(memberId)

@@ -9,6 +9,9 @@ import com.media.bus.stop.dto.response.StopPriceResponse
 import com.media.bus.stop.entity.enums.StopType
 import com.media.bus.stop.map.dto.StopBoundsCriteria
 import com.media.bus.stop.map.service.StopMapQueryService
+import com.media.bus.stop.region.dto.RegionResponse
+import com.media.bus.stop.region.entity.RegionLevel
+import com.media.bus.stop.region.service.RegionService
 import com.media.bus.stop.service.StopPriceService
 import com.media.bus.stop.service.StopRegisterService
 import com.media.bus.stop.service.StopService
@@ -24,6 +27,7 @@ class IamStopAdminAdapter(
     private val stopPriceService: StopPriceService,
     private val stopMapQueryService: StopMapQueryService,
     private val stopRegisterService: StopRegisterService,
+    private val regionService: RegionService,
 ) : StopAdminPort {
 
     override fun getStopByPk(pk: UUID): List<StopInfo> = search(StopSearchCriteria.ByPk(setOf(pk)))
@@ -112,6 +116,15 @@ class IamStopAdminAdapter(
         )
     }
 
+    override fun getRegions(level: String?, parentCode: String?): List<RegionInfo> = callProvider {
+        regionService.findAll(parseOptionalCode(level, "level", RegionLevel::fromName), parentCode).map(::toRegionInfo)
+    }
+
+    override fun getRegionsByCodes(codes: Collection<String>): List<RegionInfo> {
+        if (codes.isEmpty()) return emptyList()
+        return callProvider { regionService.findByCodes(codes).map(::toRegionInfo) }
+    }
+
     private fun search(criteria: StopSearchCriteria): List<StopInfo> =
         callProvider { stopService.getBusStop(criteria).map(::toStopInfo) }
 
@@ -126,6 +139,14 @@ class IamStopAdminAdapter(
         createdAt = stop.createdAt,
         updatedAt = stop.updatedAt,
         unitPrice = stop.unitPrice,
+    )
+
+    private fun toRegionInfo(region: RegionResponse) = RegionInfo(
+        code = region.code,
+        name = region.name,
+        level = region.level.name,
+        parentCode = region.parentCode,
+        active = region.active,
     )
 
     private fun toPriceInfo(price: StopPriceResponse) = StopPriceInfo(

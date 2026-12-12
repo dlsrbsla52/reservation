@@ -1,5 +1,6 @@
 package com.media.bus.stop.migration
 
+import com.media.bus.stop.region.support.RegionCodes
 import com.media.bus.stop.support.StopIdentity
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -17,13 +18,19 @@ class StopChangelogPatternTest {
     }
 
     @Test
+    fun `changelog 속성의 지역 코드 정규식은 RegionCodes 패턴 앞뒤에 고정 기호를 붙인 값이다`() {
+        assertThat(properties["stop.sidoCodePattern"]).isEqualTo("^${RegionCodes.SIDO_CODE_PATTERN}$")
+        assertThat(properties["stop.sigunguCodePattern"]).isEqualTo("^${RegionCodes.SIGUNGU_CODE_PATTERN}$")
+    }
+
+    @Test
     fun `stop changelog 가 쓰는 속성은 모두 master 에 정의돼 있어 치환되지 않은 채 실행되지 않는다`() {
         val used = INCLUDE.findAll(master)
             .map { it.groupValues[1] }
             .flatMap { file -> REFERENCE.findAll(resource(file).replace(COMMENT, "")).map { it.groupValues[1] } }
             .toSet()
 
-        assertThat(used).contains("stop.arsNoPattern")
+        assertThat(used).contains("stop.arsNoPattern", "stop.sidoCodePattern", "stop.sigunguCodePattern")
         assertThat(properties.keys).containsAll(used)
     }
 

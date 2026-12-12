@@ -12,6 +12,7 @@
 - [x] 서울시 공공 API 연동 기본 구조 (`SeoulBusApiClient`)
 - [x] 모듈 간 조회·관리 포트 (`StopLookupPort`·`StopAdminPort`)와 app 어댑터
 - [x] 공공 API 벌크 등록 접근 제어 (`/api/v1/admin` 하위로 일원화)
+- [x] 시도·시군구 지역 기준 데이터 (`stop.region`, V008 법정동코드 시드: 시도 16·시군구 230) — 관리자 조회 `GET /api/v1/admin/regions`(iam → `StopAdminPort`), 할증 자치구 코드 검증, 이름 → 코드 변환 `RegionService.resolve`(등급표 가져오기용)
 
 ---
 

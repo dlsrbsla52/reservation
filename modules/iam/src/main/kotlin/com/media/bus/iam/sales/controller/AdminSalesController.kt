@@ -1,6 +1,7 @@
 package com.media.bus.iam.sales.controller
 
 import com.media.bus.common.web.response.ApiResponse
+import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.MemberPrincipal
@@ -12,8 +13,10 @@ import com.media.bus.iam.sales.facade.AdminSalesFacade
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
+import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.*
+import java.time.LocalDate
 import java.util.*
 
 /** 대행사 조직과 직원 판매자 유형 관리 컨트롤러 */
@@ -59,6 +62,24 @@ class AdminSalesController(
         @RequestBody @Valid request: UpdateSalesAgencyRequest,
     ): ApiResponse<SalesAgencyResponse> =
         ApiResponse.success(adminSalesFacade.updateAgency(requester.id, agencyId, request))
+
+    /** 판매자 유형을 가질 수 있는 관리자 회원을 기준일 유형과 함께 페이지로 조회한다 */
+    @Operation(
+        summary = "판매자 목록 조회",
+        description = "판매자 유형 기간을 넣을 수 있는 회원(활성 관리자)을 가입일 최신순으로 돌려준다. date(yyyy-MM-dd)를 생략하면 오늘(한국 날짜). " +
+            "sellerType은 SALARIED | INCENTIVE | NONE(기준일에 유형 없음). keyword는 로그인 아이디·이메일·이름 부분 일치. " +
+            "size는 1~100(기본 20). cancellablePeriodId는 지금 취소할 수 있는 마지막 기간이다.",
+    )
+    @GetMapping("/sellers")
+    fun findSellers(
+        @CurrentMember requester: MemberPrincipal,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) date: LocalDate?,
+        @RequestParam(required = false) sellerType: SellerTypeFilter?,
+        @RequestParam(required = false) keyword: String?,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int,
+    ): ApiResponse<PageResult<SellerListResponse>> =
+        ApiResponse.success(adminSalesFacade.findSellers(requester.id, date, sellerType, keyword, page, size))
 
     /** 직원의 판매자 유형 기간을 최근 시작일 순으로 조회한다 */
     @Operation(summary = "판매자 유형 기간 조회", description = "최근 시작일 순. 기간이 없으면 빈 목록이다.")
