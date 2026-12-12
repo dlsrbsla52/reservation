@@ -1,5 +1,5 @@
 # 코드 스타일 단일 원본. IntelliJ(Reformat Code·Optimize Imports)와 ktlint(./gradlew ktlintCheck, Stop hook)가 같이 읽는다.
-# 기준: 지금 코드의 다수 스타일 = IntelliJ 기본 Kotlin 스타일. IntelliJ Reformat이 재현하지 못하는 ktlint 규칙은 끈다.
+# 기준: IntelliJ 기본 Kotlin 스타일 + 포맷 규칙(시그니처 줄바꿈, 줄 길이 145, 빈 줄). 포맷 규칙은 ktlint가 기준이다.
 # bus 규칙 목록과 이유: docs/agents/rules.md
 root = true
 
@@ -27,25 +27,24 @@ ij_kotlin_keep_blank_lines_in_code = 1
 ij_kotlin_keep_blank_lines_in_declarations = 1
 ij_kotlin_keep_blank_lines_before_right_brace = 0
 
-# ktlint 표준 규칙: IntelliJ 스타일로 켜고, IntelliJ가 재현하지 못해 지금 스타일과 충돌하는 규칙만 끈다
+# ktlint 표준 규칙: IntelliJ 스타일을 바탕으로 하고, 줄바꿈·빈 줄은 아래 포맷 규칙이 정한다(docs/agents/rules.md "포맷 규칙").
+# 이 규칙들은 IntelliJ Reformat만으로는 재현되지 않는다. Ktlint 플러그인의 저장 시 자동 수정이나 ./gradlew ktlintFormat을 쓴다.
 ktlint_code_style = intellij_idea
 ktlint_standard = enabled
-# 줄 길이 기준 줄바꿈·합치기: IntelliJ Reformat은 기존 줄바꿈을 유지한다
+max_line_length = 145
+# 시그니처 줄바꿈은 bus:signature-wrapping이 정한다(주 생성자는 항상 한 줄에 하나씩, 함수는 3개 이상이면 한 줄에 하나씩·2개 이하면 한 줄).
+# 표준 function-signature·class-signature는 식 본문(fun x() = ...)의 줄바꿈까지 바꿔서 끈다
 ktlint_standard_function-signature = disabled
-ktlint_standard_argument-list-wrapping = disabled
-ktlint_standard_parameter-list-wrapping = disabled
 ktlint_standard_class-signature = disabled
-ktlint_standard_wrapping = disabled
-ktlint_standard_chain-wrapping = disabled
+ktlint_standard_blank-line-before-declarations = enabled
+# 클래스 본문은 빈 줄로 시작한다(bus:class-body-first-blank-line). 반대 방향 표준 규칙은 끈다
+ktlint_standard_no-empty-first-line-in-class-body = disabled
+# 식 단위 줄바꿈은 사람이 정한다
 ktlint_standard_statement-wrapping = disabled
 ktlint_standard_multiline-expression-wrapping = disabled
 ktlint_standard_multiline-if-else = disabled
 ktlint_standard_if-else-wrapping = disabled
 ktlint_standard_condition-wrapping = disabled
-ktlint_standard_max-line-length = disabled
-# trailing comma는 IntelliJ Reformat이 ij_kotlin_allow_trailing_comma*로 붙인다(ktlint 규칙은 wrapping 규칙에 묶여 있어 끈다)
-ktlint_standard_trailing-comma-on-call-site = disabled
-ktlint_standard_trailing-comma-on-declaration-site = disabled
 # 리팩터링성 규칙: 포맷터가 아니라 사람이 정한다
 ktlint_standard_function-expression-body = disabled
 ktlint_standard_blank-line-between-when-conditions = disabled
@@ -71,7 +70,8 @@ ktlint_bus_base-enum = disabled
 ktlint_bus_table-schema = disabled
 ktlint_bus_no-relaxed-mock = disabled
 ktlint_bus_test-has-assertion = disabled
-# 범위 없이 전 모듈 main·test에 켜는 규칙: entity-factory-name, no-jvm-interop, no-synchronized, no-not-null-assertion
+# 범위 없이 전 모듈 main·test에 켜는 규칙: entity-factory-name, no-jvm-interop, no-synchronized, no-not-null-assertion,
+# blank-line-before-return, blank-line-around-control-block, class-body-first-blank-line, signature-wrapping
 
 # 주석 정책: common·auth-contract는 공유 라이브러리라 설명 주석을 유지한다
 [modules/{app,iam,stop,reservation,content,settlement,campaign}/src/**.kt]

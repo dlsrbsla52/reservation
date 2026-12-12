@@ -28,5 +28,9 @@ class BusRuleSetProvider : RuleSetProviderV3(RuleSetId("bus")) {
         RuleProvider { TableSchemaRule() },
         RuleProvider { NoRelaxedMockRule() },
         RuleProvider { TestHasAssertionRule() },
+        RuleProvider { BlankLineBeforeReturnRule() },
+        RuleProvider { BlankLineAroundControlBlockRule() },
+        RuleProvider { ClassBodyFirstBlankLineRule() },
+        RuleProvider { SignatureWrappingRule() },
     )
 }

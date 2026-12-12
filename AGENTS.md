@@ -67,6 +67,7 @@ docker compose -f docker-compose-local.yml up -d database valkey   # 앱은 IDE�
 - **Entity** — Exposed DAO 패턴. Table object + Entity class 분리. 정적 팩토리 메서드(`companion object`)로 생성 강제. 팩토리 이름은 `create`(또는 `createXxx`)
 - **모듈 경계** — 기존 아키텍처와 모듈 경계를 우선한다. `iam`/`stop`/`reservation`/`content`/`settlement`/`campaign`은 서로 Gradle 의존하지 않는다(`ModuleBoundaryTest`). 타 모듈 호출은 소비 모듈의 포트 → `app` 어댑터 경유
 - **Spring** — 의존성은 생성자 주입. 설정은 `@Value` 대신 `@ConfigurationProperties` data class. JSON은 Jackson 3(`tools.jackson`), HTTP 호출은 `RestClient`. `@Transactional`은 private 함수나 같은 클래스 안 호출로 쓰지 않는다
+- **포맷** — 클래스 주 생성자는 파라미터를 항상 한 줄에 하나씩, 함수는 3개 이상이면 한 줄에 하나씩, 줄 길이 145, `return`·여러 줄 제어문 앞뒤 빈 줄, 클래스 본문은 빈 줄로 시작. 손으로 맞추지 말고 `./gradlew ktlintFormat`을 돌린다
 - **응답** — `common`의 `ApiResponse<T>` 래퍼 필수
 - **예외** — Controller 내 try-catch 금지. `Exception`·`Throwable`을 잡으면 다시 던지거나 예외 객체를 로그에 넘긴다. `common` 글로벌 핸들러(`ExceptionAdvisor`)에 위임. 예외 클래스는 Kotlin 기본 인수 주생성자 사용
 - **예외 메시지** — 문자열로 쓰지 않는다. 모듈 Result enum(`CommonResult`·`AuthResult`·`StopResult`·`ReservationResult`·`ContractResult`·`ContentResult`·`SettlementResult`·`CampaignResult`)에 코드를 추가하고 `BusinessException(XxxResult.Y)`(4xx)나 `ServiceException(XxxResult.Y)`(5xx)를 던진다. 예외 클래스는 `message` 파라미터가 없다. `error()`·`require {}`·`check {}`도 쓰지 않는다. 디버깅용 값은 log로 남긴다

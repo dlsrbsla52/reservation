@@ -48,7 +48,11 @@ AGENTS.md의 규칙 중 기계가 판정할 수 있는 것을 빌드와 hook으�
 | `bus:no-not-null-assertion` | `!!` | 전 모듈 main·test | ktlint | 없음 |
 | `bus:no-relaxed-mock` | `relaxed = true` 인자(`mockk`, `@MockK`). `relaxUnitFun = true`는 허용 | 전 모듈 test | ktlint | 없음 |
 | `bus:test-has-assertion` | `@Test` 계열 메서드에 `assert*`·`verify*`·`coVerify*`·`confirmVerified`·`expect*`·`should*`·`fail*`·`andExpect*` 참조가 없음(같은 파일의 검증 도우미 호출은 인정) | 전 모듈 test | ktlint | 없음 |
-| ktlint 표준 | IntelliJ 스타일(`intellij_idea`). 끈 규칙과 이유는 `.editorconfig`에 있다 | 전 모듈 | ktlint | 있음 |
+| `bus:signature-wrapping` | 클래스 주 생성자의 파라미터가(1개여도) 한 줄에 하나씩이 아님. 함수·보조 생성자는 파라미터가 3개 이상인데 한 줄에 하나씩이 아님, 또는 2개 이하인데 줄 길이 안에서 한 줄로 쓸 수 있는 것을 여러 줄로 씀(주석·여러 줄 파라미터가 있으면 합치지 않음) | 전 모듈 main·test | ktlint | 있음 |
+| `bus:blank-line-before-return` | 블록 안 `return` 문 앞에 빈 줄이 없음(블록의 첫 문장, `if (x) return`·`?: return`처럼 식 안에 든 것은 제외) | 전 모듈 main·test | ktlint | 있음 |
+| `bus:blank-line-around-control-block` | 여러 줄 `if`·`for`·`while`·`do`·`try`·`when` 문 앞뒤에 빈 줄이 없음(블록의 첫·마지막 문장, 식으로 쓴 것은 제외) | 전 모듈 main·test | ktlint | 있음 |
+| `bus:class-body-first-blank-line` | 클래스·object·interface 본문이 빈 줄로 시작하지 않음(enum, 익명 object, 한 줄·빈 본문 제외) | 전 모듈 main·test | ktlint | 있음 |
+| ktlint 표준 | IntelliJ 스타일(`intellij_idea`)에 줄 길이 145(`max-line-length`), 호출 인자 한 줄에 하나씩(`argument-list-wrapping`), `wrapping`·`chain-wrapping`·trailing comma를 켰다. 끈 규칙과 이유는 `.editorconfig`에 있다 | 전 모듈 | ktlint | 있음(줄 길이는 일부) |
 
 예외 메시지는 모듈 Result enum에 둔다: `CommonResult`(00000–00299), `AuthResult`(A), `StopResult`(S), `ReservationResult`(R), `ContractResult`(C), `ContentResult`(W), `SettlementResult`(P), `CampaignResult`(G). 디버깅에 필요한 값은 예외가 아니라 log로 남긴다.
 
@@ -56,7 +60,10 @@ AGENTS.md의 규칙 중 기계가 판정할 수 있는 것을 빌드와 hook으�
 
 - `BaseEnum` 대상에서 `Result` 구현 enum(결과 코드)은 뺀다. (2026-11-21)
 - `app` 어댑터는 제공 모듈의 `entity.enums` import를 허용한다. 금지 대상은 `..repository..` 패키지와 Exposed `Table`·`Entity` 하위 타입이다. (2026-11-21)
-- 포맷 기준은 지금 코드의 다수 스타일이고, 이는 IntelliJ 기본 Kotlin 스타일과 같다. IntelliJ Reformat이 재현하지 못하는 ktlint 규칙(줄 길이 기준 줄바꿈·합치기, trailing comma 강제 등)은 끈다. import 와일드카드는 IntelliJ Optimize Imports(같은 패키지 5개 이상, `java.util.*`)가 정한다.
+- 포맷 기준은 IntelliJ 기본 Kotlin 스타일에 포맷 규칙(시그니처 줄바꿈, 줄 길이 145, 빈 줄, trailing comma)을 더한 것이다. 포맷 규칙은 ktlint가 기준이고 IntelliJ Reformat만으로는 재현되지 않는다(Ktlint 플러그인의 저장 시 자동 수정이나 `./gradlew ktlintFormat`). 2026-11-21의 "IntelliJ가 재현하지 못하는 규칙은 끈다"는 원칙을 포맷 규칙에 한해 풀었다. import 와일드카드는 IntelliJ Optimize Imports(같은 패키지 5개 이상, `java.util.*`)가 정한다. (2026-12-13)
+  - 시그니처는 표준 `function-signature`·`class-signature` 대신 `bus:signature-wrapping`을 쓴다. 표준 규칙은 어느 옵션이든 식 본문(`fun x() = ...`)의 줄바꿈까지 바꾼다.
+  - 연산자(`&&`·`+` 등)는 줄 끝, `.`·`?.`·`?:`는 줄 앞이다(`chain-wrapping`). Kotlin은 줄 앞의 `+`·`-`를 단항 연산자로 읽는다.
+  - 멤버 사이 빈 줄은 1줄이다. 클래스 본문 첫 빈 줄과 반대인 표준 `no-empty-first-line-in-class-body`는 끈다.
 - `REQUIRES_NEW`를 금지한다. 바깥 트랜잭션의 DB 연결을 쥔 채 연결을 하나 더 꺼내는데, `TransactionalBulkheadAspect`는 재진입으로 보고 퍼밋을 더 받지 않아 DB 동시 처리 제한(퍼밋 19, 풀 20)이 지키는 연결 수를 넘는다. 감사 로그가 이 방식으로 연결을 하나 더 썼다. 따로 커밋해야 하는 작업은 바깥 트랜잭션이 끝난 뒤 순서대로 부른다. (2026-12-12)
 - Spring 권장 방식과 AI가 자주 틀리는 형태를 규칙으로 옮겼다. (2026-12-13)
   - `Optional` 금지는 main에만 건다. 테스트는 JDK `HttpClient`(`headers().firstValue`)가 `Optional`을 돌려준다.
