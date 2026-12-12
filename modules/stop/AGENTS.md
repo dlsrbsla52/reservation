@@ -26,18 +26,41 @@ Base package: `com.media.bus.stop`
 - **ORM:** Exposed DAO 패턴
 - **Migration:** Liquibase (`src/main/resources/db/changelog/`)
 
+## 정류장 키 (정책 문서 2장)
+
+- **`stop_id`는 9자리 표준 정류소 ID만 담는다.** DB 제약 `ck_stop_stop_id_format`(`^[0-9]{9}$`)이 막는다. 모듈 간 참조는 지금처럼 `stop.stop.id`(UUID)로 한다.
+- **`ars_no`는 정류장 번호(ARS, 5자리)다.** 표시·검색용이고 서울·경기 정류장이 같은 번호를 쓸 수 있어 유니크가 아니다. 수기 등록은 비울 수 있다. 예전 이름은 `node_id`였다(V006). `ars_no`와 변경 이력의 `old_ars_no`·`new_ars_no`는 5자리이거나 비어 있다(V006이 5자리가 아닌 값을 비웠다).
+- **`source`는 정류장 출처**(`StopSource`: `SEOUL_API`·`ROUTE_FILE`·`MANUAL`)이고 등록 주체 `registered_by_source`(`ChangeSource`)와 별개다. Exposed 프로퍼티 이름은 `Table.source`와 겹쳐 `stopSource`다.
+- 형식 판별은 `support/StopIdentity`(9자리 → 표준 ID, 5자리 → ARS)를 쓴다. 수기 등록·조회에서 형식이 다르면 400 `S0018`(stopId)·`S0019`(arsNo)다.
+- 공공 API 적재(`StopBulkPersistService`)는 `STOPS_NO`가 9자리가 아닌 행을 건너뛰고 거부 건수로 센다. `NODE_ID`가 5자리가 아니면 `ars_no`를 비우고 경고를 남긴다. 모든 행이 거부되면 아무것도 저장하지 않고 500 `S0020`으로 끝난다(관리자 API에서는 500 `00100`). 거부 비율로 도중에 멈추고 적재 기록을 남기는 규칙은 아직 없다(정책 2.5.3, ST-4).
+- `stop_merge_map`은 V005가 같은 정류장 두 줄(3월 ARS 방향·7월 9자리 방향)을 합친 기록(지운 UUID → 남긴 UUID)이다. reservation 등 다른 스키마의 옛 UUID 참조는 옮기지 않았다(정책 Q1 임시 기준: 테스트 예약·계약을 비움).
+- **V005와 테스트 데이터 정리(iam V012, reservation V004)는 개발 DB에서 한 번만 도는 정리다.** 루트 master 순서(iam → stop → reservation) 때문에 reservation V004가 행 수 상한에 걸려 멈춰도 iam V012(계약 오버라이드 삭제)와 V005는 이미 커밋돼 있다. 이 위험은 받아들였고(리뷰 R1), 그때는 `stop_merge_map`을 보고 수동으로 복구한다.
+- `stop_update_history.stop_id`는 `stop.stop.id`를 가리키는 UUID다(V006 전에는 VARCHAR에 ARS가 들어 있었다).
+
+검증: V005·V006은 PostgreSQL 정규식·`DO` 블록을 쓰므로 `StopKeyNormalizationPostgresIT`(기본 비활성)가 일회용 PostgreSQL에 V001~V004만 적용하고 짝·고아·한쪽 단가·변경 이력·두 칸이 같은 수기 줄·예전 JPA FK 픽스처를 넣은 뒤 나머지 changelog를 적용해 확인한다. 사전 검사 (1)~(4)와 사후 검사에서 멈추는 경우, V006 롤백도 확인한다. V005 사전 검사는 처음 걸린 검사 번호와 건수를 실패 메시지에 담는다. 테스트마다 DB(`stop_key_it*`)를 지우고 다시 만든다.
+
+```bash
+docker run -d --rm --name stop-it-pg -e POSTGRES_PASSWORD=it -p 25501:5432 postgres:18.3
+STOP_IT_JDBC_URL=jdbc:postgresql://localhost:25501/postgres \
+  ./gradlew :modules:stop:test --tests "*StopKeyNormalizationPostgresIT"
+docker stop stop-it-pg
+```
+
+접속 계정은 `STOP_IT_DB_USER` / `STOP_IT_DB_PASSWORD`로 바꾼다(기본 postgres / it). DB를 지우고 만들므로 개발·운영 DB를 가리키지 않는다.
+
 ## 주요 클래스
 
 ### Entity & Enum (Exposed DAO)
 
 - **`StopEntity`** / **`StopTable`** — 정류소 엔티티. 정적 팩토리 메서드로 생성
-  - `StopEntity.createFromRequest(request, registeredById)` — 수동 등록 팩토리. `registeredBySource = USER`
-  - `StopEntity.createFromPublicApi(row)` — 공공 API 팩토리. `registeredBySource = SYSTEM`.
+  - `StopEntity.createFromRequest(request, registeredById)` — 수동 등록 팩토리. `registeredBySource = USER`, `stopSource = MANUAL`
+  - `StopEntity.createFromPublicApi(row)` — 공공 API 팩토리. `registeredBySource = SYSTEM`, `stopSource = SEOUL_API`.
     좌표 검증은 호출 전에 `StopBulkPersistService`가 수행한다(불량 행은 예외 대신 건너뜀)
   - `stop.applyUpdate(row, changeSource)` — 필드 변경 감지 후 `StopUpdateHistoryEntity` 반환. 변경 없으면 null
 - **`StopUpdateHistoryEntity`** / **`StopUpdateHistoryTable`** — 정류소 변경 이력
 - **`StopType`** — 정류소 유형 enum. `BaseEnum` 구현. companion object에 `byDisplayName` 캐시로 O(1) 역방향 조회
 - **`ChangeSource`** — 변경 주체. `USER` | `SYSTEM`
+- **`StopSource`** — 정류장 출처. `SEOUL_API` | `ROUTE_FILE` | `MANUAL`
 
 | StopType Enum | displayName |
 |------|-------------|
@@ -61,6 +84,8 @@ Base package: `com.media.bus.stop`
 ### 검색
 
 - **`StopSearchCriteria`** — sealed interface로 검색 조건을 타입 안전하게 표현. `when` 완전성 검사 활용
+  - `ByPk`(UUID 여러 개), `ByStopId`(9자리 표준 ID, 단건), `ByArsNo`(5자리 정류장 번호, 여러 건), `ByStopName`(이름 전방 일치, 최대 100건). `of()`는 pk → stopId → arsNo → stopName 순으로 고른다
+  - 목록 `keyword`는 이름·표준 ID·정류장 번호 부분 일치
 
 ### 좌표 (`support/Coordinate.kt`)
 

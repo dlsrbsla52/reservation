@@ -75,3 +75,5 @@ docker stop reservation-it-pg
 - Schema: `reservation`
 - ORM: Exposed DAO 패턴
 - Migration: Liquibase (`src/main/resources/db/changelog/`)
+- **V004는 개발 DB에서 한 번만 도는 테스트 예약·계약 정리다**(stop V005 정류장 중복 정리 뒤 정책 Q1). 예약 100건·계약 50건을 넘으면 멈춘다. 루트 master 순서(iam → stop → reservation) 때문에 멈춰도 iam V012(계약 오버라이드 삭제)와 stop V005는 이미 커밋돼 있다. 이 위험은 받아들였고(리뷰 R1), 그때는 수동으로 복구한다(지운 정류장 UUID는 `stop.stop_merge_map`).
+- `TestDataCleanupPostgresIT`(기본 비활성)가 V004의 상한 멈춤과 비우기를 확인한다. `StopHoldPostgresIT`와 같은 `RESERVATION_IT_JDBC_URL`을 쓰고 테스트마다 DB(`reservation_cleanup_it*`)를 지우고 다시 만든다.

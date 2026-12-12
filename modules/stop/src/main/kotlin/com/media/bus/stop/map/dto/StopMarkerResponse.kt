@@ -11,7 +11,7 @@ data class StopMarkerResponse(
     @get:Schema(description = "정류소 PK (UUID)", example = "ac130005-9cf0-14ae-819c-f08586140000")
     val id: UUID,
 
-    @get:Schema(description = "정류소 번호 (STOPS_NO)", example = "11833")
+    @get:Schema(description = "표준 정류소 ID (9자리 숫자)", example = "110000669")
     val stopId: String,
 
     @get:Schema(description = "정류소 이름", example = "중계역")

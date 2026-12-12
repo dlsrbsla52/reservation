@@ -20,6 +20,13 @@ class StopRepository {
     fun findByStopId(stopId: String): StopEntity? =
         StopEntity.find { StopTable.stopId eq stopId }.firstOrNull()
 
+    /** 정류장 번호(ARS)가 같은 정류소를 모두 조회한다. 서울·경기 정류장이 같은 번호를 쓸 수 있다. */
+    @Transactional(readOnly = true)
+    fun findByArsNo(arsNo: String): List<StopEntity> =
+        StopEntity.find { StopTable.arsNo eq arsNo }
+            .orderBy(StopTable.stopId to SortOrder.ASC)
+            .toList()
+
     @Transactional(readOnly = true)
     fun findByStopIdIn(stopIds: Collection<String>): List<StopEntity> =
         StopEntity.find { StopTable.stopId inList stopIds.toList() }.toList()
@@ -40,7 +47,8 @@ class StopRepository {
     private fun listPredicate(keyword: String?, stopsType: StopType?): Op<Boolean> {
         val conditions = mutableListOf<Op<Boolean>>()
         keyword?.let {
-            conditions += (StopTable.stopName like "%${escapeLike(it)}%") or (StopTable.stopId like "%${escapeLike(it)}%")
+            val pattern = "%${escapeLike(it)}%"
+            conditions += (StopTable.stopName like pattern) or (StopTable.stopId like pattern) or (StopTable.arsNo like pattern)
         }
         stopsType?.let { conditions += StopTable.stopsType eq it }
         return conditions.reduceOrNull { acc, op -> acc and op } ?: Op.TRUE

@@ -18,23 +18,35 @@ Content-Type: {{json}}
     "password" : "{{password}}"
 }
 
-### 단건 수기 등록 (관리자)
+### 단건 수기 등록 (관리자) — stopId 는 9자리 표준 정류소 ID(아니면 400 S0018), arsNo 는 5자리 정류장 번호이고 생략할 수 있다(형식이 다르면 400 S0019)
 POST {{domain-gateway}}/api/v1/admin/stop/simple
 Content-Type: {{json}}
 X-Site: admin
 
 {
-    "stopId" : "99999",
+    "stopId" : "999999999",
     "stopName" : "테스트정류소",
     "xCrd" : "127.0627647",
     "yCrd" : "37.5662952",
-    "nodeId" : "999999999",
+    "arsNo" : "99999",
     "stopsType" : "CENTER_LANE"
 }
 
 ### 초기 bulk 등록 (관리자)
 POST {{domain-gateway}}/api/v1/admin/stop/register/bulk
 Content-Type: {{json}}
+X-Site: admin
+
+### 표준 정류소 ID(9자리)로 조회 — 단건
+GET {{domain-gateway}}/api/v1/stop?stopId=110000669
+X-Site: user
+
+### 정류장 번호(ARS, 5자리)로 조회 — 같은 번호를 쓰는 정류장이 여럿이면 모두
+GET {{domain-gateway}}/api/v1/stop?arsNo=11833
+X-Site: user
+
+### 관리자 정류장 번호 조회
+GET {{domain-gateway}}/api/v1/admin/stop?arsNo=11833
 X-Site: admin
 
 ### 정류소 이름 검색 (전방 일치)

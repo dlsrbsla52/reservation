@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- CommissionOverrideCleanupPostgresIT 전용: V012 이전 상태(V001~V011)만 적용해 정리 전 데이터를 넣는다 -->
+<databaseChangeLog
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+  <include file="/db/changelog/iam/V001__create_member_table.xml"/>
+  <include file="/db/changelog/iam/V002__create_permission_tables.xml"/>
+  <include file="/db/changelog/iam/V003__create_member_role.xml"/>
+  <include file="/db/changelog/iam/V004__add_role_table_and_migrate_role_name_to_role_id.xml"/>
+  <include file="/db/changelog/iam/V005__add_table_and_column_comments.xml"/>
+  <include file="/db/changelog/iam/V006__permission_uuid_pk_and_member_role_unique.xml"/>
+  <include file="/db/changelog/iam/V007__create_member_status_history.xml"/>
+  <include file="/db/changelog/iam/V008__create_audit_log.xml"/>
+  <include file="/db/changelog/iam/V009__create_commission_tables.xml"/>
+  <include file="/db/changelog/iam/V010__member_password_change_required.xml"/>
+  <include file="/db/changelog/iam/V011__member_password_revision.xml"/>
+</databaseChangeLog>

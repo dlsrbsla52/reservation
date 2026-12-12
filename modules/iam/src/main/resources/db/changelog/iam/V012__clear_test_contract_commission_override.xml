@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog logicalFilePath="db/changelog/iam/V012__clear_test_contract_commission_override.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- ============================================================
+       V012. reservation V004가 비우는 테스트 계약을 가리키는 계약별 정산 비율 오버라이드와 그 이력을 지운다
+       - auth 스키마만 지운다. 영업사원 기본율(manager_commission)과 기본율 이력(contract_id IS NULL)은 그대로 둔다
+       - 행 수가 상한을 넘으면 실데이터로 보고 멈춘다. 빈 DB에서는 아무 일도 하지 않는다
+       ============================================================ -->
+
+  <changeSet id="V012-1" author="bus">
+    <preConditions onFail="HALT"
+                   onFailMessage="계약별 정산 비율 오버라이드(상한 50건)·계약 오버라이드 이력(상한 200건) 행 수가 테스트 데이터 상한을 넘습니다. 실데이터일 수 있으므로 지우지 않고 멈춥니다.">
+      <and>
+        <sqlCheck expectedResult="0"><![CDATA[
+          SELECT CASE WHEN COUNT(*) > 50 THEN 1 ELSE 0 END FROM auth.contract_commission_override
+        ]]></sqlCheck>
+        <sqlCheck expectedResult="0"><![CDATA[
+          SELECT CASE WHEN COUNT(*) > 200 THEN 1 ELSE 0 END
+            FROM auth.commission_rate_history
+           WHERE contract_id IS NOT NULL
+        ]]></sqlCheck>
+      </and>
+    </preConditions>
+
+    <comment>테스트 계약의 정산 비율 오버라이드와 계약 오버라이드 이력을 지운다. 개발 DB에서 한 번만 도는 정리다. reservation V004보다 먼저 커밋되므로 V004가 상한에 걸려 멈추면 지운 오버라이드는 수동으로 복구한다(리뷰 R1)</comment>
+
+    <delete schemaName="auth" tableName="contract_commission_override"/>
+    <delete schemaName="auth" tableName="commission_rate_history">
+      <where>contract_id IS NOT NULL</where>
+    </delete>
+  </changeSet>
+
+</databaseChangeLog>

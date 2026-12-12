@@ -11,8 +11,11 @@ interface StopAdminPort {
     /** pk(UUID) 기준으로 정류소를 조회한다. 없으면 빈 리스트. */
     fun getStopByPk(pk: UUID): List<StopInfo>
 
-    /** stopId(정류소 번호) 기준으로 정류소를 조회한다. 없으면 빈 리스트. */
+    /** stopId(9자리 표준 정류소 ID) 기준으로 정류소를 조회한다. 형식이 다르면 400, 없으면 빈 리스트. */
     fun getStopByStopId(stopId: String): List<StopInfo>
+
+    /** arsNo(5자리 정류장 번호) 기준으로 정류소를 모두 조회한다. 같은 번호를 쓰는 정류소가 여럿일 수 있다. 형식이 다르면 400. */
+    fun getStopsByArsNo(arsNo: String): List<StopInfo>
 
     /** stopName(이름 전방 일치) 기준으로 최대 100건을 조회한다. 초과하면 400으로 페이지 검색을 안내한다. */
     fun getStopByStopName(stopName: String): List<StopInfo>

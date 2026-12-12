@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog logicalFilePath="db/changelog/reservation/V004__clear_test_data_before_stop_dedupe.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- ============================================================
+       V004. 정류장 중복 정리(stop V005) 뒤 지운 정류장 UUID를 가리키는 테스트 예약·계약을 비운다
+       - 운영 데이터가 없는 개발 단계의 테스트 데이터만 대상이다. 행 수가 상한을 넘으면 실데이터로 보고 멈춘다
+       - reservation 스키마만 지운다. 빈 DB에서는 아무 일도 하지 않는다
+       - 선점 캐시(Redis reservation:hold:*)는 TTL로 사라진다
+       ============================================================ -->
+
+  <changeSet id="V004-1" author="bus">
+    <preConditions onFail="HALT"
+                   onFailMessage="reservation 예약(상한 100건)·계약(상한 50건) 행 수가 테스트 데이터 상한을 넘어 reservation은 지우지 않고 멈춥니다. 앞서 도는 iam V012(계약 정산 비율 오버라이드 삭제)와 stop V005(정류장 중복 정리)는 이미 커밋됐으므로 수동으로 복구하십시오. 지운 정류장 UUID는 stop.stop_merge_map에 있습니다.">
+      <and>
+        <sqlCheck expectedResult="0"><![CDATA[
+          SELECT CASE WHEN COUNT(*) > 100 THEN 1 ELSE 0 END FROM reservation.reservation
+        ]]></sqlCheck>
+        <sqlCheck expectedResult="0"><![CDATA[
+          SELECT CASE WHEN COUNT(*) > 50 THEN 1 ELSE 0 END FROM reservation.contract
+        ]]></sqlCheck>
+      </and>
+    </preConditions>
+
+    <comment>테스트 예약·상담 이력·계약·계약 상세를 비운다. 개발 DB에서 한 번만 도는 정리다. iam V012와 stop V005가 먼저 커밋되므로 상한에 걸려 멈추면 그 둘은 수동으로 복구한다(리뷰 R1)</comment>
+
+    <delete schemaName="reservation" tableName="reservation_consultation"/>
+    <delete schemaName="reservation" tableName="reservation"/>
+    <delete schemaName="reservation" tableName="contract_detail"/>
+    <delete schemaName="reservation" tableName="contract"/>
+  </changeSet>
+
+</databaseChangeLog>

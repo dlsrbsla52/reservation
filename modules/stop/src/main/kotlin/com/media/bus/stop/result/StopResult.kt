@@ -28,6 +28,9 @@ enum class StopResult(
     SEARCH_KEY_REQUIRED("S0015", "유효한 값을 전달해주세요."),
     UNKNOWN_STOP_TYPE("S0016", "알 수 없는 정류소 유형입니다.", HttpStatus.INTERNAL_SERVER_ERROR),
     INVALID_STOP_TYPE_FILTER("S0017", "알 수 없는 정류소 유형입니다. 가능한 값: " + StopType.entries.joinToString(", ") { it.name }),
+    INVALID_STANDARD_STOP_ID("S0018", "정류소 ID(stopId)는 9자리 숫자 표준 정류소 ID여야 합니다. 5자리 정류장 번호는 arsNo로 보내주세요."),
+    INVALID_ARS_NO("S0019", "정류장 번호(arsNo)는 5자리 숫자여야 합니다."),
+    BULK_REGISTER_ALL_REJECTED("S0020", "공공 API의 정류소 행이 모두 형식 검사에서 거부돼 일괄 등록에 실패했습니다.", HttpStatus.INTERNAL_SERVER_ERROR),
     ;
 
     override fun httpStatus(): HttpStatus = httpStatus

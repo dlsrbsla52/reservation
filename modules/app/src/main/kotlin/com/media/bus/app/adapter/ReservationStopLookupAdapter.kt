@@ -15,11 +15,11 @@ class ReservationStopLookupAdapter(
 ) : StopLookupPort {
 
     override fun getStopByPk(pk: Set<UUID>): List<StopInfo> = callProvider {
-        stopService.getBusStop(StopSearchCriteria.of(pk, null, null)).map(::toStopInfo)
+        stopService.getBusStop(StopSearchCriteria.ByPk(pk)).map(::toStopInfo)
     }
 
     override fun getStopByStopId(stopId: String): List<StopInfo> = callProvider {
-        stopService.getBusStop(StopSearchCriteria.of(null, stopId, null)).map(::toStopInfo)
+        stopService.getBusStop(StopSearchCriteria.ByStopId(stopId)).map(::toStopInfo)
     }
 
     override fun getStopsByPks(pks: Collection<UUID>): List<StopInfo> {
