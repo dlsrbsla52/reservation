@@ -6,13 +6,6 @@
 
 Base package: `com.media.bus.settlement`
 
-## Build
-
-```bash
-./gradlew :modules:settlement:test
-./gradlew :modules:settlement:busLint
-```
-
 ## Database
 
 - **Schema:** `settlement` (`db/changelog/settlement/`, `logicalFilePath`는 `db/changelog/settlement/<파일명>.xml`). 루트 master에서 content 다음에 include한다.

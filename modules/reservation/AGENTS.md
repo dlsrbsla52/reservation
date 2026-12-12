@@ -5,43 +5,6 @@
 `modules/reservation`은 버스 예약 핵심 비즈니스를 담당하는 도메인 라이브러리 모듈이다. 실행은 `modules/app`이 한다.
 Base package: `com.media.bus.reservation`
 
-## Build
-
-```bash
-./gradlew :modules:reservation:test
-./gradlew :modules:app:bootRun --args='--spring.profiles.active=local'   # 실행은 app 모듈
-```
-
-## Dependencies
-
-- `modules/common` — 공통 인프라
-- `modules/auth-contract` — `MemberPrincipal`, `MemberType`, `@Authorize`
-
-## 패키지 구조
-
-```
-modules/reservation/src/main/kotlin/com/media/bus/reservation/
-  contract/              # 계약 도메인
-    controller/ContractController   # 회원 본인 계약 조회 (관리자 생성·조회는 InternalContractFacade — iam admin → app 어댑터 경유)
-    service/ContractFacade          # 타 모듈 조회(트랜잭션 외부) + DB 저장(트랜잭션 내부) 분리
-    service/InternalContractFacade  # 관리자 계약 진입점. 입력 검증·페이지 보정 포함
-    service/ContractService         # @Transactional DB 저장
-    service/MemberVerificationService  # 회원 재검증 (MemberLookupPort 경유)
-    service/ContractPricingPolicyFacade   # 관리자 판매 조건 진입점. 입력을 PricingRule로 검증, 오늘(KST) 결정
-    service/ContractPricingPolicyService  # 판매 조건 판 저장·조회(findRuleEffectiveOn)
-    port/MemberLookupPort           # iam 회원 조회 포트. 구현은 app 어댑터
-    pricing/                        # 금액 계산(DB·Spring 없음): PaymentPlan, PricingRule, ContractPriceCalculator
-    entity/                         # ContractEntity, ContractDetailEntity, ContractPricing*Entity (Exposed DAO)
-    dto/
-  reservation/           # 예약 도메인
-    controller/ReservationController
-    service/ReservationFacade
-    service/StopResolutionService   # 정류소 검증·결합 (StopLookupPort 경유)
-    port/StopLookupPort             # stop 정류소 조회 포트. 구현은 app 어댑터
-    entity/                         # ReservationEntity (Exposed DAO)
-    dto/
-```
-
 ## 설계 패턴
 
 - **Facade 패턴** — 타 모듈 포트 호출(트랜잭션 외부)과 DB 저장(트랜잭션 내부)을 명시적으로 분리. 관리자 진입점(`ReservationFacade`의 admin 메서드, `InternalContractFacade`)이 입력 검증을 맡는다
@@ -88,8 +51,5 @@ docker stop reservation-it-pg
 
 ## Database
 
-- Schema: `reservation`
-- ORM: Exposed DAO 패턴
-- Migration: Liquibase (`src/main/resources/db/changelog/`)
-- **V004는 개발 DB에서 한 번만 도는 테스트 예약·계약 정리다**(stop V005 정류장 중복 정리 뒤 정책 Q1). 예약 100건·계약 50건을 넘으면 멈춘다. 루트 master 순서(iam → stop → reservation) 때문에 멈춰도 iam V012(계약 오버라이드 삭제)와 stop V005는 이미 커밋돼 있다. 이 위험은 받아들였고(리뷰 R1), 그때는 수동으로 복구한다(지운 정류장 UUID는 `stop.stop_merge_map`).
-- `TestDataCleanupPostgresIT`(기본 비활성)가 V004의 상한 멈춤과 비우기를 확인한다. `StopHoldPostgresIT`와 같은 `RESERVATION_IT_JDBC_URL`을 쓰고 테스트마다 DB(`reservation_cleanup_it*`)를 지우고 다시 만든다.
+- Schema: `reservation`. ORM은 Exposed DAO, 변경은 Liquibase(`db/changelog/reservation/`)다.
+- V004(테스트 예약·계약 정리)의 경위와 `TestDataCleanupPostgresIT`는 `docs/agents/one-time-cleanup-migrations.md`.

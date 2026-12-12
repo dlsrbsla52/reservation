@@ -5,22 +5,15 @@
 `modules/common`은 모든 모듈이 소비하는 공유 라이브러리 (`jar`, `bootJar` 없음).
 Base package: `com.media.bus.common`
 
-## Build
-
-```bash
-./gradlew :modules:common:build
-./gradlew :modules:common:test
-```
-
 ## Auto-Configuration
 
 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 등록. 소비 모듈은 컴포넌트 스캔 없이 모든 빈을 자동 수신한다.
 
 | Auto-config 클래스 | 조건 | 등록 빈 |
 |---|---|---|
-| `CommonCoreAutoConfiguration` | `@ConditionalOnClass(Aspect.class)` | `TransactionalBulkheadAspect`, `BoundedConcurrencyAspect` |
-| `CommonWebMvcAutoConfiguration` | Servlet 환경 | `ResponseBodyWrapper` 빈들, `ResponseAdvisor`, `ExceptionAdvisor` |
-| `CommonLoggingAutoConfiguration` | Servlet 환경 | `MdcLoggingFilter` (requestId + memberId → MDC) |
+| `CommonCoreAutoConfiguration` | `@ConditionalOnClass(Aspect.class)` | `TransactionalBulkheadAspect`, `BoundedConcurrencyAspect`, `AsyncMdcAspect` |
+| `CommonWebMvcAutoConfiguration` | Servlet 환경 | `ExceptionAdvisor` |
+| `CommonLoggingAutoConfiguration` | Servlet 환경 | `MdcLoggingFilter` (requestId + memberId → MDC), `AccessLoggingFilter` |
 | `ThreadPoolConfig` | 항상 | 공유 Executor 설정 (`getForkJoinPoolExecutor`, `getIoBoundExecutor`) |
 
 보안 필터 체인은 등록하지 않는다. 체인은 `modules/app`의 `SecurityConfig` 하나뿐이다. 예전에 두던 "체인이 없으면 permitAll" 기본 체인은 `app` 체인이 빠졌을 때 인증 없이 열리는 구조라 지웠다.
@@ -33,63 +26,16 @@ hig:
     database-name: <name>   # resilience4j.bulkhead.instances 키와 일치해야 함
 ```
 
-## 응답 구조
+## 응답과 예외
 
-컨트롤러는 `ApiResponse<T>`를 직접 반환한다. 래핑 인프라(ResponseBodyAdvice) 없음.
-
-| 팩토리 메서드 | 용도 |
-|---|---|
-| `ApiResponse.success(data)` | 데이터 있는 성공 응답 |
-| `ApiResponse.success()` | 데이터 없는 성공 응답 |
-| `ApiResponse.successWithMessage(message)` | 커스텀 메시지 성공 응답 |
-| `ApiResponse.page(list)` | 목록 응답 (`ListData<E>` 로 감쌈) |
-
-## 예외 처리 (ExceptionAdvisor)
-
-| 예외 | HTTP 상태 |
-|------|-----------|
-| `BusinessException` | `Result.httpStatus()` (기본 400) |
-| `MethodArgumentNotValidException` · `HttpMessageNotReadableException` · `MethodArgumentTypeMismatchException` · `MissingServletRequestParameterException` | 400 (`00260`) |
-| `NoResourceFoundException` · `NoHandlerFoundException` (매핑 없는 경로) | 404 (`00280`) |
-| `HttpRequestMethodNotSupportedException` | 405 (`00281`, `Allow` 헤더) |
-| `HttpMediaTypeNotSupportedException` | 415 (`00282`) |
-| 1MB를 넘는 본문 (`app`의 `RequestBodyLimitFilter`) | 413 (`00283`) |
-| `BulkheadFullException` | 429 (`00270`, `Retry-After: 1`) |
-| `NoAuthenticationException` | 401 (로그는 WARN + 결과 코드만) |
-| `NoAuthorizationException` / `AccessDeniedException` | 403 |
-| `StorageException` | 404 |
-| `BaseException` | 500 |
-| `Exception` (catch-all) | 500 |
+- 컨트롤러는 `ApiResponse<T>`를 직접 반환한다(`ApiResponse.success(data)`, `ApiResponse.page(list)`). 래핑 인프라(ResponseBodyAdvice)는 없다.
+- 예외별 HTTP 상태와 결과 코드는 `web/advisor/ExceptionAdvisor`가 정한다.
+- 새 예외는 `BaseException(result, cause)`를 상속한다. 예외 클래스에는 `message` 파라미터가 없고 메시지는 항상 `Result.message`다. 모듈별 Result enum과 코드 접두는 `docs/agents/rules.md`에 있다.
 
 `Exception` catch-all은 Spring MVC가 원래 4xx로 처리하던 예외까지 먼저 잡는다. 클라이언트 오류 예외는 전용 처리기를 둬야 500이 되지 않는다(`ExceptionAdvisorRequestErrorTest`).
 
-새 예외 추가: `BaseException(result, cause)` 상속. 예외 클래스에는 `message` 파라미터가 없고 메시지는 항상 `Result.message`다. `Result` 인터페이스는 `CommonResult` enum이 구현 — 모듈별 enum(`AuthResult` A, `StopResult` S, `ReservationResult` R, `ContractResult` C)도 구현한다.
-
-```kotlin
-// 예외 생성 예시 — 메시지는 Result enum에만 둔다
-throw BusinessException(CommonResult.DUPLICATE_USERNAME_FAIL)
-throw ServiceException(StopResult.SEOUL_API_PARSE_FAIL)
-throw BaseException(cause = e)
-```
-
-문자열 예외(`IllegalStateException("…")`, `error("…")`, `require(…) { "…" }`)는 main 코드에서 빌드가 막는다(`lint/forbidden-apis-main.txt`, ktlint `bus:no-hardcoded-exception-message`).
-
 **예약된 Result 코드**: `00000`–`00299` (common 전용). 다른 모듈에서 사용 금지.
 
-## Enum 규칙
-
-```kotlin
-enum class MyType(
-    override val displayName: String,
-) : BaseEnum {
-    FOO("전시명"),
-    ;
-
-    companion object {
-        fun fromName(name: String): MyType? = BaseEnum.fromName<MyType>(name)
-    }
-}
-```
 
 ## 동시성 패턴
 
@@ -120,8 +66,6 @@ self-invocation (`this.method()`)은 AOP 우회 → 비동기 메서드는 별�
 다른 모듈이 부르는 Service·Facade 진입점에서 `InputValidator.validate(request)`로 DTO 제약을 실행한다.
 실패하면 `BusinessException(CommonResult.VALIDATION_FAIL)`(400/`00260`, 기본 메시지)을 던진다.
 `@Validated` 프록시 검증은 `ConstraintViolationException` 처리기가 없어 500이 되므로 쓰지 않는다.
-
-(예전 S2S HTTP 인프라 `S2SRestClientFactory`·`TokenProvider`·`internalRestClient`는 모듈러 모놀리스 전환 때 제거했다.)
 
 ## 객체 저장소 (`storage`)
 
