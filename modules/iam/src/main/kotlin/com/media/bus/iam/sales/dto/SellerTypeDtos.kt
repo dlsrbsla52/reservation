@@ -49,18 +49,10 @@ data class SellerTypePeriodResponse(
     }
 }
 
-/** 판매자 유형 기간 등록 결과. previous는 자동으로 끝낸 이전 기간의 바뀌기 전 값이다 */
+/** 판매자 유형 기간 등록·취소 결과. period는 넣거나 취소한 기간, linked는 그 때문에 자동으로 끝내거나 다시 연 이전 기간의 전후 값이다 */
 data class SellerTypePeriodChange(
-    val previous: SellerTypePeriodResponse?,
-    val closedPreviousTo: LocalDate?,
-    val created: SellerTypePeriodResponse,
-)
-
-/** 판매자 유형 기간 취소 결과. reopenedBefore·reopened는 취소한 기간이 자동으로 끝냈던 이전 기간의 되돌리기 전후 값이다 */
-data class SellerTypePeriodCancellation(
-    val cancelled: SellerTypePeriodResponse,
-    val reopenedBefore: SellerTypePeriodResponse?,
-    val reopened: SellerTypePeriodResponse?,
+    val period: SellerTypePeriodResponse,
+    val linked: Change<SellerTypePeriodResponse>?,
 )
 
 /** 판매자 유형 기간 취소 응답. reopened는 종료일을 다시 비운 이전 기간이다(없으면 null) */

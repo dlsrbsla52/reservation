@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service
 import java.time.LocalDate
 import java.util.*
 
-/** 수수료 요율표·할증 자치구·대행사 요율 관리 Facade. 감사 로그는 서비스의 트랜잭션이 끝나 DB 연결을 돌려준 뒤에 전후 값과 함께 기록한다 */
+/** 수수료 요율표·할증 자치구·대행사 요율 판 관리 Facade. 서비스의 트랜잭션이 끝나 DB 연결을 돌려준 뒤 새 판 값과 대신한 이전 판 id를 감사 기록한다 */
 @Service
 class AdminCommissionPolicyFacade(
     private val commissionRateService: CommissionRateService,
@@ -27,62 +27,66 @@ class AdminCommissionPolicyFacade(
 
     fun createRateTable(adminId: UUID, request: CreateCommissionRateTableRequest): CommissionRateTableResponse {
         val change = commissionRateService.createRateTable(request, adminId)
-        auditLogService.adminChange(
-            adminId, AuditAction.COMMISSION_RATE_TABLE_CHANGE, AuditTargetType.COMMISSION_RATE_TABLE, change.after.id,
-            rateTableValues(change.before), rateTableValues(change.after),
+        val created = change.after
+        auditLogService.adminAction(
+            adminId, AuditAction.COMMISSION_RATE_TABLE_CREATE, AuditTargetType.COMMISSION_RATE_TABLE, created.id,
+            *rateTableValues(created), SUPERSEDED_ID to change.before?.id?.toString(),
         )
-        return change.after
+        return created
     }
 
     fun findPremiumDistrictVersions(): List<PremiumDistrictVersionResponse> = commissionRateService.findPremiumDistrictVersions()
 
     fun createPremiumDistrictVersion(adminId: UUID, request: CreatePremiumDistrictVersionRequest): PremiumDistrictVersionResponse {
         val change = commissionRateService.createPremiumDistrictVersion(request, adminId)
-        auditLogService.adminChange(
-            adminId, AuditAction.COMMISSION_PREMIUM_DISTRICT_CHANGE, AuditTargetType.COMMISSION_PREMIUM_DISTRICT, change.after.id,
-            premiumDistrictValues(change.before), premiumDistrictValues(change.after),
+        val created = change.after
+        auditLogService.adminAction(
+            adminId, AuditAction.COMMISSION_PREMIUM_DISTRICT_CREATE, AuditTargetType.COMMISSION_PREMIUM_DISTRICT, created.id,
+            *premiumDistrictValues(created), SUPERSEDED_ID to change.before?.id?.toString(),
         )
-        return change.after
+        return created
     }
 
     fun findAgencyRates(agencyId: UUID): List<SalesAgencyRateResponse> = commissionRateService.findAgencyRates(agencyId)
 
     fun createAgencyRate(adminId: UUID, agencyId: UUID, request: CreateSalesAgencyRateRequest): SalesAgencyRateResponse {
         val change = commissionRateService.createAgencyRate(agencyId, request, adminId)
-        auditLogService.adminChange(
-            adminId, AuditAction.SALES_AGENCY_RATE_CHANGE, AuditTargetType.SALES_AGENCY, agencyId,
-            before = mapOf(
-                "rate" to change.before?.rate?.toPlainString(),
-                "effectiveFrom" to change.before?.effectiveFrom?.toString(),
-                "revision" to change.before?.revision?.toString(),
-                "rateId" to change.before?.id?.toString(),
-            ),
-            after = mapOf(
-                "rate" to change.after.rate.toPlainString(),
-                "effectiveFrom" to change.after.effectiveFrom.toString(),
-                "revision" to change.after.revision.toString(),
-                "rateId" to change.after.id.toString(),
-            ),
+        val created = change.after
+        auditLogService.adminAction(
+            adminId, AuditAction.SALES_AGENCY_RATE_CREATE, AuditTargetType.SALES_AGENCY_RATE, created.id,
+            *agencyRateValues(created), SUPERSEDED_ID to change.before?.id?.toString(),
         )
-        return change.after
+        return created
     }
 
-    private fun rateTableValues(table: CommissionRateTableResponse?): Map<String, String?> = mapOf(
-        "rateTableId" to table?.id?.toString(),
-        "sellerType" to table?.sellerType?.name,
-        "effectiveFrom" to table?.effectiveFrom?.toString(),
-        "revision" to table?.revision?.toString(),
-        "baseRate" to table?.baseRate?.toPlainString(),
-        "premiumRate" to table?.premiumRate?.toPlainString(),
-        "lowTierCount" to table?.lowTierCount?.toString(),
-        "lowTierRate" to table?.lowTierRate?.toPlainString(),
-        "premiumCountsTowardTier" to table?.premiumCountsTowardTier?.toString(),
+    private fun rateTableValues(table: CommissionRateTableResponse): Array<Pair<String, Any?>> = arrayOf(
+        "id" to table.id.toString(),
+        "sellerType" to table.sellerType.name,
+        "effectiveFrom" to table.effectiveFrom.toString(),
+        "revision" to table.revision,
+        "baseRate" to table.baseRate.toPlainString(),
+        "premiumRate" to table.premiumRate.toPlainString(),
+        "lowTierCount" to table.lowTierCount,
+        "lowTierRate" to table.lowTierRate?.toPlainString(),
+        "premiumCountsTowardTier" to table.premiumCountsTowardTier,
     )
 
-    private fun premiumDistrictValues(version: PremiumDistrictVersionResponse?): Map<String, String?> = mapOf(
-        "versionId" to version?.id?.toString(),
-        "effectiveFrom" to version?.effectiveFrom?.toString(),
-        "revision" to version?.revision?.toString(),
-        "districts" to version?.districts?.joinToString(",") { "${it.sidoCode}/${it.sigunguCode}" },
+    private fun premiumDistrictValues(version: PremiumDistrictVersionResponse): Array<Pair<String, Any?>> = arrayOf(
+        "id" to version.id.toString(),
+        "effectiveFrom" to version.effectiveFrom.toString(),
+        "revision" to version.revision,
+        "districts" to version.districts.map { mapOf("sidoCode" to it.sidoCode, "sigunguCode" to it.sigunguCode) },
     )
+
+    private fun agencyRateValues(rate: SalesAgencyRateResponse): Array<Pair<String, Any?>> = arrayOf(
+        "id" to rate.id.toString(),
+        "agencyId" to rate.agencyId.toString(),
+        "rate" to rate.rate.toPlainString(),
+        "effectiveFrom" to rate.effectiveFrom.toString(),
+        "revision" to rate.revision,
+    )
+
+    private companion object {
+        const val SUPERSEDED_ID = "supersededId"
+    }
 }

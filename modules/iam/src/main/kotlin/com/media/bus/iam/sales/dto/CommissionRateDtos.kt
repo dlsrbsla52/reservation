@@ -184,9 +184,3 @@ data class SalesAgencyRateResponse(
         )
     }
 }
-
-/** 판 등록 결과. before는 새 판의 시작일에 그때까지 적용되던 판이다(없으면 null) */
-data class VersionChange<T>(
-    val before: T?,
-    val after: T,
-)

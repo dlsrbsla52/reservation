@@ -69,7 +69,7 @@ modules/iam/src/main/kotlin/com/media/bus/iam/
 
 **모듈 간 호출**
 - 다른 모듈에 제공: reservation의 `MemberLookupPort`를 `app`의 `ReservationMemberLookupAdapter`가 `MemberService.findByMemberId`로 구현한다. HTTP internal API는 두지 않는다.
-- 정산에 제공(예정): `sales.service.CommissionPolicyQueryService`(readOnly) — 기준일 요율표·할증 자치구(`rateTablesOn`), 대행사 요율(`agencyRatesOn`), 판매자 유형(`sellerTypesOn`), 계약 오버라이드(`overrides`). 판이 없으면 값이 빠지거나 null이고, 정산은 기본값으로 채우지 않고 보류한다.
+- 정산에 제공(예정): `sales.service.CommissionPolicyQueryService`(readOnly) — 기준일 요율표·할증 자치구(`rateTablesOn`), 대행사 요율(`agencyRatesOn`), 판매자 유형(`sellerTypesOn`), 계약 오버라이드 요율(`overrides`, `(contractId, rate)`만). 판이 없으면 값이 빠지거나 null이고, 정산은 기본값으로 채우지 않고 보류한다. `overrides`는 레거시 `admin.repository.ContractCommissionOverrideRepository`를 직접 읽는 CM-7 전 임시 진입점이다.
 - 다른 모듈을 사용: 관리자 기능은 `iam.port.StopAdminPort`·`ReservationAdminPort`를 쓴다. 구현은 `app`의 어댑터다. 포트 DTO는 `iam.port.dto.{stop,reservation}`에 두고, stop·reservation 클래스를 참조하지 않는다(enum은 이름 문자열). 기본값을 두지 않는다 — 어댑터가 필드를 빠뜨리면 컴파일이 실패해야 한다.
 - 컨트롤러는 회원 정보를 `@CurrentMember MemberPrincipal`로만 받는다. `X-User-*` 헤더를 읽지 않는다.
 
@@ -104,7 +104,7 @@ docker stop iam-it-pg
 
 - 대행사는 회원 유형이 아니라 로그인 없는 조직 데이터(`auth.sales_agency`)다. 직원의 급여형·인센티브형은 권한과 따로 적용 기간 데이터(`auth.seller_type_period`)다.
 - 판매자 유형 기간은 활성 관리자 회원에게만 넣는다. 겹침은 DB 제외 제약이 아니라 **회원 행을 `FOR UPDATE`로 잠근 뒤 서비스가 검사한다**(btree_gist가 reservation 스키마에 있고 iam changelog가 먼저 돈다). 새 기간은 마지막 기간의 시작일보다 뒤에서 시작해야 하고, 끝나지 않은 이전 기간은 새 시작일 전날로 끝난다(그 기간 ID를 새 기간의 `closed_period_id`에 남긴다).
-- 잘못 넣은 기간은 **그 회원의 마지막 기간이고 시작일이 하한(아래) 이후일 때만** 취소한다(`DELETE .../seller/{memberId}/type/{periodId}`, 행 삭제). 같은 회원 행 잠금을 쓰고, 그 기간이 자동으로 끝냈던 이전 기간은 종료일을 다시 비운다. 전후 값은 감사 `SELLER_TYPE_CHANGE`에 남는다.
+- 잘못 넣은 기간은 **그 회원의 마지막 기간이고 시작일이 하한(아래) 이후일 때만** 취소한다(`DELETE .../seller/{memberId}/type/{periodId}`, 행 삭제). 같은 회원 행 잠금을 쓰고, 그 기간이 자동으로 끝냈던 이전 기간은 종료일을 다시 비운다. 감사는 `SELLER_TYPE_ADD`·`SELLER_TYPE_CANCEL`이다(아래 "감사 로그").
 - 요율표(`commission_rate_table`)·할증 자치구(`commission_premium_district_version`)·대행사 요율(`sales_agency_rate`)은 **쌓기만 하는 판**이다. 고치거나 지우지 않는다. 기준일의 판은 시작일이 기준일 이하인 것 중 가장 늦은 것이고, 같은 시작일이면 **등록 순번(`revision`)이 큰 판**이다(정정용). 순번은 등록을 직렬화한 뒤(요율표는 유형별·할증 자치구는 하나의 `pg_advisory_xact_lock`, 대행사 요율은 대행사 행 `FOR UPDATE`) 같은 시작일의 최대값 + 1로 매기고, 유니크 제약이 뒷받침한다. 앱 시계(`created_at`)나 UUID 순서로 판정하지 않는다.
 - 판매자 유형 기간·요율표·할증 자치구·대행사 요율의 시작일은 **이번 달 1일(한국 날짜) 이후**만 받는다(400 `A0040`). 그보다 앞서 시작한 판매자 유형 기간은 취소도 하지 않는다(409 `A0046`). 요율은 판매월이 끝난 뒤 정산 때 고정되므로, 막을 것은 정산한 달의 소급이지 이번 달 안의 늦은 입력이 아니다. 하한 계산은 `SalesCalendar.earliestEffectiveFrom()` 한 곳에 있고, 정산 모듈이 생기면 "마지막으로 확정한 달의 다음 달 1일"로 바꾼다.
 - 대행사 이름 중복은 검사 뒤 저장 전에 다른 요청이 먼저 저장해도 409 `A0036`이다(저장 직후 flush해서 유니크 위반 `23505`를 바꾼다).
@@ -127,6 +127,15 @@ docker stop iam-it-pg
 - **검색어, 입력한 로그인 아이디, 상담 메모 같은 원문을 남기지 않는다.** 검색은 조건 이름과 건수만, 없는 아이디는 해시만 남긴다. 입력값을 `detail`에 넣을 때는 문자열을 이어 붙이지 말고 `auditDetail()`로 JSON을 만든다.
 - 예약·계약의 변경 전 값은 따로 조회하지 않고, 행을 잠근 reservation 모듈이 돌려준 값(`AdminValueChange`)을 쓴다.
 - 429로 막힌 로그인 시도는 기록하지 않는다. 공격 중에 테이블이 불어난다.
+- 관리자 데이터의 감사 형식은 대상 성격에 따라 정한다. target은 그 행(엔티티·판·기간) 자신의 id이고, detail의 id 키는 `id`다. 같은 종류의 값 맵은 Facade의 헬퍼 하나(`agencyValues`·`periodValues`·`rateTableValues` 등)로 만든다.
+
+| 대상 | action | 기록 | detail |
+|---|---|---|---|
+| 고칠 수 있는 엔티티(대행사) | `*_CREATE`·`*_CHANGE` | `CREATE`는 `adminAction`, `CHANGE`는 `adminChange` | 값 맵, 전후 값(같은 키) |
+| 쌓기만 하는 판(요율표·할증 자치구·대행사 요율·판매 조건) | `*_CREATE`, 시작 전 판 삭제는 `*_DELETE` | `adminAction` | 새 판 값 전체 + `supersededId`(그 시작일에 적용되던 이전 판 id, 없으면 null). 판매 조건은 아직 `supersededId`가 없다 |
+| 기간(판매자 유형) | `SELLER_TYPE_ADD`·`SELLER_TYPE_CANCEL` | `adminAction` | ADD: 새 기간 값 + `closedPeriodId`·`closedPeriodTo`(자동으로 끝낸 이전 기간과 그 종료일), CANCEL: 취소한 기간 값 + `reopenedPeriodId`·`reopenedPeriodTo`(다시 연 이전 기간과 비운 종료일). 해당이 없으면 null |
+
+- 서비스는 감사에 쓸 전후 값을 `sales.dto.Change<T>(before, after)`로 돌려준다(판은 before가 대신한 이전 판). 판매자 유형은 `SellerTypePeriodChange(period, linked)`다.
 
 ## 인증 API 호출 제한
 

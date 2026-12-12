@@ -6,8 +6,8 @@ import com.media.bus.iam.auth.service.RoleResolutionService
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.MemberTable
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
+import com.media.bus.iam.sales.dto.Change
 import com.media.bus.iam.sales.dto.CreateSellerTypePeriodRequest
-import com.media.bus.iam.sales.dto.SellerTypePeriodCancellation
 import com.media.bus.iam.sales.dto.SellerTypePeriodChange
 import com.media.bus.iam.sales.dto.SellerTypePeriodResponse
 import com.media.bus.iam.sales.entity.SellerTypePeriodEntity
@@ -30,7 +30,7 @@ class SellerTypeService(
     fun findPeriods(memberId: UUID): List<SellerTypePeriodResponse> =
         sellerTypePeriodRepository.findAllByMemberId(memberId).reversed().map(SellerTypePeriodResponse::from)
 
-    /** 회원 행을 잠그고 겹침을 검사한 뒤 새 기간을 넣는다. 열린 이전 기간은 새 시작일 전날로 끝낸다 */
+    /** 회원 행을 잠그고 겹침을 검사한 뒤 새 기간을 넣는다. 열린 이전 기간은 새 시작일 전날로 끝내고 그 전후 값을 linked로 돌려준다 */
     @Transactional
     fun addPeriod(
         memberId: UUID,
@@ -58,8 +58,8 @@ class SellerTypeService(
             throw BusinessException(AuthResult.SELLER_TYPE_PERIOD_OVERLAP)
         }
 
-        val previousBefore = previous?.let(SellerTypePeriodResponse::from)
         val closed = previous?.takeIf { previousTo == null }
+        val closedBefore = closed?.let(SellerTypePeriodResponse::from)
         closed?.closeBefore(request.effectiveFrom)
         val created = SellerTypePeriodEntity.create(
             memberId = memberId,
@@ -71,15 +71,14 @@ class SellerTypeService(
             createdBy = adminId,
         )
         return SellerTypePeriodChange(
-            previous = previousBefore,
-            closedPreviousTo = closed?.effectiveTo,
-            created = SellerTypePeriodResponse.from(created),
+            period = SellerTypePeriodResponse.from(created),
+            linked = closed?.let { Change(before = closedBefore, after = SellerTypePeriodResponse.from(it)) },
         )
     }
 
-    /** 회원 행을 잠그고 마지막 기간을 취소한다. 그 기간이 자동으로 끝냈던 이전 기간은 종료일을 다시 비운다 */
+    /** 회원 행을 잠그고 마지막 기간을 취소한다. 그 기간이 자동으로 끝냈던 이전 기간은 종료일을 다시 비우고 그 전후 값을 linked로 돌려준다 */
     @Transactional
-    fun cancelPeriod(memberId: UUID, periodId: UUID): SellerTypePeriodCancellation {
+    fun cancelPeriod(memberId: UUID, periodId: UUID): SellerTypePeriodChange {
         lockMember(memberId)
         val periods = sellerTypePeriodRepository.findAllByMemberId(memberId)
         val target = periods.find { it.id.value == periodId } ?: throw BusinessException(AuthResult.SELLER_TYPE_PERIOD_NOT_FOUND)
@@ -95,10 +94,9 @@ class SellerTypeService(
         val reopenedBefore = closed?.let(SellerTypePeriodResponse::from)
         closed?.reopen()
         target.delete()
-        return SellerTypePeriodCancellation(
-            cancelled = cancelled,
-            reopenedBefore = reopenedBefore,
-            reopened = closed?.let(SellerTypePeriodResponse::from),
+        return SellerTypePeriodChange(
+            period = cancelled,
+            linked = closed?.let { Change(before = reopenedBefore, after = SellerTypePeriodResponse.from(it)) },
         )
     }
 

@@ -62,9 +62,8 @@ data class SellerTypeView(
     val effectiveTo: LocalDate?,
 )
 
-/** 계약별 수수료 오버라이드 */
+/** 계약별 수수료 오버라이드 요율. 레거시 오버라이드를 그대로 옮기는 CM-7 전 임시 계약이다 */
 data class ContractOverrideView(
     val contractId: UUID,
-    val memberId: UUID,
     val rate: BigDecimal,
 )

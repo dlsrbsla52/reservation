@@ -130,7 +130,7 @@ class CommissionPolicyQueryServiceTest {
         val overrides = database.tx { service.overrides(listOf(contract, UUID.randomUUID())) }
 
         assertThat(overrides.keys).containsExactly(contract)
-        assertThat(overrides.getValue(contract).memberId).isEqualTo(seller)
+        assertThat(overrides.getValue(contract).contractId).isEqualTo(contract)
         assertThat(overrides.getValue(contract).rate).isEqualByComparingTo("0")
         assertThat(database.tx { service.overrides(emptyList()) }).isEmpty()
     }

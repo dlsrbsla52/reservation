@@ -31,8 +31,9 @@ class SellerTypeServiceTest {
 
         val change = add(member, SellerType.SALARIED, today.plusDays(10))
 
-        assertThat(change.previous?.effectiveTo).isNull()
-        assertThat(change.closedPreviousTo).isEqualTo(today.plusDays(9))
+        assertThat(change.linked?.before?.effectiveTo).isNull()
+        assertThat(change.linked?.after?.effectiveTo).isEqualTo(today.plusDays(9))
+        assertThat(change.linked?.after?.id).isEqualTo(change.linked?.before?.id)
         val periods = database.tx { service.findPeriods(member) }
         assertThat(periods.map { Triple(it.sellerType, it.effectiveFrom, it.effectiveTo) }).containsExactly(
             Triple(SellerType.SALARIED, today.plusDays(10), null),
@@ -58,7 +59,7 @@ class SellerTypeServiceTest {
         database.assertRejected(AuthResult.SELLER_TYPE_PERIOD_OVERLAP) { add(member, SellerType.SALARIED, today.plusDays(10)) }
         val change = add(member, SellerType.SALARIED, today.plusDays(11))
 
-        assertThat(change.closedPreviousTo).isNull()
+        assertThat(change.linked).isNull()
         assertThat(database.tx { service.findPeriods(member) }.map { it.effectiveTo }).containsExactly(null, today.plusDays(10))
     }
 
@@ -89,33 +90,33 @@ class SellerTypeServiceTest {
         database.assertRejected(AuthResult.INVALID_EFFECTIVE_PERIOD) {
             add(member, SellerType.INCENTIVE, today.plusDays(3), effectiveTo = today.plusDays(2))
         }
-        assertThat(add(member, SellerType.INCENTIVE, monthStart).created.effectiveFrom).isEqualTo(monthStart)
+        assertThat(add(member, SellerType.INCENTIVE, monthStart).period.effectiveFrom).isEqualTo(monthStart)
     }
 
     @Test
     fun `마지막 기간을 취소하면 그 기간이 자동으로 끝낸 이전 기간의 종료일을 다시 비우고 같은 시작일로 다시 넣을 수 있다`() {
         val member = database.saveMember(MemberType.ADMIN_USER)
-        val first = add(member, SellerType.INCENTIVE, monthStart).created
-        val second = add(member, SellerType.SALARIED, today.plusDays(10)).created
+        val first = add(member, SellerType.INCENTIVE, monthStart).period
+        val second = add(member, SellerType.SALARIED, today.plusDays(10)).period
 
         val cancellation = database.tx { service.cancelPeriod(member, second.id) }
 
-        assertThat(cancellation.cancelled.id).isEqualTo(second.id)
-        assertThat(cancellation.reopenedBefore?.effectiveTo).isEqualTo(today.plusDays(9))
-        assertThat(cancellation.reopened?.id to cancellation.reopened?.effectiveTo).isEqualTo(first.id to null)
+        assertThat(cancellation.period.id).isEqualTo(second.id)
+        assertThat(cancellation.linked?.before?.effectiveTo).isEqualTo(today.plusDays(9))
+        assertThat(cancellation.linked?.after?.id to cancellation.linked?.after?.effectiveTo).isEqualTo(first.id to null)
         assertThat(database.tx { service.findPeriods(member) }.map { it.id to it.effectiveTo }).containsExactly(first.id to null)
-        assertThat(add(member, SellerType.SALARIED, today.plusDays(10)).closedPreviousTo).isEqualTo(today.plusDays(9))
+        assertThat(add(member, SellerType.SALARIED, today.plusDays(10)).linked?.after?.effectiveTo).isEqualTo(today.plusDays(9))
     }
 
     @Test
     fun `직접 종료일을 넣은 이전 기간은 취소해도 건드리지 않는다`() {
         val member = database.saveMember(MemberType.ADMIN_USER)
         add(member, SellerType.INCENTIVE, today, effectiveTo = today.plusDays(5))
-        val second = add(member, SellerType.SALARIED, today.plusDays(10)).created
+        val second = add(member, SellerType.SALARIED, today.plusDays(10)).period
 
         val cancellation = database.tx { service.cancelPeriod(member, second.id) }
 
-        assertThat(cancellation.reopened).isNull()
+        assertThat(cancellation.linked).isNull()
         assertThat(database.tx { service.findPeriods(member) }.map { it.effectiveTo }).containsExactly(today.plusDays(5))
     }
 
@@ -123,9 +124,9 @@ class SellerTypeServiceTest {
     fun `마지막이 아닌 기간과 다른 회원의 기간과 없는 회원은 취소하지 않는다`() {
         val member = database.saveMember(MemberType.ADMIN_USER)
         val other = database.saveMember(MemberType.ADMIN_USER)
-        val first = add(member, SellerType.INCENTIVE, today).created
+        val first = add(member, SellerType.INCENTIVE, today).period
         add(member, SellerType.SALARIED, today.plusDays(10))
-        val otherPeriod = add(other, SellerType.INCENTIVE, today).created
+        val otherPeriod = add(other, SellerType.INCENTIVE, today).period
 
         database.assertRejected(AuthResult.SELLER_TYPE_PERIOD_NOT_LAST) { service.cancelPeriod(member, first.id) }
         database.assertRejected(AuthResult.SELLER_TYPE_PERIOD_NOT_FOUND) { service.cancelPeriod(member, otherPeriod.id) }
@@ -140,10 +141,10 @@ class SellerTypeServiceTest {
         val february = serviceOn(LocalDate.of(2030, 2, 10))
         val lastMonth = database.tx {
             february.addPeriod(member, CreateSellerTypePeriodRequest(SellerType.INCENTIVE, LocalDate.of(2030, 2, 20), null, null), adminId)
-        }.created
+        }.period
 
         database.assertRejected(AuthResult.SELLER_TYPE_PERIOD_IN_CLOSED_MONTH) { service.cancelPeriod(member, lastMonth.id) }
-        val thisMonth = add(member, SellerType.SALARIED, monthStart).created
+        val thisMonth = add(member, SellerType.SALARIED, monthStart).period
         database.tx { service.cancelPeriod(member, thisMonth.id) }
 
         assertThat(database.tx { service.findPeriods(member) }.map { it.id to it.effectiveTo }).containsExactly(lastMonth.id to null)

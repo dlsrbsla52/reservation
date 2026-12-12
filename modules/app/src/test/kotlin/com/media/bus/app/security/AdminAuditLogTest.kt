@@ -369,7 +369,7 @@ class AdminAuditLogTest {
         private val start = LocalDate.now(SalesCalendar.ZONE).plusDays(1000L + kotlin.random.Random.nextLong(100_000))
 
         @Test
-        fun `대행사를 등록하고 수정하면 등록과 전후 이름·상태를 남긴다`() {
+        fun `대행사를 등록하고 수정하면 등록 값과 같은 키의 전후 이름·상태를 남긴다`() {
             val name = "대행사-${UUID.randomUUID().toString().take(8)}"
             val created = admin("POST", "/sales/agency", """{"name":"$name"}""")
             val id = jsonMapper.readTree(created.body()).path("data").path("id").asString()
@@ -381,49 +381,41 @@ class AdminAuditLogTest {
             val rows = myRows()
             assertThat(rows.map { it.action }).containsExactly("SALES_AGENCY_CREATE", "SALES_AGENCY_CHANGE")
             assertThat(rows).allMatch { it.targetId == id }
-            assertThat(rows[0].detail.path("status").asString()).isEqualTo("ACTIVE")
+            assertThat(rows[0].keys()).containsExactlyInAnyOrder("name", "status")
+            assertThat(rows[1].detail.path("before").propertyNames()).containsExactlyInAnyOrderElementsOf(rows[0].keys())
+            assertThat(rows[0].value("status")).isEqualTo("ACTIVE")
             assertThat(rows[1].before("name") to rows[1].after("name")).isEqualTo(name to "$name-2")
             assertThat(rows[1].before("status") to rows[1].after("status")).isEqualTo("ACTIVE" to "INACTIVE")
         }
 
         @Test
-        fun `판매자 유형 기간을 넣으면 이전 기간과 자동으로 채운 종료일을 남긴다`() {
-            val seller = inTransaction {
-                val loginId = "sel_${UUID.randomUUID().toString().take(8)}"
-                val member = MemberEntity.createAdmin(loginId, "encoded", "$loginId@example.com", "01012345678", "판매자")
-                MemberRoleEntity.create(member, role(MemberType.ADMIN_USER))
-                member.id.value
-            }
+        fun `판매자 유형 기간을 넣으면 새 기간 값과 자동으로 끝낸 이전 기간의 id와 종료일을 그 기간을 대상으로 남긴다`() {
+            val seller = saveSeller()
 
-            assertThat(admin("POST", "/sales/seller/$seller/type", """{"sellerType":"INCENTIVE","effectiveFrom":"$start"}""").statusCode())
-                .isEqualTo(201)
-            assertThat(
-                admin("POST", "/sales/seller/$seller/type", """{"sellerType":"SALARIED","effectiveFrom":"${start.plusDays(10)}"}""")
-                    .statusCode(),
-            ).isEqualTo(201)
+            val first = admin("POST", "/sales/seller/$seller/type", """{"sellerType":"INCENTIVE","effectiveFrom":"$start"}""")
+            val second = admin("POST", "/sales/seller/$seller/type", """{"sellerType":"SALARIED","effectiveFrom":"${start.plusDays(10)}"}""")
             assertThat(admin("POST", "/sales/seller/$seller/type", """{"sellerType":"INCENTIVE","effectiveFrom":"$start"}""").statusCode())
                 .isEqualTo(409)
 
+            val firstId = dataId(first)
+            val secondId = dataId(second)
             val rows = myRows()
-            assertThat(rows.map { it.action }).containsExactly("SELLER_TYPE_CHANGE", "SELLER_TYPE_CHANGE")
-            assertThat(rows).allMatch { it.targetId == seller.toString() }
-            assertThat(rows[0].before("sellerType") to rows[0].after("sellerType")).isEqualTo(null to "INCENTIVE")
-            assertThat(rows[1].before("sellerType") to rows[1].after("sellerType")).isEqualTo("INCENTIVE" to "SALARIED")
-            assertThat(rows[1].before("effectiveTo") to rows[1].after("closedPreviousTo")).isEqualTo(null to start.plusDays(9).toString())
+            assertThat(rows.map { it.action }).containsExactly("SELLER_TYPE_ADD", "SELLER_TYPE_ADD")
+            assertThat(rows.map { it.targetId }).containsExactly(firstId, secondId)
+            assertThat(rows.map { it.value("id") }).containsExactly(firstId, secondId)
+            assertThat(rows).allMatch { it.value("memberId") == seller.toString() }
+            assertThat(rows[0].value("sellerType") to rows[0].value("closedPeriodId")).isEqualTo("INCENTIVE" to null)
+            assertThat(rows[1].value("sellerType") to rows[1].value("effectiveFrom")).isEqualTo("SALARIED" to start.plusDays(10).toString())
+            assertThat(rows[1].value("closedPeriodId") to rows[1].value("closedPeriodTo")).isEqualTo(firstId to start.plusDays(9).toString())
         }
 
         @Test
-        fun `판매자 유형 기간을 취소하면 취소한 기간과 다시 연 이전 기간의 종료일을 남기고 거절된 취소는 남기지 않는다`() {
-            val seller = inTransaction {
-                val loginId = "sel_${UUID.randomUUID().toString().take(8)}"
-                val member = MemberEntity.createAdmin(loginId, "encoded", "$loginId@example.com", "01012345678", "판매자")
-                MemberRoleEntity.create(member, role(MemberType.ADMIN_USER))
-                member.id.value
-            }
+        fun `판매자 유형 기간을 취소하면 취소한 기간 값과 다시 연 이전 기간의 id와 비운 종료일을 남기고 거절된 취소는 남기지 않는다`() {
+            val seller = saveSeller()
             val first = admin("POST", "/sales/seller/$seller/type", """{"sellerType":"INCENTIVE","effectiveFrom":"$start"}""")
             val second = admin("POST", "/sales/seller/$seller/type", """{"sellerType":"SALARIED","effectiveFrom":"${start.plusDays(10)}"}""")
-            val firstId = jsonMapper.readTree(first.body()).path("data").path("id").asString()
-            val secondId = jsonMapper.readTree(second.body()).path("data").path("id").asString()
+            val firstId = dataId(first)
+            val secondId = dataId(second)
 
             val notLast = admin("DELETE", "/sales/seller/$seller/type/$firstId")
             val cancelled = admin("DELETE", "/sales/seller/$seller/type/$secondId")
@@ -435,18 +427,37 @@ class AdminAuditLogTest {
             assertThat(data.path("reopened").path("id").asString()).isEqualTo(firstId)
             assertThat(data.path("reopened").has("effectiveTo")).describedAs(cancelled.body()).isFalse()
             val rows = myRows()
-            assertThat(rows.map { it.action }).containsExactly("SELLER_TYPE_CHANGE", "SELLER_TYPE_CHANGE", "SELLER_TYPE_CHANGE")
-            assertThat(rows[2].targetId).isEqualTo(seller.toString())
-            assertThat(rows[2].before("periodId") to rows[2].after("periodId")).isEqualTo(secondId to null)
-            assertThat(rows[2].before("sellerType") to rows[2].after("sellerType")).isEqualTo("SALARIED" to null)
-            assertThat(rows[2].before("reopenedPeriodId") to rows[2].after("reopenedPeriodId")).isEqualTo(firstId to firstId)
-            assertThat(rows[2].before("reopenedEffectiveTo") to rows[2].after("reopenedEffectiveTo")).isEqualTo(start.plusDays(9).toString() to null)
+            assertThat(rows.map { it.action }).containsExactly("SELLER_TYPE_ADD", "SELLER_TYPE_ADD", "SELLER_TYPE_CANCEL")
+            val cancel = rows[2]
+            assertThat(cancel.targetId to cancel.value("id")).isEqualTo(secondId to secondId)
+            assertThat(cancel.value("memberId") to cancel.value("sellerType")).isEqualTo(seller.toString() to "SALARIED")
+            assertThat(cancel.value("reopenedPeriodId") to cancel.value("reopenedPeriodTo")).isEqualTo(firstId to start.plusDays(9).toString())
         }
 
         @Test
-        fun `요율표와 할증 자치구와 대행사 요율을 등록하면 이전 판과 새 판 값을 남기고 거절된 등록은 남기지 않는다`() {
+        fun `판매자 유형 기간의 등록과 취소는 detail 키 집합이 각 형식과 같다`() {
+            val seller = saveSeller()
+            val periodKeys = listOf("id", "memberId", "sellerType", "effectiveFrom", "effectiveTo")
+            val first = admin("POST", "/sales/seller/$seller/type", """{"sellerType":"INCENTIVE","effectiveFrom":"$start"}""")
+            val second = admin("POST", "/sales/seller/$seller/type", """{"sellerType":"SALARIED","effectiveFrom":"${start.plusDays(10)}"}""")
+            assertOk(admin("DELETE", "/sales/seller/$seller/type/${dataId(second)}"))
+            assertOk(admin("DELETE", "/sales/seller/$seller/type/${dataId(first)}"))
+
+            val rows = myRows()
+            assertThat(rows.map { it.action }).containsExactly("SELLER_TYPE_ADD", "SELLER_TYPE_ADD", "SELLER_TYPE_CANCEL", "SELLER_TYPE_CANCEL")
+            rows.filter { it.action == "SELLER_TYPE_ADD" }.forEach {
+                assertThat(it.keys()).containsExactlyInAnyOrderElementsOf(periodKeys + listOf("closedPeriodId", "closedPeriodTo"))
+            }
+            rows.filter { it.action == "SELLER_TYPE_CANCEL" }.forEach {
+                assertThat(it.keys()).containsExactlyInAnyOrderElementsOf(periodKeys + listOf("reopenedPeriodId", "reopenedPeriodTo"))
+            }
+            assertThat(rows[3].value("reopenedPeriodId") to rows[3].value("reopenedPeriodTo")).isEqualTo(null to null)
+        }
+
+        @Test
+        fun `요율표와 할증 자치구와 대행사 요율을 등록하면 새 판을 대상으로 새 판 값과 대신한 이전 판 id를 남기고 거절된 등록은 남기지 않는다`() {
             val agency = admin("POST", "/sales/agency", """{"name":"대행사-${UUID.randomUUID().toString().take(8)}"}""")
-            val agencyId = jsonMapper.readTree(agency.body()).path("data").path("id").asString()
+            val agencyId = dataId(agency)
             fun salaried(from: Any, baseRate: String) =
                 """{"sellerType":"SALARIED","effectiveFrom":"$from","baseRate":$baseRate,"premiumRate":2.22,""" +
                     """"lowTierCount":2,"lowTierRate":0.5,"premiumCountsTowardTier":false}"""
@@ -465,17 +476,41 @@ class AdminAuditLogTest {
 
             val rows = myRows().filterNot { it.action == "SALES_AGENCY_CREATE" }
             assertThat(rows.map { it.action }).containsExactly(
-                "COMMISSION_RATE_TABLE_CHANGE", "COMMISSION_RATE_TABLE_CHANGE", "COMMISSION_PREMIUM_DISTRICT_CHANGE",
-                "SALES_AGENCY_RATE_CHANGE", "SALES_AGENCY_RATE_CHANGE",
+                "COMMISSION_RATE_TABLE_CREATE", "COMMISSION_RATE_TABLE_CREATE", "COMMISSION_PREMIUM_DISTRICT_CREATE",
+                "SALES_AGENCY_RATE_CREATE", "SALES_AGENCY_RATE_CREATE",
             )
-            assertThat(rows[1].before("rateTableId")).isEqualTo(rows[0].after("rateTableId")).isEqualTo(rows[0].targetId)
-            assertThat(rows[0].after("revision")).isEqualTo("1")
-            assertThat(rows[1].before("baseRate") to rows[1].after("baseRate")).isEqualTo("1.11" to "3.33")
-            assertThat(rows[1].after("lowTierCount") to rows[1].after("premiumCountsTowardTier")).isEqualTo("2" to "false")
-            assertThat(rows[2].after("districts")).isEqualTo("SIDO-A/GU-1")
-            assertThat(rows.takeLast(2)).allMatch { it.targetId == agencyId }
-            assertThat(rows[3].before("rate") to rows[3].after("rate")).isEqualTo(null to "1.11")
-            assertThat(rows[4].before("rate") to rows[4].after("rate")).isEqualTo("1.11" to "2.22")
+            assertThat(rows).allMatch { it.targetId != null && it.targetId == it.value("id") }
+            rows.take(2).forEach {
+                assertThat(it.keys()).containsExactlyInAnyOrder(
+                    "id", "sellerType", "effectiveFrom", "revision", "baseRate", "premiumRate",
+                    "lowTierCount", "lowTierRate", "premiumCountsTowardTier", "supersededId",
+                )
+            }
+            assertThat(rows[2].keys()).containsExactlyInAnyOrder("id", "effectiveFrom", "revision", "districts", "supersededId")
+            rows.takeLast(2).forEach {
+                assertThat(it.keys()).containsExactlyInAnyOrder("id", "agencyId", "rate", "effectiveFrom", "revision", "supersededId")
+            }
+            assertThat(rows[1].value("supersededId")).isEqualTo(rows[0].value("id"))
+            assertThat(rows[0].value("revision")).isEqualTo("1")
+            assertThat(rows[1].value("baseRate") to rows[1].value("lowTierCount")).isEqualTo("3.33" to "2")
+            assertThat(rows[1].value("premiumCountsTowardTier")).isEqualTo("false")
+            val districts = rows[2].detail.path("districts").toList().map { "${it.path("sidoCode").asString()}/${it.path("sigunguCode").asString()}" }
+            assertThat(districts).containsExactly("SIDO-A/GU-1")
+            assertThat(rows.takeLast(2)).allMatch { it.value("agencyId") == agencyId }
+            assertThat(rows[3].value("rate") to rows[3].value("supersededId")).isEqualTo("1.11" to null)
+            assertThat(rows[4].value("rate") to rows[4].value("supersededId")).isEqualTo("2.22" to rows[3].value("id"))
+        }
+
+        private fun saveSeller(): UUID = inTransaction {
+            val loginId = "sel_${UUID.randomUUID().toString().take(8)}"
+            val member = MemberEntity.createAdmin(loginId, "encoded", "$loginId@example.com", "01012345678", "판매자")
+            MemberRoleEntity.create(member, role(MemberType.ADMIN_USER))
+            member.id.value
+        }
+
+        private fun dataId(response: HttpResponse<String>): String {
+            assertThat(response.statusCode()).describedAs(response.body()).isEqualTo(201)
+            return jsonMapper.readTree(response.body()).path("data").path("id").asString()
         }
     }
 
@@ -489,6 +524,10 @@ class AdminAuditLogTest {
         fun before(name: String): String? = detail.path("before").path(name).takeUnless { it.isNull }?.asString()
 
         fun after(name: String): String? = detail.path("after").path(name).takeUnless { it.isNull }?.asString()
+
+        fun value(name: String): String? = detail.path(name).takeUnless { it.isNull || it.isMissingNode }?.asString()
+
+        fun keys(): Set<String> = detail.propertyNames().toSet()
     }
 
     private fun rows(condition: () -> Op<Boolean>): List<AuditRow> = inTransaction {

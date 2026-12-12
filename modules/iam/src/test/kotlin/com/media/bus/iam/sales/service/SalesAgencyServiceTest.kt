@@ -31,7 +31,7 @@ class SalesAgencyServiceTest {
 
         val change = database.tx { service.update(first.id, "대행사-C", SalesAgencyStatus.INACTIVE, editor) }
 
-        assertThat(change.before.name to change.before.status).isEqualTo("대행사-A" to SalesAgencyStatus.ACTIVE)
+        assertThat(change.before?.name to change.before?.status).isEqualTo("대행사-A" to SalesAgencyStatus.ACTIVE)
         assertThat(change.after.name to change.after.status).isEqualTo("대행사-C" to SalesAgencyStatus.INACTIVE)
         assertThat(change.after.updatedBy).isEqualTo(editor)
         database.assertRejected(AuthResult.SALES_AGENCY_NAME_DUPLICATED) { service.update(second.id, "대행사-C", SalesAgencyStatus.ACTIVE, adminId) }

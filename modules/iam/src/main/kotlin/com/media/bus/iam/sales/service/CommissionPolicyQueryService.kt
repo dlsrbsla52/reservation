@@ -64,11 +64,11 @@ class CommissionPolicyQueryService(
                 SellerTypeView(period.id.value, memberId, period.sellerType, period.effectiveFrom, period.effectiveTo)
             }
 
-    /** 계약별 수수료 오버라이드를 돌려준다. 오버라이드가 없는 계약은 빠진다 */
+    /** 계약별 수수료 오버라이드 요율을 돌려준다(없는 계약은 빠진다). 레거시 admin 저장소를 직접 읽는 CM-7 전 임시 진입점이다 */
     @Transactional(readOnly = true)
     fun overrides(contractIds: Collection<UUID>): Map<UUID, ContractOverrideView> =
         overrideRepository.findAllByContractIds(contractIds.toSet())
-            .associate { it.contractId to ContractOverrideView(it.contractId, it.memberId, it.commissionRate) }
+            .associate { it.contractId to ContractOverrideView(contractId = it.contractId, rate = it.commissionRate) }
 
     private fun CommissionRateTableEntity.toIncentiveView() = IncentiveRateTableView(
         id = id.value,
