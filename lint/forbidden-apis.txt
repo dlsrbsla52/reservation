@@ -4,3 +4,22 @@
 java.lang.ThreadLocal @ [bus:NoThreadLocal] Virtual Thread 환경이라 ThreadLocal을 쓰지 않는다. 요청 범위 값은 ScopedValue로 전달한다. 참고: modules/common/src/main/kotlin/com/media/bus/common/core/aop/TransactionalBulkheadAspect.kt
 java.lang.InheritableThreadLocal @ [bus:NoThreadLocal] Virtual Thread 환경이라 InheritableThreadLocal을 쓰지 않는다. 요청 범위 값은 ScopedValue로 전달한다. 참고: modules/common/src/main/kotlin/com/media/bus/common/core/aop/TransactionalBulkheadAspect.kt
 
+# Spring Boot 4의 기본 JSON 라이브러리는 Jackson 3(tools.jackson)이다. AI가 Jackson 2 API를 자주 꺼낸다.
+# 어노테이션(com.fasterxml.jackson.annotation)은 Jackson 3도 그대로 쓰므로 막지 않는다.
+@defaultMessage [bus:NoJackson2] Jackson 2 API를 쓰지 않는다. Jackson 3을 쓴다: tools.jackson.databind.json.JsonMapper, tools.jackson.core.JacksonException, tools.jackson.databind.exc.*. 참고: modules/iam/src/main/kotlin/com/media/bus/iam/audit/AuditDetail.kt
+com.fasterxml.jackson.databind.**
+com.fasterxml.jackson.core.**
+com.fasterxml.jackson.module.**
+com.fasterxml.jackson.datatype.**
+com.fasterxml.jackson.dataformat.**
+
+@defaultMessage [bus:NoJavax] Jakarta EE 패키지(jakarta.*)를 쓴다. javax.servlet·validation·persistence·transaction은 Spring Boot 3부터 없다.
+javax.servlet.**
+javax.validation.**
+javax.persistence.**
+javax.transaction.**
+
+@defaultMessage [bus:NoRestTemplate] RestTemplate을 쓰지 않는다. RestClient를 쓴다. 참고: modules/stop/src/main/kotlin/com/media/bus/stop/client/SeoulBusApiClient.kt
+org.springframework.web.client.RestTemplate**
+org.springframework.boot.web.client.RestTemplate**
+org.springframework.boot.restclient.RestTemplate**

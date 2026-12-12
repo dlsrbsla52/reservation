@@ -61,17 +61,18 @@ docker compose -f docker-compose-local.yml up -d database valkey   # 앱은 IDE�
 
 ## 코드 규칙 (반드시 지킨다)
 
-- **Kotlin** — 순수 Kotlin 프로젝트. `@JvmStatic`, `@JvmField`, `java.util.Optional` 사용 금지. nullable 타입(`T?`) 사용
+- **Kotlin** — 순수 Kotlin 프로젝트. `@JvmStatic`, `@JvmField`, `java.util.Optional`, `!!`, `runCatching` 사용 금지. nullable 타입(`T?`)과 `?:` 사용
 - **Virtual Threads 활성화** — `ThreadLocal` 금지, `ScopedValue` 사용. `synchronized` 대신 `ReentrantLock`
 - **Enum** — 모든 코드성 Enum은 `BaseEnum` 구현 (`displayName` 필드). companion object에 `fromName()` 정의
 - **Entity** — Exposed DAO 패턴. Table object + Entity class 분리. 정적 팩토리 메서드(`companion object`)로 생성 강제. 팩토리 이름은 `create`(또는 `createXxx`)
 - **모듈 경계** — 기존 아키텍처와 모듈 경계를 우선한다. `iam`/`stop`/`reservation`/`content`/`settlement`/`campaign`은 서로 Gradle 의존하지 않는다(`ModuleBoundaryTest`). 타 모듈 호출은 소비 모듈의 포트 → `app` 어댑터 경유
+- **Spring** — 의존성은 생성자 주입. 설정은 `@Value` 대신 `@ConfigurationProperties` data class. JSON은 Jackson 3(`tools.jackson`), HTTP 호출은 `RestClient`. `@Transactional`은 private 함수나 같은 클래스 안 호출로 쓰지 않는다
 - **응답** — `common`의 `ApiResponse<T>` 래퍼 필수
-- **예외** — Controller 내 try-catch 금지. `common` 글로벌 핸들러(`ExceptionAdvisor`)에 위임. 예외 클래스는 Kotlin 기본 인수 주생성자 사용
+- **예외** — Controller 내 try-catch 금지. `Exception`·`Throwable`을 잡으면 다시 던지거나 예외 객체를 로그에 넘긴다. `common` 글로벌 핸들러(`ExceptionAdvisor`)에 위임. 예외 클래스는 Kotlin 기본 인수 주생성자 사용
 - **예외 메시지** — 문자열로 쓰지 않는다. 모듈 Result enum(`CommonResult`·`AuthResult`·`StopResult`·`ReservationResult`·`ContractResult`·`ContentResult`·`SettlementResult`·`CampaignResult`)에 코드를 추가하고 `BusinessException(XxxResult.Y)`(4xx)나 `ServiceException(XxxResult.Y)`(5xx)를 던진다. 예외 클래스는 `message` 파라미터가 없다. `error()`·`require {}`·`check {}`도 쓰지 않는다. 디버깅용 값은 log로 남긴다
 - **KDoc** — 함수·클래스에만 한 줄 요약(`/** 요약 */`)으로 쓴다. `common`·`auth-contract`는 여러 줄 마크다운 KDoc을 유지한다
 - **DB 마이그레이션** — Liquibase changelog만 사용, 수동 DDL 금지. 모듈별 `db/changelog/{iam,stop,reservation,content,settlement}/`에 두고 `app`의 루트 master가 include한다. 새 changelog 파일의 `logicalFilePath`는 모듈 경로(`db/changelog/{module}/<파일명>.xml`)로 지정한다(V001 등 전환 전 파일은 예전 이력 경로 `db/changelog/<파일명>.xml`을 유지한다)
-- **테스트** — Repository: `@Mock`, Guard/Validator: 익명 Stub. MockK 사용 권장. 테스트 메서드 이름은 백틱 한국어 문장이고 메서드에 `@DisplayName`을 달지 않는다(클래스는 허용)
+- **테스트** — Repository: `@Mock`, Guard/Validator: 익명 Stub. MockK 사용 권장(`relaxed = true` 금지, 필요한 호출만 스텁). 테스트 메서드는 검증을 하나 이상 가진다. 테스트 메서드 이름은 백틱 한국어 문장이고 메서드에 `@DisplayName`을 달지 않는다(클래스는 허용)
 - **스키마 격리** — DataSource는 하나지만 모듈별 schema를 쓴다(`auth`·`audit` iam / `stop` / `reservation` / `content` / `settlement`). Exposed Table은 스키마를 명시한다(`"auth.member"`). 다른 모듈 스키마의 테이블을 조인하지 않는다
 
 ## 검증

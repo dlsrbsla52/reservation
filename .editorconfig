@@ -59,6 +59,19 @@ ktlint_bus_test-method-name = disabled
 ktlint_bus_no-method-display-name = disabled
 ktlint_bus_no-hardcoded-exception-message = disabled
 ktlint_bus_no-requires-new = disabled
+ktlint_bus_transactional-proxy = disabled
+ktlint_bus_no-field-injection = disabled
+ktlint_bus_validation-use-site = disabled
+ktlint_bus_request-body-valid = disabled
+ktlint_bus_controller-contract = disabled
+ktlint_bus_adapter-contract = disabled
+ktlint_bus_no-swallowed-broad-catch = disabled
+ktlint_bus_no-run-catching = disabled
+ktlint_bus_base-enum = disabled
+ktlint_bus_table-schema = disabled
+ktlint_bus_no-relaxed-mock = disabled
+ktlint_bus_test-has-assertion = disabled
+# 범위 없이 전 모듈 main·test에 켜는 규칙: entity-factory-name, no-jvm-interop, no-synchronized, no-not-null-assertion
 
 # 주석 정책: common·auth-contract는 공유 라이브러리라 설명 주석을 유지한다
 [modules/{app,iam,stop,reservation,content,settlement,campaign}/src/**.kt]
@@ -67,7 +80,19 @@ ktlint_bus_comment-policy = enabled
 [modules/*/src/test/**.kt]
 ktlint_bus_test-method-name = enabled
 ktlint_bus_no-method-display-name = enabled
+ktlint_bus_no-relaxed-mock = enabled
+ktlint_bus_test-has-assertion = enabled
 
 [modules/*/src/main/**.kt]
 ktlint_bus_no-hardcoded-exception-message = enabled
 ktlint_bus_no-requires-new = enabled
+ktlint_bus_transactional-proxy = enabled
+ktlint_bus_no-field-injection = enabled
+ktlint_bus_validation-use-site = enabled
+ktlint_bus_request-body-valid = enabled
+ktlint_bus_controller-contract = enabled
+ktlint_bus_adapter-contract = enabled
+ktlint_bus_no-swallowed-broad-catch = enabled
+ktlint_bus_no-run-catching = enabled
+ktlint_bus_base-enum = enabled
+ktlint_bus_table-schema = enabled

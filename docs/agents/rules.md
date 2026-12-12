@@ -7,7 +7,7 @@ AGENTS.md의 규칙 중 기계가 판정할 수 있는 것을 빌드와 hook으�
 | 층 | 도구 | 위치 | 실행 |
 |---|---|---|---|
 | 컴파일러 | 예외 클래스에 `message` 파라미터가 없다 | `modules/common/.../exceptions` | `compileKotlin` |
-| 바이트코드 | forbiddenapis 3.11 | `lint/forbidden-apis*.txt` | `forbiddenApisMain`·`forbiddenApisTest` (`check`에 포함) |
+| 바이트코드 | forbiddenapis 3.11 + 내장 시그니처(main) | `lint/forbidden-apis*.txt` | `forbiddenApisMain`·`forbiddenApisTest` (`check`에 포함) |
 | 소스 | ktlint 1.8.0 + bus 규칙 | `lint/ktlint-rules`, `.editorconfig` | `ktlintCheck-<module>` (`check`에 포함), `ktlintFormat` |
 | 구조 | 아키텍처 테스트 | `modules/app/src/test/.../architecture`, `AdminControllerAuthorizeCoverageTest` | `test` |
 | hook | Stop·PreToolUse·PostToolUse | `.claude/hooks/` (Claude `.claude/settings.json`, Codex `.codex/hooks.json`) | Claude Code, Codex |
@@ -27,6 +27,27 @@ AGENTS.md의 규칙 중 기계가 판정할 수 있는 것을 빌드와 hook으�
 | `bus:no-method-display-name` | 메서드의 `@DisplayName`(클래스는 허용) | 전 모듈 test | ktlint | 어노테이션 삭제 |
 | `bus:entity-factory-name` | `*EntityClass` companion의 `of`·`from`·`newInstance` | 전 모듈 | ktlint | 없음 |
 | `bus:no-requires-new` | `REQUIRES_NEW`·`PROPAGATION_REQUIRES_NEW` 참조(import 줄은 제외하고 쓴 곳만) | 전 모듈 main | ktlint | 없음 |
+| `bus:NoJackson2` | `com.fasterxml.jackson.{databind,core,module,datatype,dataformat}.**` 참조. 어노테이션 패키지는 Jackson 3도 써서 허용 | 전 모듈 main·test | forbiddenapis | 없음 |
+| `bus:NoJavax` | `javax.{servlet,validation,persistence,transaction}.**` 참조 | 전 모듈 main·test | forbiddenapis | 없음 |
+| `bus:NoRestTemplate` | `RestTemplate`·`RestTemplateBuilder` 참조 | 전 모듈 main·test | forbiddenapis | 없음 |
+| `bus:NoOptional` | `java.util.Optional` 참조(Optional을 돌려주는 라이브러리 메서드 호출 포함) | 전 모듈 main | forbiddenapis | 없음 |
+| `bus:NoValueInjection` | `@Value` 사용. 설정은 `@ConfigurationProperties` data class로 받는다 | 전 모듈 main | forbiddenapis | 없음 |
+| forbiddenapis 내장 | `jdk-unsafe`(기본 로케일·타임존·charset 의존: `OffsetDateTime.now()`, `String.format`, `DateTimeFormatter.ofPattern(String)` 등), `jdk-deprecated`, `jdk-internal`, `jdk-non-portable`, `jdk-system-out`, `jdk-reflection` | 전 모듈 main | forbiddenapis | 없음 |
+| `bus:transactional-proxy` | private 함수의 `@Transactional`, 같은 클래스의 `@Transactional` 메서드를 트랜잭션 없는 메서드에서 호출(이름 기준, 수신자 없음·`this`) | 전 모듈 main | ktlint | 없음 |
+| `bus:no-field-injection` | 프로퍼티의 `@Autowired`·`@Inject`·`@Resource` | 전 모듈 main | ktlint | 없음 |
+| `bus:validation-use-site` | 생성자 `val`·`var` 파라미터의 Bean Validation 어노테이션에 use-site 접두(`@field:`)가 없음 | 전 모듈 main | ktlint | 없음 |
+| `bus:request-body-valid` | `@RequestBody` 파라미터에 `@Valid`·`@Validated`가 없음 | 전 모듈 main | ktlint | 없음 |
+| `bus:controller-contract` | `@RestController`·`@Controller` 클래스의 try-catch, 주 생성자의 `*Repository` 타입, `@*Mapping` 함수의 반환 타입이 `ApiResponse<…>`가 아님 | 전 모듈 main | ktlint | 없음 |
+| `bus:adapter-contract` | `com.media.bus.app.adapter` 패키지의 `@Transactional`, `.repository.` import | 전 모듈 main | ktlint | 없음 |
+| `bus:no-swallowed-broad-catch` | `Exception`·`Throwable`·`RuntimeException`을 잡고 다시 던지지도, 예외 객체를 로그 호출 인자로 넘기지도 않음 | 전 모듈 main | ktlint | 없음 |
+| `bus:no-run-catching` | `runCatching` 호출 | 전 모듈 main | ktlint | 없음 |
+| `bus:base-enum` | enum이 `BaseEnum`을 구현하지 않음(`Result` 구현 enum 제외), 또는 companion에 `fromName`이 없음 | 전 모듈 main | ktlint | 없음 |
+| `bus:table-schema` | `*Table(...)`을 상속한 object의 테이블 이름에 스키마(`.`)가 없음 | 전 모듈 main | ktlint | 없음 |
+| `bus:no-jvm-interop` | `@JvmStatic`·`@JvmField` | 전 모듈 main·test | ktlint | 없음 |
+| `bus:no-synchronized` | `synchronized(...)` 호출, `@Synchronized` | 전 모듈 main·test | ktlint | 없음 |
+| `bus:no-not-null-assertion` | `!!` | 전 모듈 main·test | ktlint | 없음 |
+| `bus:no-relaxed-mock` | `relaxed = true` 인자(`mockk`, `@MockK`). `relaxUnitFun = true`는 허용 | 전 모듈 test | ktlint | 없음 |
+| `bus:test-has-assertion` | `@Test` 계열 메서드에 `assert*`·`verify*`·`coVerify*`·`confirmVerified`·`expect*`·`should*`·`fail*`·`andExpect*` 참조가 없음(같은 파일의 검증 도우미 호출은 인정) | 전 모듈 test | ktlint | 없음 |
 | ktlint 표준 | IntelliJ 스타일(`intellij_idea`). 끈 규칙과 이유는 `.editorconfig`에 있다 | 전 모듈 | ktlint | 있음 |
 
 예외 메시지는 모듈 Result enum에 둔다: `CommonResult`(00000–00299), `AuthResult`(A), `StopResult`(S), `ReservationResult`(R), `ContractResult`(C), `ContentResult`(W), `SettlementResult`(P), `CampaignResult`(G). 디버깅에 필요한 값은 예외가 아니라 log로 남긴다.
@@ -37,6 +58,12 @@ AGENTS.md의 규칙 중 기계가 판정할 수 있는 것을 빌드와 hook으�
 - `app` 어댑터는 제공 모듈의 `entity.enums` import를 허용한다. 금지 대상은 `..repository..` 패키지와 Exposed `Table`·`Entity` 하위 타입이다. (2026-11-21)
 - 포맷 기준은 지금 코드의 다수 스타일이고, 이는 IntelliJ 기본 Kotlin 스타일과 같다. IntelliJ Reformat이 재현하지 못하는 ktlint 규칙(줄 길이 기준 줄바꿈·합치기, trailing comma 강제 등)은 끈다. import 와일드카드는 IntelliJ Optimize Imports(같은 패키지 5개 이상, `java.util.*`)가 정한다.
 - `REQUIRES_NEW`를 금지한다. 바깥 트랜잭션의 DB 연결을 쥔 채 연결을 하나 더 꺼내는데, `TransactionalBulkheadAspect`는 재진입으로 보고 퍼밋을 더 받지 않아 DB 동시 처리 제한(퍼밋 19, 풀 20)이 지키는 연결 수를 넘는다. 감사 로그가 이 방식으로 연결을 하나 더 썼다. 따로 커밋해야 하는 작업은 바깥 트랜잭션이 끝난 뒤 순서대로 부른다. (2026-12-12)
+- Spring 권장 방식과 AI가 자주 틀리는 형태를 규칙으로 옮겼다. (2026-12-13)
+  - `Optional` 금지는 main에만 건다. 테스트는 JDK `HttpClient`(`headers().firstValue`)가 `Optional`을 돌려준다.
+  - 넓은 catch는 허용 파일 목록 대신 "다시 던지거나 예외 객체를 로그에 넘긴다"로 판정한다. fail-open 경로(`StopHoldGate`)도 스택을 남긴다.
+  - relaxed 목 대신 필요한 호출만 스텁한다. `app` 통합 테스트의 Redis 목은 `answerAsEmptyRedis()`(`web/RedisAuditMockTestConfig.kt`)로 빈 Redis처럼 답하게 한다.
+  - 시각은 타임존에 기대는 `now()`(`OffsetDateTime`·`LocalDate` 등)만 내장 시그니처로 막는다. `Instant.now()`는 막지 않는다. `Clock` 주입을 전면 강제할지는 정하지 않았다.
+  - `transactional-proxy`의 자기 호출 판정은 이름 기준이다. 같은 이름의 트랜잭션 없는 오버로드가 있으면 그 이름은 보지 않는다.
 - 주석 정책 도입 시(2026-11-21) 지운 주석은 git 이력에 있다. 운영 절차였던 내용(`StopHoldPostgresIT` 실행 방법)은 `modules/reservation/AGENTS.md`로 옮겼다.
 
 ## AI 우회 방지
@@ -62,7 +89,7 @@ AGENTS.md의 규칙 중 기계가 판정할 수 있는 것을 빌드와 hook으�
 4. 메시지를 "규칙 ID, 대신 할 것, 참고 파일"로 쓰고 위반 예제로 테스트한다(`lint/ktlint-rules/src/test`).
 5. 기존 코드 위반은 묵인 목록(baseline)에 넣지 않고 고친다. AI는 주변 코드를 따라 쓴다.
 
-후보: `BaseEnum`+`fromName` 아키텍처 테스트, 엔드포인트·권한 스냅샷 테스트, 로거 선언 형태(`private val log = LoggerFactory.getLogger(javaClass)`), compose 비밀값 기본값 금지.
+후보: 엔드포인트·권한 스냅샷 테스트, `Clock` 주입 강제, 컴파일 경고를 오류로(`allWarningsAsErrors`), 테스트 약화 감지 hook, 로거 선언 형태(`private val log = LoggerFactory.getLogger(javaClass)`), compose 비밀값 기본값 금지.
 
 ## 원복
 
