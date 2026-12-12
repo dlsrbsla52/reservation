@@ -21,7 +21,7 @@ import java.sql.DriverManager
 import java.sql.SQLException
 import java.util.*
 
-/** 정류장 표준 ID 정리 changelog(V005 중복 정리, V006 키 칸) 검증 (실제 PostgreSQL 필요, 기본 비활성) */
+/** 정류장 표준 ID 정리 changelog(V005 중복 정리, V006 키 칸, V007 ars_no 형식) 검증 (실제 PostgreSQL 필요, 기본 비활성) */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @EnabledIfEnvironmentVariable(named = "STOP_IT_JDBC_URL", matches = ".+")
 @DisplayName("정류장 표준 ID 정리 changelog PostgreSQL 검증")
@@ -151,6 +151,62 @@ class StopKeyNormalizationPostgresIT {
     }
 
     @Test
+    fun `5자리가 아닌 ars_no INSERT 는 V007 CHECK 로 실패하고 5자리는 들어간다`() {
+        connect(mainUrl).use {
+            listOf("1234", "123456", "1234a", "", "100000098").forEach { arsNo ->
+                val ex = assertThrows<SQLException> { it.insertKeyedStop(UUID.randomUUID(), "100000098", arsNo) }
+                assertThat(ex.sqlState).isEqualTo("23514")
+                assertThat(ex.message).contains("ck_stop_ars_no_format")
+            }
+
+            it.insertKeyedStop(UUID.randomUUID(), "100000098", "10098")
+            assertThat(it.count("SELECT COUNT(*) FROM stop.stop WHERE stop_id = '100000098' AND ars_no = '10098'")).isEqualTo(1)
+            it.update("DELETE FROM stop.stop WHERE stop_id = '100000098'")
+        }
+    }
+
+    @Test
+    fun `V007 사전 검사는 5자리가 아닌 ars_no 가 있으면 건수를 담아 멈추고 아무것도 바꾸지 않는다`() {
+        val url = freshDatabase("stop_key_it_v007_halt")
+        migrate(url, FULL)
+        rollbackThrough(url, "V007-1")
+        connect(url).use {
+            assertThat(it.count(ARS_NO_CHECK_COUNT_SQL)).isZero()
+            it.insertKeyedStop(UUID.randomUUID(), "100000001", "1234")
+            it.insertKeyedStop(UUID.randomUUID(), "100000002", "")
+            it.insertKeyedStop(UUID.randomUUID(), "100000003", "10003")
+        }
+        val before = connect(url).use { it.strings(KEYED_STOP_SNAPSHOT_SQL) }
+
+        val ex = assertThrows<Exception> { migrate(url, FULL) }
+
+        assertThat(messageChain(ex)).contains("V007 사전 검사 실패", "5자리 숫자가 아닌 값 2건")
+        connect(url).use {
+            assertThat(it.strings(KEYED_STOP_SNAPSHOT_SQL)).containsExactlyInAnyOrderElementsOf(before)
+            assertThat(it.count(ARS_NO_CHECK_COUNT_SQL)).isZero()
+            assertThat(it.count("SELECT COUNT(*) FROM databasechangelog WHERE id LIKE 'V007-%'")).isZero()
+        }
+    }
+
+    @Test
+    fun `V007 을 롤백하면 ars_no CHECK 만 없어지고 다시 적용할 수 있다`() {
+        val url = freshDatabase("stop_key_it_v007_rollback")
+        migrate(url, FULL)
+
+        rollbackThrough(url, "V007-1")
+
+        connect(url).use {
+            assertThat(it.count(ARS_NO_CHECK_COUNT_SQL)).isZero()
+            assertThat(it.count("SELECT COUNT(*) FROM pg_constraint WHERE conname = 'ck_stop_stop_id_format'")).isEqualTo(1)
+            assertThat(it.count("SELECT COUNT(*) FROM databasechangelog WHERE id LIKE 'V007-%'")).isZero()
+        }
+
+        migrate(url, FULL)
+
+        connect(url).use { assertThat(it.count(ARS_NO_CHECK_COUNT_SQL)).isEqualTo(1) }
+    }
+
+    @Test
     fun `stop_id 와 node_id 가 모두 9자리가 아닌 줄이 있으면 사전 검사 1 에서 멈추고 아무것도 바꾸지 않는다`() {
         assertHaltsAtV005("stop_key_it_halt1", "V005 사전 검사 (1) 실패") {
             insertLegacyStop(OLD_A, "10001", "100000001", "정류장 가")
@@ -203,7 +259,7 @@ class StopKeyNormalizationPostgresIT {
         val url = freshDatabase("stop_key_it_rollback")
         migrate(url, FULL)
 
-        connect(url).use { connection -> liquibase(connection, FULL).rollback(V006_CHANGESET_COUNT, "") }
+        rollbackThrough(url, "V006-1")
 
         connect(url).use {
             assertThat(it.strings(columnTypeSql("stop", "node_id"))).containsExactly("character varying")
@@ -214,6 +270,7 @@ class StopKeyNormalizationPostgresIT {
             assertThat(it.strings(columnCommentSql("stop", "node_id"))).containsExactly("노드 ID (NODE_ID, 공공 API 제공)")
             assertThat(it.count("SELECT COUNT(*) FROM pg_constraint WHERE conname = 'ck_stop_stop_id_format'")).isZero()
             assertThat(it.count("SELECT COUNT(*) FROM databasechangelog WHERE id LIKE 'V006-%'")).isZero()
+            assertThat(it.count(ARS_NO_CHECK_COUNT_SQL)).isZero()
         }
 
         migrate(url, FULL)
@@ -233,6 +290,7 @@ class StopKeyNormalizationPostgresIT {
         connect(url).use {
             assertThat(it.count("SELECT COUNT(*) FROM stop.stop_merge_map")).isZero()
             assertThat(it.count("SELECT COUNT(*) FROM pg_constraint WHERE conname = 'ck_stop_stop_id_format'")).isEqualTo(1)
+            assertThat(it.count(ARS_NO_CHECK_COUNT_SQL)).isEqualTo(1)
         }
     }
 
@@ -337,6 +395,17 @@ class StopKeyNormalizationPostgresIT {
         connect(url).use { liquibase(it, changelog).update("") }
     }
 
+    /** [changeSetId]부터 마지막으로 적용한 changeSet까지 적용 역순으로 되돌린다. 뒤에 changelog가 늘어도 개수를 고치지 않는다. */
+    private fun rollbackThrough(url: String, changeSetId: String) {
+        connect(url).use { connection ->
+            val count = connection.count(
+                "SELECT COUNT(*) FROM databasechangelog " +
+                    "WHERE orderexecuted >= (SELECT orderexecuted FROM databasechangelog WHERE id = '$changeSetId')",
+            )
+            liquibase(connection, FULL).rollback(count.toInt(), "")
+        }
+    }
+
     private fun liquibase(connection: Connection, changelog: String): Liquibase {
         val database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
         return Liquibase(changelog, ClassLoaderResourceAccessor(), database)
@@ -375,6 +444,8 @@ class StopKeyNormalizationPostgresIT {
         private const val FULL = "db/changelog/stop/db.changelog-master.xml"
         private const val V006_CHANGESET_COUNT = 4
         private const val STOP_SNAPSHOT_SQL = "SELECT id || '/' || stop_id || '/' || node_id FROM stop.stop"
+        private const val KEYED_STOP_SNAPSHOT_SQL = "SELECT id || '/' || stop_id || '/' || COALESCE(ars_no, '(null)') FROM stop.stop"
+        private const val ARS_NO_CHECK_COUNT_SQL = "SELECT COUNT(*) FROM pg_constraint WHERE conname = 'ck_stop_ars_no_format'"
 
         private val OLD_A: UUID = UUID.fromString("00000000-0000-7000-8000-000000000001")
         private val NEW_A: UUID = UUID.fromString("00000000-0000-7000-8000-000000000002")

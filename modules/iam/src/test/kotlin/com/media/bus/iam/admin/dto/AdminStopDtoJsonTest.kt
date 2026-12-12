@@ -52,12 +52,14 @@ class AdminStopDtoJsonTest {
     }
 
     @Test
-    fun `정류소 등록 요청에서 arsNo 를 빼거나 빈 문자열로 보내면 포트에는 null 로 옮긴다`() {
+    fun `정류소 등록 요청의 arsNo 는 정리하지 않고 받은 그대로 포트로 옮긴다`() {
         val omitted = """{"stopId":"110000669","stopName":"강남역","xCrd":"127.0","yCrd":"37.5","stopsType":"ROADSIDE_TIMED"}"""
         val blank = """{"stopId":"110000669","stopName":"강남역","xCrd":"127.0","yCrd":"37.5","arsNo":" ","stopsType":"ROADSIDE_TIMED"}"""
+        val padded = """{"stopId":"110000669","stopName":"강남역","xCrd":"127.0","yCrd":"37.5","arsNo":" 11833 ","stopsType":"ROADSIDE_TIMED"}"""
 
         assertThat(mapper.readValue(omitted, CreateSimpleStopRequest::class.java).toPortRequest().arsNo).isNull()
-        assertThat(mapper.readValue(blank, CreateSimpleStopRequest::class.java).toPortRequest().arsNo).isNull()
+        assertThat(mapper.readValue(blank, CreateSimpleStopRequest::class.java).toPortRequest().arsNo).isEqualTo(" ")
+        assertThat(mapper.readValue(padded, CreateSimpleStopRequest::class.java).toPortRequest().arsNo).isEqualTo(" 11833 ")
     }
 
     private fun stopInfo(arsNo: String?): StopInfo {

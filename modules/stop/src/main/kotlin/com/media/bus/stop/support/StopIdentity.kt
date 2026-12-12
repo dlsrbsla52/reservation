@@ -6,8 +6,11 @@ import com.media.bus.stop.result.StopResult
 /** 정류장 식별 값(9자리 표준 정류소 ID, 5자리 정류장 번호 ARS)의 형식 판별 */
 object StopIdentity {
 
-    private val STANDARD_STOP_ID = Regex("[0-9]{9}")
-    private val ARS_NO = Regex("[0-9]{5}")
+    const val STANDARD_STOP_ID_PATTERN = "[0-9]{9}"
+    const val ARS_NO_PATTERN = "[0-9]{5}"
+
+    private val STANDARD_STOP_ID = Regex(STANDARD_STOP_ID_PATTERN)
+    private val ARS_NO = Regex(ARS_NO_PATTERN)
 
     /** 9자리 숫자인 표준 정류소 ID인지 확인한다. */
     fun isStandardStopId(value: String): Boolean = STANDARD_STOP_ID.matches(value)
@@ -26,4 +29,7 @@ object StopIdentity {
         if (!isArsNo(value)) throw BusinessException(StopResult.INVALID_ARS_NO)
         return value
     }
+
+    /** 입력받은 정류장 번호를 정리한다. 비었거나 공백뿐이면 null, 아니면 앞뒤 공백을 뺀 값이 5자리여야 하고 아니면 400(S0019)이다. */
+    fun normalizeArsNo(value: String?): String? = value?.trim()?.takeIf { it.isNotEmpty() }?.let(::requireArsNo)
 }

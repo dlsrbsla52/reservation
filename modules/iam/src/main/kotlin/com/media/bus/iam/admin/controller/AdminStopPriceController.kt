@@ -127,7 +127,7 @@ class AdminStopPriceController(
     @Operation(
         summary = "정류소 단건 등록",
         description = "정류소를 수기로 단건 등록합니다. stopId는 9자리 표준 정류소 ID(아니면 400 S0018), " +
-            "arsNo는 5자리 정류장 번호이며 생략할 수 있다(형식이 다르면 400 S0019). 같은 stopId가 있으면 409 S0009.",
+            "arsNo는 5자리 정류장 번호이며 생략하거나 빈 문자열로 보낼 수 있다(형식이 다르면 400 S0019). 같은 stopId가 있으면 409 S0009.",
     )
     @Authorize(categories = [MemberCategory.ADMIN], permissions = [Permission.WRITE])
     @PostMapping("/simple")

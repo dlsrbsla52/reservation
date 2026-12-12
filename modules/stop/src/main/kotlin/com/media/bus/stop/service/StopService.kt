@@ -25,14 +25,14 @@ class StopService(
     private val stopCommandGuard: StopCommandGuard,
 ) {
 
-    /** 정류소 단건 수기 등록 (등록자 id 직접 지정). `stopId`는 9자리 표준 정류소 ID, `arsNo`는 5자리이거나 null. */
+    /** 정류소 단건 수기 등록 (등록자 id 직접 지정). `stopId`는 9자리 표준 정류소 ID, `arsNo`는 비었거나 공백뿐이면 null로 저장하고 아니면 5자리여야 한다. */
     @Transactional
     fun createOneStop(registeredById: UUID, request: SimpleStopCreateRequest) {
         InputValidator.validate(request)
         StopIdentity.requireStandardStopId(request.stopId)
-        request.arsNo?.let(StopIdentity::requireArsNo)
-        stopCommandGuard.validateNotDuplicate(request.stopId)
-        StopEntity.createFromRequest(request, registeredById)
+        val normalized = request.copy(arsNo = StopIdentity.normalizeArsNo(request.arsNo))
+        stopCommandGuard.validateNotDuplicate(normalized.stopId)
+        StopEntity.createFromRequest(normalized, registeredById)
     }
 
     /** pk, stopId, arsNo, stopName 중 하나의 기준으로 정류소 조회. */

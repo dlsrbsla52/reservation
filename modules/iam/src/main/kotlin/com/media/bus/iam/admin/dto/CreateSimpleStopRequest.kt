@@ -8,9 +8,7 @@ import jakarta.validation.constraints.Size
 
 @Schema(description = "정류소 단건 수기 등록 요청")
 data class CreateSimpleStopRequest(
-    @field:NotBlank
-    @field:Size(max = 50)
-    @param:Schema(description = "표준 정류소 ID (9자리 숫자). 형식이 다르면 400 S0018", example = "110000669")
+    @param:Schema(description = "표준 정류소 ID (9자리 숫자). 비었거나 형식이 다르면 400 S0018", example = "110000669")
     val stopId: String,
 
     @field:NotBlank
@@ -30,9 +28,8 @@ data class CreateSimpleStopRequest(
     @get:Schema(description = "위도 WGS84", example = "37.6472686")
     val yCrd: String,
 
-    @field:Size(max = 50)
     @param:Schema(
-        description = "정류장 번호(ARS, 5자리 숫자). 생략하거나 빈 문자열이면 비워 둔다. 형식이 다르면 400 S0019",
+        description = "정류장 번호(ARS, 5자리 숫자). 생략하거나 빈 문자열·공백이면 비워 두고 앞뒤 공백은 뺀다. 형식이 다르면 400 S0019",
         example = "11833",
         nullable = true,
     )
@@ -42,13 +39,13 @@ data class CreateSimpleStopRequest(
     @param:Schema(description = "정류소 유형", example = "ROADSIDE_TIMED")
     val stopsType: String,
 ) {
-    /** `StopAdminPort` 입력으로 변환한다. 빈 정류장 번호는 null로 보낸다. */
+    /** `StopAdminPort` 입력으로 변환한다. 정류장 키의 정리·형식 검증은 stop 진입점이 하므로 받은 값을 그대로 보낸다. */
     fun toPortRequest() = SimpleStopCreateRequest(
         stopId = stopId,
         stopName = stopName,
         xCrd = xCrd,
         yCrd = yCrd,
-        arsNo = arsNo?.trim()?.takeIf { it.isNotEmpty() },
+        arsNo = arsNo,
         stopsType = stopsType,
     )
 }

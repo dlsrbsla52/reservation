@@ -6,8 +6,8 @@
 
 ## 현재 구현 상태
 
-- [x] 정류소 단건 수기 등록 (`POST /api/v1/admin/stop/simple`, iam 관리자 API → `StopAdminPort`)
-- [x] 정류소 조회 (`GET /api/v1/stop`) — pk/stopId/stopName 기준
+- [x] 정류소 단건 수기 등록 (`POST /api/v1/admin/stop/simple`, iam 관리자 API → `StopAdminPort`) — `stopId`는 9자리 표준 정류소 ID(아니면 400 `S0018`), `arsNo`는 5자리 정류장 번호이고 생략하거나 비울 수 있다(아니면 400 `S0019`)
+- [x] 정류소 조회 (`GET /api/v1/stop`) — pk(UUID) → stopId(9자리 표준 정류소 ID, 단건) → arsNo(5자리 정류장 번호, 겹칠 수 있어 여러 건) → stopName(이름 전방 일치) 순으로 먼저 있는 기준. 없으면 keyword·stopsType 목록(페이지)
 - [x] 정류소 변경 이력 기록 (`stop_update_history`)
 - [x] 서울시 공공 API 연동 기본 구조 (`SeoulBusApiClient`)
 - [x] 모듈 간 조회·관리 포트 (`StopLookupPort`·`StopAdminPort`)와 app 어댑터
