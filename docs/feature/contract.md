@@ -10,6 +10,7 @@
 - [x] 계약 엔티티 (`contract`, `contract_detail`) 및 Liquibase 스키마
 - [x] 계약 갱신 체인 구조 (`previous_contract_id`)
 - [x] 자동 갱신 플래그 (`auto_renewal`)
+- [x] 판매 조건 판(적용 시작일 이력)과 금액 계산기 — 정책 문서 3.2절·5장. 관리자 API `GET·POST /api/v1/admin/contract/pricing-policies`, `DELETE /api/v1/admin/contract/pricing-policies/{policyId}`(ADMIN_MASTER + MANAGE). 계약 생성에 적용하는 일은 묶음 계약 작업에서 한다
 - [ ] 계약 조회, 갱신, 취소 API
 
 ---

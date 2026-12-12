@@ -1,6 +1,7 @@
 package com.media.bus.app.web
 
 import com.media.bus.iam.admin.dto.CreateAdminContractRequest
+import com.media.bus.iam.admin.dto.CreateContractPricingPolicyRequest
 import com.media.bus.iam.port.dto.content.*
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -9,6 +10,7 @@ import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping
 import tools.jackson.databind.json.JsonMapper
+import java.time.LocalDate
 import kotlin.reflect.KClass
 import kotlin.reflect.full.primaryConstructor
 
@@ -65,6 +67,31 @@ class RequestBodyDeserializationTest {
         assertThat(request.contractEndDate).isNull()
         assertThat(request.managerId).isNull()
         assertThat(request.totalAmount).isNull()
+    }
+
+    @Test
+    fun `판매 조건 요청은 날짜와 금액과 할인 구간을 읽는다`() {
+        val request = mapper.readValue(
+            """
+            {
+              "effectiveFrom": "2027-01-01",
+              "shortTermSurchargeMonthly": 12345,
+              "shortTermMaxMonths": 5,
+              "benefitMinMonths": 12,
+              "benefitMaxMonths": 12,
+              "freeDesignChangesPerYear": 3,
+              "terminationNoticeDays": 17,
+              "billingMonthsAfterTermination": 2,
+              "plans": [{"paymentPlan": "MONTHLY", "bonusMonths": 3, "discountTiers": [{"minPaidStops": 3, "discountRate": 3.25}]}]
+            }
+            """.trimIndent(),
+            CreateContractPricingPolicyRequest::class.java,
+        )
+
+        assertThat(request.effectiveFrom).isEqualTo(LocalDate.parse("2027-01-01"))
+        assertThat(request.shortTermSurchargeMonthly).isEqualByComparingTo("12345")
+        assertThat(request.plans.single().discountTiers.single().discountRate).isEqualByComparingTo("3.25")
+        assertThat(request.toPortRequest().plans.single().discountTiers.single().minPaidStops).isEqualTo(3)
     }
 
     @Test
