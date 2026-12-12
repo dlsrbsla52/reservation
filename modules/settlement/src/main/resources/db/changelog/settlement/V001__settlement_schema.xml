@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog logicalFilePath="db/changelog/settlement/V001__settlement_schema.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- V001-1. settlement 스키마. 테이블은 월 정산 실행 작업(V002)에서 만든다 -->
+  <changeSet id="V001-1" author="hig">
+    <sql>CREATE SCHEMA IF NOT EXISTS settlement</sql>
+    <rollback>
+      <sql>DROP SCHEMA IF EXISTS settlement</sql>
+    </rollback>
+  </changeSet>
+
+</databaseChangeLog>

@@ -1,20 +1,15 @@
 package com.media.bus.content.storage
 
 import com.media.bus.common.exceptions.ServiceException
+import com.media.bus.common.storage.ObjectStorageClientFactory
 import com.media.bus.content.result.ContentResult
 import org.slf4j.LoggerFactory
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
-import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
-import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
-import software.amazon.awssdk.core.checksums.RequestChecksumCalculation
-import software.amazon.awssdk.core.checksums.ResponseChecksumValidation
 import software.amazon.awssdk.core.exception.SdkException
-import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.s3.S3Client
-import software.amazon.awssdk.services.s3.S3Configuration
 import software.amazon.awssdk.services.s3.model.Delete
 import software.amazon.awssdk.services.s3.model.DeleteObjectsRequest
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest
@@ -24,7 +19,6 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest
 import software.amazon.awssdk.services.s3.model.S3Exception
 import software.amazon.awssdk.services.s3.presigner.S3Presigner
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest
-import java.net.URI
 import java.time.OffsetDateTime
 import java.time.ZoneId
 
@@ -35,32 +29,11 @@ class ContentStorage(private val properties: ContentStorageProperties) {
 
     private val log = LoggerFactory.getLogger(ContentStorage::class.java)
 
-    private val credentials by lazy {
-        StaticCredentialsProvider.create(AwsBasicCredentials.create(properties.accessKey, properties.secretKey))
-    }
+    private val credentials by lazy { ObjectStorageClientFactory.credentialsProvider(properties) }
 
-    private val client: S3Client by lazy {
-        S3Client.builder()
-            .region(Region.of(properties.region))
-            .endpointOverride(URI.create(properties.endpoint))
-            .credentialsProvider(credentials)
-            .forcePathStyle(properties.pathStyle)
-            .requestChecksumCalculation(RequestChecksumCalculation.WHEN_REQUIRED)
-            .responseChecksumValidation(ResponseChecksumValidation.WHEN_REQUIRED)
-            .overrideConfiguration {
-                it.apiCallTimeout(properties.apiCallTimeout).apiCallAttemptTimeout(properties.apiCallAttemptTimeout)
-            }
-            .build()
-    }
+    private val client: S3Client by lazy { ObjectStorageClientFactory.createClient(properties, credentials) }
 
-    private val presigner: S3Presigner by lazy {
-        S3Presigner.builder()
-            .region(Region.of(properties.region))
-            .endpointOverride(URI.create(properties.browserEndpoint))
-            .credentialsProvider(credentials)
-            .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(properties.pathStyle).build())
-            .build()
-    }
+    private val presigner: S3Presigner by lazy { ObjectStorageClientFactory.createPresigner(properties, credentials) }
 
     val maxUploadBytes: Long
         get() = properties.maxUploadBytes
@@ -76,7 +49,10 @@ class ContentStorage(private val properties: ContentStorageProperties) {
             .build()
         val presigned = storageCall {
             presigner.presignPutObject(
-                PutObjectPresignRequest.builder().signatureDuration(properties.uploadExpiry).putObjectRequest(put).build(),
+                PutObjectPresignRequest.builder()
+                    .signatureDuration(ObjectStorageClientFactory.signatureDuration(credentials, properties.uploadExpiry))
+                    .putObjectRequest(put)
+                    .build(),
             )
         }
         return PresignedUpload(

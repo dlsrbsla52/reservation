@@ -18,8 +18,9 @@ import com.media.bus.iam.auth.entity.*
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.MemberTable
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
-import com.media.bus.reservation.contract.entity.ContractDetailTable
-import com.media.bus.reservation.contract.entity.ContractTable
+import com.media.bus.iam.sales.entity.*
+import com.media.bus.iam.sales.service.SalesCalendar
+import com.media.bus.reservation.contract.entity.*
 import com.media.bus.reservation.reservation.entity.ReservationConsultationTable
 import com.media.bus.reservation.reservation.entity.ReservationEntity
 import com.media.bus.reservation.reservation.entity.ReservationTable
@@ -54,6 +55,7 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.util.*
 
 /** 누가 무엇을 했는지 감사 로그에 남고, 개인정보 원문은 남지 않는지 실제 요청과 DB로 확인한다 */
@@ -90,7 +92,9 @@ class AdminAuditLogTest {
             SchemaUtils.create(
                 MemberTable, RoleTable, PermissionTable, MemberRoleTable, RolePermissionTable, ManagerCommissionTable,
                 CommissionRateHistoryTable, AuditLogTable, ReservationTable, ReservationConsultationTable, ContractTable,
-                ContractDetailTable, StopTable, StopPriceTable, InquiryTable,
+                ContractDetailTable, StopTable, StopPriceTable, InquiryTable, ContractPricingPolicyTable,
+                ContractPricingPlanRuleTable, ContractPricingDiscountTierTable, SalesAgencyTable, SellerTypePeriodTable,
+                CommissionRateTableTable, CommissionPremiumDistrictVersionTable, CommissionPremiumDistrictTable, SalesAgencyRateTable,
             )
             val member = MemberEntity.create(
                 loginId, passwordEncoder.encode(PASSWORD)!!, "$loginId@example.com", "01012345678", null, "홍길동",
@@ -317,6 +321,199 @@ class AdminAuditLogTest {
         }
     }
 
+    @Nested
+    @DisplayName("계약 판매 조건")
+    inner class PricingPolicy {
+
+        private val effectiveFrom = LocalDate.now(ZoneId.of("Asia/Seoul")).plusDays(500L + Random().nextInt(20_000))
+
+        private fun body(firstTierMin: Int = 1) = """{"effectiveFrom":"$effectiveFrom","shortTermSurchargeMonthly":12345,
+            "shortTermMaxMonths":5,"benefitMinMonths":12,"benefitMaxMonths":12,"freeDesignChangesPerYear":3,
+            "terminationNoticeDays":17,"billingMonthsAfterTermination":2,"plans":[
+            {"paymentPlan":"MONTHLY","bonusMonths":3,"discountTiers":[{"minPaidStops":$firstTierMin,"discountRate":0},
+              {"minPaidStops":3,"discountRate":3}]},
+            {"paymentPlan":"LUMP_SUM","bonusMonths":5,"discountTiers":[{"minPaidStops":1,"discountRate":11}]}]}"""
+
+        @Test
+        fun `판매 조건 판을 등록하고 지우면 판과 등록한 값을 남긴다`() {
+            val created = admin("POST", "/contract/pricing-policies", body())
+            assertOk(created)
+            val id = jsonMapper.readTree(created.body()).path("data").path("id").asString()
+
+            assertOk(admin("DELETE", "/contract/pricing-policies/$id"))
+
+            val rows = myRows()
+            assertThat(rows.map { it.action }).containsExactly("CONTRACT_PRICING_POLICY_CREATE", "CONTRACT_PRICING_POLICY_DELETE")
+            assertThat(rows).allMatch { it.targetId == id }
+            assertThat(rows).allMatch { it.detail.path("effectiveFrom").asString() == effectiveFrom.toString() }
+            assertThat(rows[0].detail.path("terminationNoticeDays").asInt()).isEqualTo(17)
+            assertThat(rows[1].detail.path("plans").toNodeList().map { it.path("paymentPlan").asString() }).containsExactly("MONTHLY", "LUMP_SUM")
+            assertThat(rows[1].detail.path("plans").path(0).path("discountTiers").toNodeList().map { it.path("minPaidStops").asInt() })
+                .containsExactly(1, 3)
+            assertThat(rows[0].detail).describedAs("등록과 삭제 기록의 값 형식이 같다").isEqualTo(rows[1].detail)
+            assertThat(rows[0].detail.path("shortTermSurchargeMonthly").asString()).isEqualTo("12345.00")
+        }
+
+        @Test
+        fun `등록하지 못하면 기록하지 않는다`() {
+            assertThat(admin("POST", "/contract/pricing-policies", body(firstTierMin = 2)).statusCode()).isEqualTo(400)
+
+            assertThat(myRows()).isEmpty()
+        }
+    }
+
+    @Nested
+    @DisplayName("판매자·수수료 요율")
+    inner class SalesCommission {
+
+        private val start = LocalDate.now(SalesCalendar.ZONE).plusDays(1000L + kotlin.random.Random.nextLong(100_000))
+
+        @Test
+        fun `대행사를 등록하고 수정하면 등록 값과 같은 키의 전후 이름·상태를 남긴다`() {
+            val name = "대행사-${UUID.randomUUID().toString().take(8)}"
+            val created = admin("POST", "/sales/agency", """{"name":"$name"}""")
+            val id = jsonMapper.readTree(created.body()).path("data").path("id").asString()
+
+            assertThat(created.statusCode()).describedAs(created.body()).isEqualTo(201)
+            assertOk(admin("PUT", "/sales/agency/$id", """{"name":"$name-2","status":"INACTIVE"}"""))
+            assertOk(admin("PUT", "/sales/agency/$id", """{"name":"$name-2","status":"INACTIVE"}"""))
+
+            val rows = myRows()
+            assertThat(rows.map { it.action }).containsExactly("SALES_AGENCY_CREATE", "SALES_AGENCY_CHANGE")
+            assertThat(rows).allMatch { it.targetId == id }
+            assertThat(rows[0].keys()).containsExactlyInAnyOrder("name", "status")
+            assertThat(rows[1].detail.path("before").propertyNames()).containsExactlyInAnyOrderElementsOf(rows[0].keys())
+            assertThat(rows[0].value("status")).isEqualTo("ACTIVE")
+            assertThat(rows[1].before("name") to rows[1].after("name")).isEqualTo(name to "$name-2")
+            assertThat(rows[1].before("status") to rows[1].after("status")).isEqualTo("ACTIVE" to "INACTIVE")
+        }
+
+        @Test
+        fun `판매자 유형 기간을 넣으면 새 기간 값과 자동으로 끝낸 이전 기간의 id와 종료일을 그 기간을 대상으로 남긴다`() {
+            val seller = saveSeller()
+
+            val first = admin("POST", "/sales/seller/$seller/type", """{"sellerType":"INCENTIVE","effectiveFrom":"$start"}""")
+            val second = admin("POST", "/sales/seller/$seller/type", """{"sellerType":"SALARIED","effectiveFrom":"${start.plusDays(10)}"}""")
+            assertThat(admin("POST", "/sales/seller/$seller/type", """{"sellerType":"INCENTIVE","effectiveFrom":"$start"}""").statusCode())
+                .isEqualTo(409)
+
+            val firstId = dataId(first)
+            val secondId = dataId(second)
+            val rows = myRows()
+            assertThat(rows.map { it.action }).containsExactly("SELLER_TYPE_ADD", "SELLER_TYPE_ADD")
+            assertThat(rows.map { it.targetId }).containsExactly(firstId, secondId)
+            assertThat(rows.map { it.value("id") }).containsExactly(firstId, secondId)
+            assertThat(rows).allMatch { it.value("memberId") == seller.toString() }
+            assertThat(rows[0].value("sellerType") to rows[0].value("closedPeriodId")).isEqualTo("INCENTIVE" to null)
+            assertThat(rows[1].value("sellerType") to rows[1].value("effectiveFrom")).isEqualTo("SALARIED" to start.plusDays(10).toString())
+            assertThat(rows[1].value("closedPeriodId") to rows[1].value("closedPeriodTo")).isEqualTo(firstId to start.plusDays(9).toString())
+        }
+
+        @Test
+        fun `판매자 유형 기간을 취소하면 취소한 기간 값과 다시 연 이전 기간의 id와 비운 종료일을 남기고 거절된 취소는 남기지 않는다`() {
+            val seller = saveSeller()
+            val first = admin("POST", "/sales/seller/$seller/type", """{"sellerType":"INCENTIVE","effectiveFrom":"$start"}""")
+            val second = admin("POST", "/sales/seller/$seller/type", """{"sellerType":"SALARIED","effectiveFrom":"${start.plusDays(10)}"}""")
+            val firstId = dataId(first)
+            val secondId = dataId(second)
+
+            val notLast = admin("DELETE", "/sales/seller/$seller/type/$firstId")
+            val cancelled = admin("DELETE", "/sales/seller/$seller/type/$secondId")
+
+            assertThat(notLast.statusCode() to jsonMapper.readTree(notLast.body()).path("code").asString()).isEqualTo(409 to "A0045")
+            assertOk(cancelled)
+            val data = jsonMapper.readTree(cancelled.body()).path("data")
+            assertThat(data.path("cancelled").path("id").asString()).isEqualTo(secondId)
+            assertThat(data.path("reopened").path("id").asString()).isEqualTo(firstId)
+            assertThat(data.path("reopened").has("effectiveTo")).describedAs(cancelled.body()).isFalse()
+            val rows = myRows()
+            assertThat(rows.map { it.action }).containsExactly("SELLER_TYPE_ADD", "SELLER_TYPE_ADD", "SELLER_TYPE_CANCEL")
+            val cancel = rows[2]
+            assertThat(cancel.targetId to cancel.value("id")).isEqualTo(secondId to secondId)
+            assertThat(cancel.value("memberId") to cancel.value("sellerType")).isEqualTo(seller.toString() to "SALARIED")
+            assertThat(cancel.value("reopenedPeriodId") to cancel.value("reopenedPeriodTo")).isEqualTo(firstId to start.plusDays(9).toString())
+        }
+
+        @Test
+        fun `판매자 유형 기간의 등록과 취소는 detail 키 집합이 각 형식과 같다`() {
+            val seller = saveSeller()
+            val periodKeys = listOf("id", "memberId", "sellerType", "effectiveFrom", "effectiveTo")
+            val first = admin("POST", "/sales/seller/$seller/type", """{"sellerType":"INCENTIVE","effectiveFrom":"$start"}""")
+            val second = admin("POST", "/sales/seller/$seller/type", """{"sellerType":"SALARIED","effectiveFrom":"${start.plusDays(10)}"}""")
+            assertOk(admin("DELETE", "/sales/seller/$seller/type/${dataId(second)}"))
+            assertOk(admin("DELETE", "/sales/seller/$seller/type/${dataId(first)}"))
+
+            val rows = myRows()
+            assertThat(rows.map { it.action }).containsExactly("SELLER_TYPE_ADD", "SELLER_TYPE_ADD", "SELLER_TYPE_CANCEL", "SELLER_TYPE_CANCEL")
+            rows.filter { it.action == "SELLER_TYPE_ADD" }.forEach {
+                assertThat(it.keys()).containsExactlyInAnyOrderElementsOf(periodKeys + listOf("closedPeriodId", "closedPeriodTo"))
+            }
+            rows.filter { it.action == "SELLER_TYPE_CANCEL" }.forEach {
+                assertThat(it.keys()).containsExactlyInAnyOrderElementsOf(periodKeys + listOf("reopenedPeriodId", "reopenedPeriodTo"))
+            }
+            assertThat(rows[3].value("reopenedPeriodId") to rows[3].value("reopenedPeriodTo")).isEqualTo(null to null)
+        }
+
+        @Test
+        fun `요율표와 할증 자치구와 대행사 요율을 등록하면 새 판을 대상으로 새 판 값과 대신한 이전 판 id를 남기고 거절된 등록은 남기지 않는다`() {
+            val agency = admin("POST", "/sales/agency", """{"name":"대행사-${UUID.randomUUID().toString().take(8)}"}""")
+            val agencyId = dataId(agency)
+            fun salaried(from: Any, baseRate: String) =
+                """{"sellerType":"SALARIED","effectiveFrom":"$from","baseRate":$baseRate,"premiumRate":2.22,""" +
+                    """"lowTierCount":2,"lowTierRate":0.5,"premiumCountsTowardTier":false}"""
+
+            assertThat(admin("POST", "/commission/rate-table", salaried(start, "1.11")).statusCode()).isEqualTo(201)
+            assertThat(admin("POST", "/commission/rate-table", salaried(start.plusDays(1), "3.33")).statusCode()).isEqualTo(201)
+            assertThat(admin("POST", "/commission/rate-table", """{"sellerType":"SALARIED","effectiveFrom":"$start","baseRate":1.11,"premiumRate":2.22}""").statusCode())
+                .isEqualTo(400)
+            assertThat(
+                admin("POST", "/commission/premium-district", """{"effectiveFrom":"$start","districts":[{"sidoCode":"SIDO-A","sigunguCode":"GU-1"}]}""")
+                    .statusCode(),
+            ).isEqualTo(201)
+            assertThat(admin("POST", "/commission/agency/$agencyId/rate", """{"rate":1.11,"effectiveFrom":"$start"}""").statusCode()).isEqualTo(201)
+            assertThat(admin("POST", "/commission/agency/$agencyId/rate", """{"rate":2.22,"effectiveFrom":"${start.plusDays(1)}"}""").statusCode())
+                .isEqualTo(201)
+
+            val rows = myRows().filterNot { it.action == "SALES_AGENCY_CREATE" }
+            assertThat(rows.map { it.action }).containsExactly(
+                "COMMISSION_RATE_TABLE_CREATE", "COMMISSION_RATE_TABLE_CREATE", "COMMISSION_PREMIUM_DISTRICT_CREATE",
+                "SALES_AGENCY_RATE_CREATE", "SALES_AGENCY_RATE_CREATE",
+            )
+            assertThat(rows).allMatch { it.targetId != null && it.targetId == it.value("id") }
+            rows.take(2).forEach {
+                assertThat(it.keys()).containsExactlyInAnyOrder(
+                    "id", "sellerType", "effectiveFrom", "revision", "baseRate", "premiumRate",
+                    "lowTierCount", "lowTierRate", "premiumCountsTowardTier", "supersededId",
+                )
+            }
+            assertThat(rows[2].keys()).containsExactlyInAnyOrder("id", "effectiveFrom", "revision", "districts", "supersededId")
+            rows.takeLast(2).forEach {
+                assertThat(it.keys()).containsExactlyInAnyOrder("id", "agencyId", "rate", "effectiveFrom", "revision", "supersededId")
+            }
+            assertThat(rows[1].value("supersededId")).isEqualTo(rows[0].value("id"))
+            assertThat(rows[0].value("revision")).isEqualTo("1")
+            assertThat(rows[1].value("baseRate") to rows[1].value("lowTierCount")).isEqualTo("3.33" to "2")
+            assertThat(rows[1].value("premiumCountsTowardTier")).isEqualTo("false")
+            val districts = rows[2].detail.path("districts").toList().map { "${it.path("sidoCode").asString()}/${it.path("sigunguCode").asString()}" }
+            assertThat(districts).containsExactly("SIDO-A/GU-1")
+            assertThat(rows.takeLast(2)).allMatch { it.value("agencyId") == agencyId }
+            assertThat(rows[3].value("rate") to rows[3].value("supersededId")).isEqualTo("1.11" to null)
+            assertThat(rows[4].value("rate") to rows[4].value("supersededId")).isEqualTo("2.22" to rows[3].value("id"))
+        }
+
+        private fun saveSeller(): UUID = inTransaction {
+            val loginId = "sel_${UUID.randomUUID().toString().take(8)}"
+            val member = MemberEntity.createAdmin(loginId, "encoded", "$loginId@example.com", "01012345678", "판매자")
+            MemberRoleEntity.create(member, role(MemberType.ADMIN_USER))
+            member.id.value
+        }
+
+        private fun dataId(response: HttpResponse<String>): String {
+            assertThat(response.statusCode()).describedAs(response.body()).isEqualTo(201)
+            return jsonMapper.readTree(response.body()).path("data").path("id").asString()
+        }
+    }
+
     private data class AuditRow(
         val actorId: String?,
         val action: String,
@@ -327,6 +524,10 @@ class AdminAuditLogTest {
         fun before(name: String): String? = detail.path("before").path(name).takeUnless { it.isNull }?.asString()
 
         fun after(name: String): String? = detail.path("after").path(name).takeUnless { it.isNull }?.asString()
+
+        fun value(name: String): String? = detail.path(name).takeUnless { it.isNull || it.isMissingNode }?.asString()
+
+        fun keys(): Set<String> = detail.propertyNames().toSet()
     }
 
     private fun rows(condition: () -> Op<Boolean>): List<AuditRow> = inTransaction {
@@ -369,4 +570,6 @@ class AdminAuditLogTest {
     private companion object {
         const val PASSWORD = "DummyPass123!"
     }
+
+    private fun JsonNode.toNodeList(): List<JsonNode> = (0 until size()).map { get(it) }
 }

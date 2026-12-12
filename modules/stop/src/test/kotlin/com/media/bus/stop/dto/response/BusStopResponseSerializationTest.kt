@@ -39,13 +39,22 @@ class BusStopResponseSerializationTest {
         assertThat(json).doesNotContain("e+")
     }
 
+    @Test
+    fun `정류장 번호는 arsNo 로 직렬화되고 예전 nodeId 칸은 없다`() {
+        val node = objectMapper.readTree(objectMapper.writeValueAsString(sample()))
+
+        assertThat(node.get("stopId").asText()).isEqualTo("110000669")
+        assertThat(node.get("arsNo").asText()).isEqualTo("11833")
+        assertThat(node.has("nodeId")).isFalse()
+    }
+
     private fun sample() = BusStopResponse(
         id = UUID.randomUUID(),
-        stopId = "11833",
+        stopId = "110000669",
         stopName = "중계역",
         xCrd = "127.0627647",
         yCrd = "37.6472686",
-        nodeId = "110000669",
+        arsNo = "11833",
         stopsType = "ROADSIDE_TIMED",
         createdAt = OffsetDateTime.now(),
         updatedAt = OffsetDateTime.now(),

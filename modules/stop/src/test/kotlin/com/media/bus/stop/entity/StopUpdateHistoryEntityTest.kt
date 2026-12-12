@@ -40,8 +40,8 @@ class StopUpdateHistoryEntityTest {
         val stopId = UUID.randomUUID().toString().take(8)
 
         transaction {
-            val stop = createStop(stopId, "구정류소", "127.0", "37.0", "NODE001", "중앙차로")
-            val updateRow = SeoulBusStopRow(stopId, "신정류소", "127.1", "37.1", "NODE002", "일반차로")
+            val stop = createStop(stopId, "구정류소", "127.0", "37.0", "11001", "중앙차로")
+            val updateRow = SeoulBusStopRow(stopId, "신정류소", "127.1", "37.1", "11002", "일반차로")
 
             val history = StopUpdateHistoryEntity.create(
                 stop = stop,
@@ -52,6 +52,9 @@ class StopUpdateHistoryEntityTest {
                 changeSource = ChangeSource.USER,
             )
 
+            assertThat(history.stopId.value).isEqualTo(stop.id.value)
+            assertThat(history.oldArsNo).isEqualTo("11001")
+            assertThat(history.newArsNo).isEqualTo("11002")
             assertThat(history.oldStopName).isEqualTo("구정류소")
             assertThat(history.newStopName).isEqualTo("신정류소")
             assertThat(history.oldStopsType).isEqualTo(StopType.CENTER_LANE)
@@ -69,8 +72,8 @@ class StopUpdateHistoryEntityTest {
         val stopId = UUID.randomUUID().toString().take(8)
 
         transaction {
-            val stop = createStop(stopId, "구정류소", "127.0", "37.0", "NODE001", "중앙차로")
-            val updateRow = SeoulBusStopRow(stopId, "신정류소", "127.1", "37.1", "NODE002", "일반차로")
+            val stop = createStop(stopId, "구정류소", "127.0", "37.0", "11001", "중앙차로")
+            val updateRow = SeoulBusStopRow(stopId, "신정류소", "127.1", "37.1", "11002", "일반차로")
 
             val history = stop.applyUpdate(updateRow, ChangeSource.SYSTEM)
 
@@ -81,12 +84,29 @@ class StopUpdateHistoryEntityTest {
     }
 
     @Test
+    fun `공공 API 의 NODE_ID 가 5자리 정류장 번호가 아니게 바뀌면 정류장 번호를 비우고 이력에도 빈 값으로 남긴다`() {
+        val stopId = UUID.randomUUID().toString().take(8)
+
+        transaction {
+            val stop = createStop(stopId, "정류소", "127.0", "37.0", "11001", "중앙차로")
+
+            val history = stop.applyUpdate(SeoulBusStopRow(stopId, "정류소", "127.0", "37.0", "100000001", "중앙차로"), ChangeSource.SYSTEM)
+
+            assertThat(history).isNotNull()
+            assertThat(history?.oldArsNo).isEqualTo("11001")
+            assertThat(history?.newArsNo).isNull()
+            assertThat(stop.arsNo).isNull()
+            assertThat(stop.applyUpdate(SeoulBusStopRow(stopId, "정류소", "127.0", "37.0", "N/A", "중앙차로"), ChangeSource.SYSTEM)).isNull()
+        }
+    }
+
+    @Test
     fun `applyUpdate_변경_없으면_null_반환`() {
         val stopId = UUID.randomUUID().toString().take(8)
 
         transaction {
-            val stop = createStop(stopId, "정류소", "127.0", "37.0", "NODE001", "중앙차로")
-            val sameRow = SeoulBusStopRow(stopId, "정류소", "127.0", "37.0", "NODE001", "중앙차로")
+            val stop = createStop(stopId, "정류소", "127.0", "37.0", "11001", "중앙차로")
+            val sameRow = SeoulBusStopRow(stopId, "정류소", "127.0", "37.0", "11001", "중앙차로")
 
             val history = stop.applyUpdate(sameRow, ChangeSource.SYSTEM)
 
@@ -99,8 +119,8 @@ class StopUpdateHistoryEntityTest {
         val stopId = UUID.randomUUID().toString().take(8)
 
         transaction {
-            val stop = createStop(stopId, "정류소", "127.0", "37.0", "NODE001", "중앙차로")
-            val sameValueRow = SeoulBusStopRow(stopId, "정류소", "127.00000000", "037.0", "NODE001", "중앙차로")
+            val stop = createStop(stopId, "정류소", "127.0", "37.0", "11001", "중앙차로")
+            val sameValueRow = SeoulBusStopRow(stopId, "정류소", "127.00000000", "037.0", "11001", "중앙차로")
 
             val history = stop.applyUpdate(sameValueRow, ChangeSource.SYSTEM)
 
@@ -113,7 +133,7 @@ class StopUpdateHistoryEntityTest {
         val stopId = UUID.randomUUID().toString().take(8)
 
         transaction {
-            assertThatThrownBy { createStop(stopId, "정류소", "127.0", "91.0", "NODE001", "중앙차로") }
+            assertThatThrownBy { createStop(stopId, "정류소", "127.0", "91.0", "11001", "중앙차로") }
                 .isInstanceOf(BusinessException::class.java)
         }
     }
@@ -123,7 +143,7 @@ class StopUpdateHistoryEntityTest {
         val stopId = UUID.randomUUID().toString().take(8)
 
         transaction {
-            assertThatThrownBy { createStop(stopId, "정류소", "N/A", "37.0", "NODE001", "중앙차로") }
+            assertThatThrownBy { createStop(stopId, "정류소", "N/A", "37.0", "11001", "중앙차로") }
                 .isInstanceOf(BusinessException::class.java)
         }
     }

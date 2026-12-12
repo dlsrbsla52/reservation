@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog logicalFilePath="db/changelog/stop/V005_stop_dedupe_standard_id.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- ============================================================
+       V005. 같은 정류장이 두 줄로 들어간 중복을 제자리에서 정리한다
+       - 옛 방향 줄: stop_id 가 9자리가 아니고(ARS) node_id 가 9자리(표준 정류소 ID)
+       - 새 방향 줄: stop_id 가 9자리(표준 정류소 ID)
+       - 옛 방향 줄의 node_id 와 같은 stop_id 를 가진 새 방향 줄이 있으면 짝이다.
+         짝이면 새 방향 줄(UUID)을 남기고 옛 방향 줄을 지운다. 짝이 없으면 두 칸을 맞바꿔 남긴다.
+       - stop 스키마 안만 고친다. 다른 스키마(reservation)의 정류장 UUID 참조는 옮기지 않는다
+       ============================================================ -->
+
+  <!-- V005-1. 지운 줄과 남긴 줄의 짝을 남기는 병합 기록 테이블 -->
+  <changeSet id="V005-1" author="bus">
+    <createTable schemaName="stop" tableName="stop_merge_map"
+                 remarks="정류장 중복 정리 기록. 지운 정류장 UUID가 어느 정류장 UUID로 합쳐졌는지 남긴다">
+      <column name="old_id" type="UUID" remarks="지운 정류장 PK (예전 stop.stop.id)">
+        <constraints primaryKey="true" primaryKeyName="pk_stop_merge_map" nullable="false"/>
+      </column>
+      <column name="new_id" type="UUID" remarks="남긴 정류장 PK (stop.stop.id 논리적 참조)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="standard_stop_id" type="VARCHAR(9)" remarks="두 줄이 함께 가리킨 표준 정류소 ID (9자리)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="merged_at" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="CURRENT_TIMESTAMP"
+              remarks="정리 일시">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+
+    <createIndex indexName="idx_stop_merge_map_new_id" tableName="stop_merge_map" schemaName="stop">
+      <column name="new_id"/>
+    </createIndex>
+  </changeSet>
+
+  <!-- V005-2. 짝 기록 → 단가·단가 이력·변경 이력 이동 → 짝 있는 옛 방향 줄 삭제 → 짝 없는 옛 방향 줄 칸 맞바꿈 → 사후 검사 -->
+  <changeSet id="V005-2" author="bus">
+    <!-- 검사마다 통과하면 'ok', 걸리면 사유와 건수를 돌려준다. 실패 메시지에 처음 걸린 검사가 그대로 나온다 -->
+    <preConditions onFail="HALT">
+      <and>
+        <sqlCheck expectedResult="ok"><![CDATA[
+          SELECT CASE WHEN COUNT(*) = 0 THEN 'ok'
+                      ELSE 'V005 사전 검사 (1) 실패: stop_id·node_id 모두 9자리가 아닌 줄 ' || COUNT(*) || '건. 정리한 뒤 다시 배포하십시오' END
+            FROM stop.stop
+           WHERE stop_id !~ '^[0-9]{9}$'
+             AND node_id !~ '^[0-9]{9}$'
+        ]]></sqlCheck>
+        <sqlCheck expectedResult="ok"><![CDATA[
+          SELECT CASE WHEN COUNT(*) = 0 THEN 'ok'
+                      ELSE 'V005 사전 검사 (2) 실패: 같은 표준 ID(node_id)를 가리키는 옛 방향 줄이 둘 이상인 표준 ID ' || COUNT(*) || '건. 정리한 뒤 다시 배포하십시오' END
+            FROM (SELECT node_id
+                    FROM stop.stop
+                   WHERE stop_id !~ '^[0-9]{9}$'
+                   GROUP BY node_id
+                  HAVING COUNT(*) > 1) d
+        ]]></sqlCheck>
+        <sqlCheck expectedResult="ok"><![CDATA[
+          SELECT CASE WHEN COUNT(*) = 0 THEN 'ok'
+                      ELSE 'V005 사전 검사 (3) 실패: 지울 줄과 남길 줄 모두 단가가 있는 짝 ' || COUNT(*) || '건. 한쪽 단가를 정리한 뒤 다시 배포하십시오' END
+            FROM stop.stop o
+            JOIN stop.stop n ON n.stop_id = o.node_id AND n.stop_id ~ '^[0-9]{9}$'
+            JOIN stop.stop_price po ON po.stop_id = o.id
+            JOIN stop.stop_price pn ON pn.stop_id = n.id
+           WHERE o.stop_id !~ '^[0-9]{9}$'
+        ]]></sqlCheck>
+        <sqlCheck expectedResult="ok"><![CDATA[
+          SELECT CASE WHEN COUNT(*) = 0 THEN 'ok'
+                      ELSE 'V005 사전 검사 (4) 실패: 정류장을 찾을 수 없는 변경 이력 ' || COUNT(*) || '건. 정리한 뒤 다시 배포하십시오' END
+            FROM stop.stop_update_history h
+           WHERE NOT EXISTS (SELECT 1
+                               FROM stop.stop s
+                              WHERE s.stop_id = h.stop_id
+                                 OR s.id::text = h.stop_id)
+        ]]></sqlCheck>
+      </and>
+    </preConditions>
+
+    <comment>같은 표준 정류소 ID를 가리키는 두 줄을 한 줄로 합치고, 짝 없는 옛 방향 줄은 칸을 맞바꾼다. 개발 DB에서 한 번만 도는 정리다. iam V012가 먼저, reservation V004가 나중에 돌므로 V004가 행 수 상한에 걸려 멈춰도 이 정리는 이미 커밋돼 있다. 그때는 stop.stop_merge_map을 보고 수동으로 복구한다(정책 2.5.2, 리뷰 R1)</comment>
+
+    <!-- 예전 JPA가 만든 이력 → stop.stop(stop_id) FK(이름 무작위)가 있는 DB가 있다. 이력 stop_id를 UUID로 바꾸기 전에 없앤다 -->
+    <sql splitStatements="false"><![CDATA[
+      DO $$
+      DECLARE
+        fk record;
+      BEGIN
+        FOR fk IN
+          SELECT conname
+            FROM pg_constraint
+           WHERE conrelid = 'stop.stop_update_history'::regclass
+             AND confrelid = 'stop.stop'::regclass
+             AND contype = 'f'
+        LOOP
+          EXECUTE format('ALTER TABLE stop.stop_update_history DROP CONSTRAINT %I', fk.conname);
+        END LOOP;
+      END $$
+    ]]></sql>
+
+    <sql><![CDATA[
+      INSERT INTO stop.stop_merge_map (old_id, new_id, standard_stop_id)
+      SELECT o.id, n.id, n.stop_id
+        FROM stop.stop o
+        JOIN stop.stop n ON n.stop_id = o.node_id
+       WHERE o.stop_id !~ '^[0-9]{9}$'
+         AND n.stop_id ~ '^[0-9]{9}$'
+    ]]></sql>
+
+    <sql><![CDATA[
+      UPDATE stop.stop_price p
+         SET stop_id = m.new_id
+        FROM stop.stop_merge_map m
+       WHERE p.stop_id = m.old_id
+    ]]></sql>
+
+    <sql><![CDATA[
+      UPDATE stop.stop_price_history h
+         SET stop_id = m.new_id
+        FROM stop.stop_merge_map m
+       WHERE h.stop_id = m.old_id
+    ]]></sql>
+
+    <!-- 옛 방향 줄에서 기록된 이력은 node_id 칸에 표준 ID(9자리)가 들어 있다. 그 시점 정류장 번호(ARS)인 이력 stop_id 로 바꾼다 -->
+    <sql><![CDATA[
+      UPDATE stop.stop_update_history
+         SET old_node_id = CASE WHEN old_node_id !~ '^[0-9]{5}$' THEN stop_id ELSE old_node_id END,
+             new_node_id = CASE WHEN new_node_id !~ '^[0-9]{5}$' THEN stop_id ELSE new_node_id END
+       WHERE stop_id ~ '^[0-9]{5}$'
+         AND (old_node_id !~ '^[0-9]{5}$' OR new_node_id !~ '^[0-9]{5}$')
+    ]]></sql>
+
+    <!-- 이력 stop_id 는 정류장 번호(ARS)·표준 ID·UUID 문자열이 섞여 있다. 모두 남길 줄의 UUID 문자열로 맞춘다 -->
+    <sql><![CDATA[
+      UPDATE stop.stop_update_history h
+         SET stop_id = m.new_id::text
+        FROM stop.stop_merge_map m
+       WHERE h.stop_id = m.old_id::text
+    ]]></sql>
+
+    <sql><![CDATA[
+      UPDATE stop.stop_update_history h
+         SET stop_id = COALESCE(m.new_id, s.id)::text
+        FROM stop.stop s
+        LEFT JOIN stop.stop_merge_map m ON m.old_id = s.id
+       WHERE s.stop_id = h.stop_id
+    ]]></sql>
+
+    <sql><![CDATA[
+      DELETE FROM stop.stop s
+       USING stop.stop_merge_map m
+       WHERE s.id = m.old_id
+    ]]></sql>
+
+    <sql><![CDATA[
+      UPDATE stop.stop
+         SET stop_id    = node_id,
+             node_id    = stop_id,
+             updated_at = CURRENT_TIMESTAMP
+       WHERE stop_id !~ '^[0-9]{9}$'
+    ]]></sql>
+
+    <sql splitStatements="false"><![CDATA[
+      DO $$
+      BEGIN
+        IF EXISTS (SELECT 1 FROM stop.stop WHERE stop_id !~ '^[0-9]{9}$') THEN
+          RAISE EXCEPTION 'V005 사후 검사 실패: 9자리가 아닌 stop_id가 남았습니다';
+        END IF;
+        IF EXISTS (SELECT 1
+                     FROM stop.stop a
+                     JOIN stop.stop b ON a.stop_id = b.node_id AND a.node_id = b.stop_id AND a.id <> b.id) THEN
+          RAISE EXCEPTION 'V005 사후 검사 실패: 칸이 뒤집힌 정류장 쌍이 남았습니다';
+        END IF;
+        IF EXISTS (SELECT 1 FROM stop.stop_price p JOIN stop.stop_merge_map m ON p.stop_id = m.old_id)
+           OR EXISTS (SELECT 1 FROM stop.stop_price_history h JOIN stop.stop_merge_map m ON h.stop_id = m.old_id) THEN
+          RAISE EXCEPTION 'V005 사후 검사 실패: 지운 정류장을 가리키는 단가·단가 이력이 남았습니다';
+        END IF;
+        IF EXISTS (SELECT 1
+                     FROM stop.stop_update_history h
+                    WHERE NOT EXISTS (SELECT 1 FROM stop.stop s WHERE s.id::text = h.stop_id)) THEN
+          RAISE EXCEPTION 'V005 사후 검사 실패: 정류장 UUID로 바꾸지 못한 변경 이력이 남았습니다';
+        END IF;
+      END $$
+    ]]></sql>
+  </changeSet>
+
+</databaseChangeLog>

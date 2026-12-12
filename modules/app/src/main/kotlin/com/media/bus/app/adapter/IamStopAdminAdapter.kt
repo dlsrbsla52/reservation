@@ -26,11 +26,13 @@ class IamStopAdminAdapter(
     private val stopRegisterService: StopRegisterService,
 ) : StopAdminPort {
 
-    override fun getStopByPk(pk: UUID): List<StopInfo> = search(StopSearchCriteria.of(setOf(pk), null, null))
+    override fun getStopByPk(pk: UUID): List<StopInfo> = search(StopSearchCriteria.ByPk(setOf(pk)))
 
-    override fun getStopByStopId(stopId: String): List<StopInfo> = search(StopSearchCriteria.of(null, stopId, null))
+    override fun getStopByStopId(stopId: String): List<StopInfo> = search(StopSearchCriteria.ByStopId(stopId))
 
-    override fun getStopByStopName(stopName: String): List<StopInfo> = search(StopSearchCriteria.of(null, null, stopName))
+    override fun getStopsByArsNo(arsNo: String): List<StopInfo> = search(StopSearchCriteria.ByArsNo(arsNo))
+
+    override fun getStopByStopName(stopName: String): List<StopInfo> = search(StopSearchCriteria.ByStopName(stopName))
 
     override fun getStopsByPks(pks: Collection<UUID>): List<StopInfo> {
         if (pks.isEmpty()) return emptyList()
@@ -93,7 +95,7 @@ class IamStopAdminAdapter(
             stopName = request.stopName,
             xCrd = request.xCrd,
             yCrd = request.yCrd,
-            nodeId = request.nodeId,
+            arsNo = request.arsNo,
             stopsType = parseCode(request.stopsType, "stopsType", StopType::fromName),
         )
         stopService.createOneStop(registeredById, stopRequest)
@@ -119,7 +121,7 @@ class IamStopAdminAdapter(
         stopName = stop.stopName,
         xCrd = stop.xCrd,
         yCrd = stop.yCrd,
-        nodeId = stop.nodeId,
+        arsNo = stop.arsNo,
         stopsType = stop.stopsType,
         createdAt = stop.createdAt,
         updatedAt = stop.updatedAt,

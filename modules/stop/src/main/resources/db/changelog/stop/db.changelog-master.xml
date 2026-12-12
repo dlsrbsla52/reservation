@@ -6,6 +6,14 @@
   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
                       https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
 >
+  <!--
+    정류장 키 정규식. V007 부터의 stop changelog 는 리터럴 대신 ${stop.stopIdPattern}·${stop.arsNoPattern} 을 쓴다.
+    값은 StopIdentity 의 패턴에 ^·$ 를 붙인 것이고 StopChangelogPatternTest 가 일치를 확인한다.
+    이미 적용된 V005·V006 은 체크섬 때문에 리터럴을 그대로 둔다. 값을 바꾸면 쓰는 changeSet 의 체크섬이 바뀐다.
+  -->
+  <property name="stop.stopIdPattern" value="^[0-9]{9}$"/>
+  <property name="stop.arsNoPattern" value="^[0-9]{5}$"/>
+
   <!-- V001: 정류소 테이블 생성 -->
   <include file="/db/changelog/stop/V001_stop_table.xml"/>
 
@@ -17,5 +25,14 @@
 
   <!-- V004: 좌표 컬럼 NUMERIC 전환 + bbox 조회용 복합 인덱스 -->
   <include file="/db/changelog/stop/V004_stop_coordinate_numeric.xml"/>
+
+  <!-- V005: 같은 정류장 두 줄(3월 ARS 방향·7월 9자리 방향)을 제자리에서 한 줄로 정리 + 병합 기록 -->
+  <include file="/db/changelog/stop/V005_stop_dedupe_standard_id.xml"/>
+
+  <!-- V006: stop_id 9자리 제약, node_id → ars_no, 출처 칸, 변경 이력 stop_id UUID 전환 -->
+  <include file="/db/changelog/stop/V006_stop_key_columns.xml"/>
+
+  <!-- V007: ars_no 5자리 CHECK -->
+  <include file="/db/changelog/stop/V007_stop_ars_no_format.xml"/>
 
 </databaseChangeLog>

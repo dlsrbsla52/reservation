@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<databaseChangeLog logicalFilePath="db/changelog/iam/V014__create_commission_rate_tables.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- V014: 수수료 요율 원본. 유형별 요율표, 할증 자치구 목록, 대행사별 요율을 모두 적용 시작일을 가진 판으로 쌓기만 한다(append-only).
+       기준일의 판 = 적용 시작일이 기준일 이하인 것 중 가장 늦은 것. 같은 시작일이면 등록 순번(revision)이 큰 판이 쓰인다.
+       등록 순번은 같은 판 종류의 등록을 직렬화한 뒤(요율표는 유형별, 할증 자치구는 하나의 advisory lock, 대행사 요율은 대행사 행 잠금)
+       같은 시작일의 최대 순번 + 1로 매긴다. 앱 시계(created_at)나 UUID 순서에 기대지 않는다.
+       요율 값은 관리자가 넣는다. 시드를 두지 않는다. -->
+  <changeSet id="V014-1" author="bus">
+    <comment>판매자 유형별 수수료 요율표</comment>
+    <createTable schemaName="auth" tableName="commission_rate_table"
+                 remarks="판매자 유형별 수수료 요율표 판. append-only">
+      <column name="id" type="uuid" remarks="PK (UUID v7)">
+        <constraints primaryKey="true" nullable="false"/>
+      </column>
+      <column name="seller_type" type="varchar(20)" remarks="SALARIED(급여형), INCENTIVE(인센티브형)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="effective_from" type="date" remarks="적용 시작일(한국 날짜, 포함)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="revision" type="int" remarks="같은 시작일 안의 등록 순번(1부터). 큰 판이 쓰인다">
+        <constraints nullable="false"/>
+      </column>
+      <column name="base_rate" type="DECIMAL(5,2)" remarks="기본 요율(%). 급여형은 하위 구간 밖 요율">
+        <constraints nullable="false"/>
+      </column>
+      <column name="premium_rate" type="DECIMAL(5,2)" remarks="할증 자치구 정류장 요율(%)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="low_tier_count" type="int" remarks="급여형 하위 구간 개수. 인센티브형은 NULL"/>
+      <column name="low_tier_rate" type="DECIMAL(5,2)" remarks="급여형 하위 구간 요율(%). 인센티브형은 NULL"/>
+      <column name="premium_counts_toward_tier" type="boolean"
+              remarks="급여형에서 할증 자치구 정류장을 하위 구간 개수·순위에 넣는지. 인센티브형은 NULL"/>
+      <column name="reason" type="varchar(500)" remarks="등록 사유"/>
+      <column name="created_by" type="uuid" remarks="등록한 관리자 회원 ID">
+        <constraints nullable="false"/>
+      </column>
+      <column name="created_at" type="timestamptz" defaultValueComputed="now()" remarks="생성 시각">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <addUniqueConstraint schemaName="auth" tableName="commission_rate_table" columnNames="seller_type, effective_from, revision"
+                         constraintName="uq_commission_rate_table_type_from_revision"/>
+    <sql>
+      ALTER TABLE auth.commission_rate_table
+        ADD CONSTRAINT ck_commission_rate_table_type CHECK (seller_type IN ('SALARIED', 'INCENTIVE')),
+        ADD CONSTRAINT ck_commission_rate_table_revision CHECK (revision &gt;= 1),
+        ADD CONSTRAINT ck_commission_rate_table_rates CHECK (
+          base_rate BETWEEN 0 AND 100
+          AND premium_rate BETWEEN 0 AND 100
+          AND (low_tier_rate IS NULL OR low_tier_rate BETWEEN 0 AND 100)
+          AND (low_tier_count IS NULL OR low_tier_count &gt;= 0)
+        ),
+        ADD CONSTRAINT ck_commission_rate_table_fields CHECK (
+          (seller_type = 'INCENTIVE' AND low_tier_count IS NULL AND low_tier_rate IS NULL AND premium_counts_toward_tier IS NULL)
+          OR (seller_type = 'SALARIED' AND low_tier_count IS NOT NULL AND low_tier_rate IS NOT NULL AND premium_counts_toward_tier IS NOT NULL)
+        )
+    </sql>
+  </changeSet>
+
+  <changeSet id="V014-2" author="bus">
+    <comment>할증 자치구 목록 판과 목록</comment>
+    <createTable schemaName="auth" tableName="commission_premium_district_version"
+                 remarks="할증 자치구 목록의 판. 판 하나가 목록 전체다. append-only">
+      <column name="id" type="uuid" remarks="PK (UUID v7)">
+        <constraints primaryKey="true" nullable="false"/>
+      </column>
+      <column name="effective_from" type="date" remarks="적용 시작일(한국 날짜, 포함)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="revision" type="int" remarks="같은 시작일 안의 등록 순번(1부터). 큰 판이 쓰인다">
+        <constraints nullable="false"/>
+      </column>
+      <column name="reason" type="varchar(500)" remarks="등록 사유"/>
+      <column name="created_by" type="uuid" remarks="등록한 관리자 회원 ID">
+        <constraints nullable="false"/>
+      </column>
+      <column name="created_at" type="timestamptz" defaultValueComputed="now()" remarks="생성 시각">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <addUniqueConstraint schemaName="auth" tableName="commission_premium_district_version" columnNames="effective_from, revision"
+                         constraintName="uq_commission_premium_district_version_from_revision"/>
+    <sql>
+      ALTER TABLE auth.commission_premium_district_version
+        ADD CONSTRAINT ck_commission_premium_district_version_revision CHECK (revision &gt;= 1)
+    </sql>
+
+    <createTable schemaName="auth" tableName="commission_premium_district"
+                 remarks="할증 자치구 판에 든 자치구. 키 형식은 정류장 등급표의 시도·자치구 값과 같다">
+      <column name="id" type="uuid" remarks="PK (UUID v7)">
+        <constraints primaryKey="true" nullable="false"/>
+      </column>
+      <column name="version_id" type="uuid" remarks="할증 자치구 판 ID">
+        <constraints nullable="false" foreignKeyName="fk_commission_premium_district_version"
+                     referencedTableSchemaName="auth" referencedTableName="commission_premium_district_version"
+                     referencedColumnNames="id"/>
+      </column>
+      <column name="sido_code" type="varchar(50)" remarks="시/도 키">
+        <constraints nullable="false"/>
+      </column>
+      <column name="sigungu_code" type="varchar(50)" remarks="자치구(시/군/구) 키">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <addUniqueConstraint schemaName="auth" tableName="commission_premium_district"
+                         columnNames="version_id, sido_code, sigungu_code"
+                         constraintName="uq_commission_premium_district_version_district"/>
+  </changeSet>
+
+  <changeSet id="V014-3" author="bus">
+    <comment>대행사별 고정 수수료율 판</comment>
+    <createTable schemaName="auth" tableName="sales_agency_rate" remarks="대행사별 고정 수수료율 판. append-only">
+      <column name="id" type="uuid" remarks="PK (UUID v7)">
+        <constraints primaryKey="true" nullable="false"/>
+      </column>
+      <column name="agency_id" type="uuid" remarks="대행사 ID">
+        <constraints nullable="false" foreignKeyName="fk_sales_agency_rate_agency"
+                     referencedTableSchemaName="auth" referencedTableName="sales_agency" referencedColumnNames="id"/>
+      </column>
+      <column name="rate" type="DECIMAL(5,2)" remarks="고정 수수료율(%)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="effective_from" type="date" remarks="적용 시작일(한국 날짜, 포함)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="revision" type="int" remarks="같은 시작일 안의 등록 순번(1부터). 큰 판이 쓰인다">
+        <constraints nullable="false"/>
+      </column>
+      <column name="reason" type="varchar(500)" remarks="등록 사유"/>
+      <column name="created_by" type="uuid" remarks="등록한 관리자 회원 ID">
+        <constraints nullable="false"/>
+      </column>
+      <column name="created_at" type="timestamptz" defaultValueComputed="now()" remarks="생성 시각">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <addUniqueConstraint schemaName="auth" tableName="sales_agency_rate" columnNames="agency_id, effective_from, revision"
+                         constraintName="uq_sales_agency_rate_agency_from_revision"/>
+    <sql>
+      ALTER TABLE auth.sales_agency_rate
+        ADD CONSTRAINT ck_sales_agency_rate_range CHECK (rate BETWEEN 0 AND 100),
+        ADD CONSTRAINT ck_sales_agency_rate_revision CHECK (revision &gt;= 1)
+    </sql>
+  </changeSet>
+
+</databaseChangeLog>

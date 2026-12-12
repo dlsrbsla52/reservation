@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog logicalFilePath="db/changelog/stop/V006_stop_key_columns.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- ============================================================
+       V006. 정류장 키 칸 정리
+       - stop_id 는 9자리 표준 정류소 ID만 담는다 (CHECK)
+       - node_id 는 정류장 번호(ARS)를 담는 ars_no 로 바꾼다. 겹칠 수 있으므로 유니크를 걸지 않는다
+       - ars_no 와 변경 이력의 old/new_ars_no 는 5자리 숫자이거나 비어 있다. 5자리가 아닌 값은 비운다
+       - 출처 칸 source 추가 (registered_by_source 와 별개)
+       - stop_update_history.stop_id 를 코드(stop.stop.id 참조)와 같은 UUID 로 바꾼다
+       ============================================================ -->
+
+  <!-- V006-1. stop_id 형식 제약, node_id → ars_no -->
+  <changeSet id="V006-1" author="bus">
+    <preConditions onFail="HALT"
+                   onFailMessage="stop.stop.stop_id 에 9자리 숫자가 아닌 값이 있습니다. V005 정리 결과를 확인하십시오.">
+      <sqlCheck expectedResult="0"><![CDATA[
+        SELECT COUNT(*) FROM stop.stop WHERE stop_id !~ '^[0-9]{9}$'
+      ]]></sqlCheck>
+    </preConditions>
+
+    <renameColumn schemaName="stop" tableName="stop"
+                  oldColumnName="node_id" newColumnName="ars_no" columnDataType="VARCHAR(50)"/>
+
+    <dropNotNullConstraint schemaName="stop" tableName="stop"
+                           columnName="ars_no" columnDataType="VARCHAR(50)"/>
+
+    <!-- 예전 수기 등록은 node_id 형식을 검사하지 않았다(예: 표준 ID를 두 칸에 같이 넣은 줄). 정류장 번호가 아니면 비운다 -->
+    <sql><![CDATA[
+      UPDATE stop.stop
+         SET ars_no = NULL
+       WHERE ars_no !~ '^[0-9]{5}$'
+    ]]></sql>
+
+    <createIndex indexName="idx_stop_ars_no" tableName="stop" schemaName="stop">
+      <column name="ars_no"/>
+    </createIndex>
+
+    <sql><![CDATA[
+      ALTER TABLE stop.stop
+        ADD CONSTRAINT ck_stop_stop_id_format CHECK (stop_id ~ '^[0-9]{9}$')
+    ]]></sql>
+
+    <rollback>
+      <sql>ALTER TABLE stop.stop DROP CONSTRAINT ck_stop_stop_id_format</sql>
+      <dropIndex indexName="idx_stop_ars_no" tableName="stop" schemaName="stop"/>
+      <renameColumn schemaName="stop" tableName="stop"
+                    oldColumnName="ars_no" newColumnName="node_id" columnDataType="VARCHAR(50)"/>
+      <addNotNullConstraint schemaName="stop" tableName="stop"
+                            columnName="node_id" columnDataType="VARCHAR(50)"/>
+    </rollback>
+  </changeSet>
+
+  <!-- V006-2. 출처 칸. 기존 행은 등록 주체로 채운다(SYSTEM → SEOUL_API, USER → MANUAL) -->
+  <changeSet id="V006-2" author="bus">
+    <addColumn schemaName="stop" tableName="stop">
+      <column name="source" type="VARCHAR(20)"
+              remarks="정류장 출처 [SEOUL_API(서울 공공 API), ROUTE_FILE(노선정류소 파일), MANUAL(수기 등록)]"/>
+    </addColumn>
+
+    <sql><![CDATA[
+      UPDATE stop.stop
+         SET source = CASE registered_by_source WHEN 'USER' THEN 'MANUAL' ELSE 'SEOUL_API' END
+    ]]></sql>
+
+    <addNotNullConstraint schemaName="stop" tableName="stop"
+                          columnName="source" columnDataType="VARCHAR(20)"/>
+
+    <rollback>
+      <dropColumn schemaName="stop" tableName="stop" columnName="source"/>
+    </rollback>
+  </changeSet>
+
+  <!-- V006-3. 변경 이력: node_id → ars_no, stop_id VARCHAR → UUID -->
+  <changeSet id="V006-3" author="bus">
+    <preConditions onFail="HALT"
+                   onFailMessage="stop.stop_update_history.stop_id 에 UUID 형식이 아닌 값이 있습니다. V005 정리 결과를 확인하십시오.">
+      <sqlCheck expectedResult="0"><![CDATA[
+        SELECT COUNT(*)
+          FROM stop.stop_update_history
+         WHERE stop_id !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+      ]]></sqlCheck>
+    </preConditions>
+
+    <renameColumn schemaName="stop" tableName="stop_update_history"
+                  oldColumnName="old_node_id" newColumnName="old_ars_no" columnDataType="VARCHAR(50)"/>
+    <renameColumn schemaName="stop" tableName="stop_update_history"
+                  oldColumnName="new_node_id" newColumnName="new_ars_no" columnDataType="VARCHAR(50)"/>
+
+    <sql><![CDATA[
+      ALTER TABLE stop.stop_update_history
+        ALTER COLUMN stop_id TYPE UUID USING stop_id::uuid
+    ]]></sql>
+
+    <!-- 옛 방향 줄의 이력은 V005가 그 시점 ARS로 바꿨다. 그래도 남은 5자리가 아닌 값은 정류장 번호가 아니므로 비운다 -->
+    <sql><![CDATA[
+      UPDATE stop.stop_update_history
+         SET old_ars_no = CASE WHEN old_ars_no ~ '^[0-9]{5}$' THEN old_ars_no END,
+             new_ars_no = CASE WHEN new_ars_no ~ '^[0-9]{5}$' THEN new_ars_no END
+       WHERE old_ars_no !~ '^[0-9]{5}$'
+          OR new_ars_no !~ '^[0-9]{5}$'
+    ]]></sql>
+
+    <rollback>
+      <sql>ALTER TABLE stop.stop_update_history ALTER COLUMN stop_id TYPE VARCHAR(50) USING stop_id::text</sql>
+      <renameColumn schemaName="stop" tableName="stop_update_history"
+                    oldColumnName="new_ars_no" newColumnName="new_node_id" columnDataType="VARCHAR(50)"/>
+      <renameColumn schemaName="stop" tableName="stop_update_history"
+                    oldColumnName="old_ars_no" newColumnName="old_node_id" columnDataType="VARCHAR(50)"/>
+    </rollback>
+  </changeSet>
+
+  <!-- V006-4. 칸 설명을 지금 의미로 고친다 -->
+  <changeSet id="V006-4" author="bus">
+    <setColumnRemarks schemaName="stop" tableName="stop" columnName="stop_id"
+        remarks="표준 정류소 ID (서울시 부여 9자리 숫자). 정류장을 하나로 가리키는 값"/>
+    <setColumnRemarks schemaName="stop" tableName="stop" columnName="ars_no"
+        remarks="정류장 번호(ARS, 5자리). 표시·검색용이며 겹칠 수 있다. 수기 등록은 비울 수 있다"/>
+    <setColumnRemarks schemaName="stop" tableName="stop_update_history" columnName="stop_id"
+        remarks="변경된 정류장 PK (stop.stop.id 논리적 참조)"/>
+    <setColumnRemarks schemaName="stop" tableName="stop_update_history" columnName="old_ars_no"
+        remarks="변경 전 정류장 번호(ARS)"/>
+    <setColumnRemarks schemaName="stop" tableName="stop_update_history" columnName="new_ars_no"
+        remarks="변경 후 정류장 번호(ARS)"/>
+
+    <rollback>
+      <setColumnRemarks schemaName="stop" tableName="stop" columnName="stop_id"
+          remarks="정류소 번호 (STOPS_NO, 공공 API 제공)"/>
+      <setColumnRemarks schemaName="stop" tableName="stop" columnName="ars_no"
+          remarks="노드 ID (NODE_ID, 공공 API 제공)"/>
+      <setColumnRemarks schemaName="stop" tableName="stop_update_history" columnName="stop_id"
+          remarks="변경된 정류소 번호 (STOPS_NO)"/>
+      <setColumnRemarks schemaName="stop" tableName="stop_update_history" columnName="old_ars_no"
+          remarks="변경 전 노드 ID"/>
+      <setColumnRemarks schemaName="stop" tableName="stop_update_history" columnName="new_ars_no"
+          remarks="변경 후 노드 ID"/>
+    </rollback>
+  </changeSet>
+
+</databaseChangeLog>

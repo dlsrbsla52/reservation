@@ -9,6 +9,7 @@ import com.media.bus.stop.entity.enums.StopType
 import com.media.bus.stop.guard.StopCommandGuard
 import com.media.bus.stop.repository.StopPriceRepository
 import com.media.bus.stop.repository.StopRepository
+import com.media.bus.stop.result.StopResult
 import io.mockk.*
 import io.mockk.impl.annotations.InjectMockKs
 import io.mockk.impl.annotations.MockK
@@ -41,15 +42,15 @@ class StopServiceTest {
     @Test
     fun `createOneStop_Guard_호출_후_엔티티_생성_확인`() {
         val memberId = UUID.randomUUID()
-        val request = SimpleStopCreateRequest("123", "테스트정류소", "127.0", "37.0", "NODE001", StopType.CENTER_LANE)
+        val request = SimpleStopCreateRequest("100000123", "테스트정류소", "127.0", "37.0", "10123", StopType.CENTER_LANE)
 
-        justRun { stopCommandGuard.validateNotDuplicate("123") }
+        justRun { stopCommandGuard.validateNotDuplicate("100000123") }
         mockkObject(StopEntity.Companion) {
             every { StopEntity.createFromRequest(request, memberId) } returns mockk()
 
             stopService.createOneStop(memberId, request)
 
-            verify { stopCommandGuard.validateNotDuplicate("123") }
+            verify { stopCommandGuard.validateNotDuplicate("100000123") }
             verify { StopEntity.createFromRequest(request, memberId) }
         }
     }
@@ -57,23 +58,23 @@ class StopServiceTest {
     @Test
     fun `createOneStop_Guard와_Repository_호출_순서_확인`() {
         val memberId = UUID.randomUUID()
-        val request = SimpleStopCreateRequest("999", "마스터정류소", "128.0", "36.0", "NODE999", StopType.VILLAGE_BUS)
+        val request = SimpleStopCreateRequest("100000999", "마스터정류소", "128.0", "36.0", null, StopType.VILLAGE_BUS)
 
-        justRun { stopCommandGuard.validateNotDuplicate("999") }
+        justRun { stopCommandGuard.validateNotDuplicate("100000999") }
         mockkObject(StopEntity.Companion) {
             every { StopEntity.createFromRequest(request, memberId) } returns mockk()
 
             stopService.createOneStop(memberId, request)
 
-            verify { stopCommandGuard.validateNotDuplicate("999") }
+            verify { stopCommandGuard.validateNotDuplicate("100000999") }
             verify { StopEntity.createFromRequest(request, memberId) }
         }
     }
 
     @Test
     fun `getBusStopPage_단가가_배치조회_1회로_매핑되고_미등록은_null`() {
-        val withPrice = stopEntity("11833", "중계역")
-        val withoutPrice = stopEntity("12345", "강남역")
+        val withPrice = stopEntity("110000669", "중계역")
+        val withoutPrice = stopEntity("100000012", "강남역")
         val pks = listOf(withPrice.id.value, withoutPrice.id.value)
 
         every { stopRepository.findListPaged(null, null, 0, 20) } returns listOf(withPrice, withoutPrice)
@@ -120,21 +121,54 @@ class StopServiceTest {
 
     @Test
     fun `getBusStop_식별자_조회에도_단가가_포함된다`() {
-        val stop = stopEntity("11833", "중계역")
+        val stop = stopEntity("110000669", "중계역")
         val pk = stop.id.value
 
-        every { stopRepository.findByStopId("11833") } returns stop
+        every { stopRepository.findByStopId("110000669") } returns stop
         every { stopPriceRepository.findUnitPriceMapByStopIds(listOf(pk)) } returns
             mapOf(pk to BigDecimal("2000.00"))
 
-        val result = stopService.getBusStop(StopSearchCriteria.of(null, "11833", null))
+        val result = stopService.getBusStop(StopSearchCriteria.of(pk = null, stopId = "110000669", arsNo = null, stopName = null))
 
         assertThat(result).hasSize(1)
         assertThat(result[0].unitPrice).isEqualByComparingTo(BigDecimal("2000.00"))
     }
 
+    @Test
+    fun `정류장 번호로 조회하면 같은 번호를 쓰는 정류소를 모두 돌려준다`() {
+        val seoul = stopEntity("109000110", "방학사거리", arsNo = "10195")
+        val gyeonggi = stopEntity("209000202", "경기 정류장", arsNo = "10195")
+        every { stopRepository.findByArsNo("10195") } returns listOf(seoul, gyeonggi)
+        every { stopPriceRepository.findUnitPriceMapByStopIds(any()) } returns emptyMap()
+
+        val result = stopService.getBusStop(StopSearchCriteria.of(pk = null, stopId = null, arsNo = "10195", stopName = null))
+
+        assertThat(result.map { it.stopId }).containsExactly("109000110", "209000202")
+        assertThat(result.map { it.arsNo }).containsOnly("10195")
+        verify(exactly = 0) { stopRepository.findByStopId(any()) }
+    }
+
+    @Test
+    fun `검색 기준은 pk 다음 stopId 다음 arsNo 다음 stopName 순으로 고른다`() {
+        assertThat(StopSearchCriteria.of(pk = null, stopId = "110000669", arsNo = "11833", stopName = "중계역")).isEqualTo(StopSearchCriteria.ByStopId("110000669"))
+        assertThat(StopSearchCriteria.of(pk = null, stopId = null, arsNo = "11833", stopName = "중계역")).isEqualTo(StopSearchCriteria.ByArsNo("11833"))
+        assertThat(StopSearchCriteria.of(pk = null, stopId = null, arsNo = null, stopName = "중계역")).isEqualTo(StopSearchCriteria.ByStopName("중계역"))
+    }
+
+    @Test
+    fun `9자리가 아닌 stopId 와 5자리가 아닌 arsNo 로는 조회하지 않고 400 을 던진다`() {
+        listOf("11833", "1100006690", "11000066a", "").forEach { stopId ->
+            val ex = org.junit.jupiter.api.assertThrows<BusinessException> { StopSearchCriteria.of(pk = null, stopId = stopId, arsNo = null, stopName = null) }
+            assertThat(ex.result).isEqualTo(StopResult.INVALID_STANDARD_STOP_ID)
+        }
+        listOf("110000669", "1183", "1183a").forEach { arsNo ->
+            val ex = org.junit.jupiter.api.assertThrows<BusinessException> { StopSearchCriteria.of(pk = null, stopId = null, arsNo = arsNo, stopName = null) }
+            assertThat(ex.result).isEqualTo(StopResult.INVALID_ARS_NO)
+        }
+    }
+
     /** DB 없이 `BusStopResponse.of` 변환에 필요한 필드만 채운 StopEntity 스텁을 만든다. */
-    private fun stopEntity(stopId: String, stopName: String): StopEntity {
+    private fun stopEntity(stopId: String, stopName: String, arsNo: String? = "11833"): StopEntity {
         val now = OffsetDateTime.now()
         return mockk<StopEntity> {
             every { id } returns EntityID(UUID.randomUUID(), StopTable)
@@ -142,7 +176,7 @@ class StopServiceTest {
             every { this@mockk.stopName } returns stopName
             every { xCrd } returns BigDecimal("127.0000000")
             every { yCrd } returns BigDecimal("37.0000000")
-            every { nodeId } returns "NODE001"
+            every { this@mockk.arsNo } returns arsNo
             every { stopsType } returns StopType.CENTER_LANE
             every { createdAt } returns now
             every { updatedAt } returns now
@@ -153,7 +187,7 @@ class StopServiceTest {
     fun `정류소 이름이 비어 있으면 직접 기준 생성도 거부한다`() {
         listOf("", " ", "x".repeat(201)).forEach { name ->
             org.junit.jupiter.api.assertThrows<BusinessException> { StopSearchCriteria.ByStopName(name) }
-            org.junit.jupiter.api.assertThrows<BusinessException> { StopSearchCriteria.of(null, null, name) }
+            org.junit.jupiter.api.assertThrows<BusinessException> { StopSearchCriteria.of(pk = null, stopId = null, arsNo = null, stopName = name) }
         }
     }
 

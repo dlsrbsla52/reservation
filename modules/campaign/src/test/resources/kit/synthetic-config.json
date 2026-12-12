@@ -1,0 +1,20 @@
+{
+  "customer": "가상의원",
+  "address": "서울특별시 가상구 예시로 1",
+  "hospital_latlng": [37.5, 127.0],
+  "stops": [
+    { "ars": "90001", "name": "가상 정류장 A", "latlng": [37.5012345, 127.0012345], "stop_id": "190000001" },
+    { "ars": "90002", "name": "가상 정류장 B", "latlng": [37.5023456, 127.0023456], "stop_id": "190000002" },
+    { "ars": "90003", "name": "가상 정류장 C", "latlng": [37.5034567, 127.0034567], "service": true, "stop_id": "190000003" }
+  ],
+  "contract": {
+    "start": "20270101",
+    "end": "20280229",
+    "months": 11,
+    "bonus_months": 3,
+    "monthly_fee": 123456,
+    "total": 1728390,
+    "note": "예시 비고"
+  },
+  "lifepop_stops": ["90001"]
+}

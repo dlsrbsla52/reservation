@@ -11,7 +11,7 @@ import java.util.*
 data class StopResponse(
     @param:Schema(description = "정류소 pk(UUID)", example = "018f1e2a-0000-7000-8000-000000000001")
     val id: UUID,
-    @param:Schema(description = "정류소 번호", example = "12345")
+    @param:Schema(description = "표준 정류소 ID (9자리 숫자)", example = "110000669")
     val stopId: String,
     @param:Schema(description = "정류소 이름", example = "강남역")
     val stopName: String,
@@ -21,8 +21,8 @@ data class StopResponse(
     @get:JsonProperty("yCrd")
     @get:Schema(description = "위도 WGS84", example = "37.6472686")
     val yCrd: String,
-    @param:Schema(description = "노드 ID", example = "110000669")
-    val nodeId: String,
+    @param:Schema(description = "정류장 번호(ARS, 5자리). 겹칠 수 있고, 수기 등록 정류소는 null일 수 있다", example = "11833", nullable = true)
+    val arsNo: String?,
     @param:Schema(description = "정류소 유형", example = "ROADSIDE_TIMED")
     val stopsType: String,
     @param:Schema(description = "생성일시", example = "2026-03-15 08:03:28.405709 +00:00")
@@ -43,7 +43,7 @@ data class StopResponse(
             stopName = info.stopName,
             xCrd = info.xCrd,
             yCrd = info.yCrd,
-            nodeId = info.nodeId,
+            arsNo = info.arsNo,
             stopsType = info.stopsType,
             createdAt = info.createdAt,
             updatedAt = info.updatedAt,

@@ -5,6 +5,7 @@ import com.media.bus.stop.entity.StopEntity
 import com.media.bus.stop.entity.StopTable
 import com.media.bus.stop.entity.enums.ChangeSource
 import com.media.bus.stop.support.Coordinate
+import com.media.bus.stop.support.StopIdentity
 import org.jetbrains.exposed.v1.core.inList
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -29,10 +30,12 @@ class StopBulkPersistService {
         var failedCount = 0
 
         for (row in rows) {
-            if (!hasValidCoordinate(row)) {
+            if (!hasStandardStopId(row) || !hasValidCoordinate(row)) {
                 failedCount++
                 continue
             }
+
+            warnIfArsNoDropped(row)
 
             val existing = existingMap[row.stopsNo]
             if (existing == null) {
@@ -48,6 +51,27 @@ class StopBulkPersistService {
         }
 
         return StopPagePersistResult(savedCount, updatedCount, skippedCount, failedCount)
+    }
+
+    /** `STOPS_NO`가 9자리 표준 정류소 ID가 아니면 사유를 로그로 남기고 false를 반환한다. */
+    private fun hasStandardStopId(row: SeoulBusStopRow): Boolean {
+        if (StopIdentity.isStandardStopId(row.stopsNo)) return true
+
+        log.warn(
+            "표준 정류소 ID 형식이 아니어서 정류소 등록을 건너뜁니다 — stopsNo={}, nodeId={}, stopName={}",
+            row.stopsNo, row.nodeId, row.stopsName,
+        )
+        return false
+    }
+
+    /** `NODE_ID`가 비어 있지 않은데 5자리 정류장 번호가 아니면 정류장 번호를 비우고 등록한다는 경고를 남긴다. */
+    private fun warnIfArsNoDropped(row: SeoulBusStopRow) {
+        if (row.nodeId.isBlank() || row.arsNoOrNull() != null) return
+
+        log.warn(
+            "정류장 번호(ARS) 형식이 아니어서 정류장 번호를 비우고 등록합니다 — stopsNo={}, nodeId={}, stopName={}",
+            row.stopsNo, row.nodeId, row.stopsName,
+        )
     }
 
     /** 좌표가 유효하지 않으면 사유를 로그로 남기고 false를 반환한다. */

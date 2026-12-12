@@ -31,8 +31,8 @@ class StopUpdateHistoryEntity(id: EntityID<UUID>) : DateBaseEntity(id, StopUpdat
             this.newXCrd = newXCrd
             this.oldYCrd = stop.yCrd
             this.newYCrd = newYCrd
-            this.oldNodeId = stop.nodeId
-            this.newNodeId = newRow.nodeId
+            this.oldArsNo = stop.arsNo
+            this.newArsNo = newRow.arsNoOrNull()
             this.oldStopsType = stop.stopsType
             this.newStopsType = newType
             this.changeSource = changeSource
@@ -46,8 +46,8 @@ class StopUpdateHistoryEntity(id: EntityID<UUID>) : DateBaseEntity(id, StopUpdat
     var newXCrd by StopUpdateHistoryTable.newXCrd
     var oldYCrd by StopUpdateHistoryTable.oldYCrd
     var newYCrd by StopUpdateHistoryTable.newYCrd
-    var oldNodeId by StopUpdateHistoryTable.oldNodeId
-    var newNodeId by StopUpdateHistoryTable.newNodeId
+    var oldArsNo by StopUpdateHistoryTable.oldArsNo
+    var newArsNo by StopUpdateHistoryTable.newArsNo
     var oldStopsType by StopUpdateHistoryTable.oldStopsType
     var newStopsType by StopUpdateHistoryTable.newStopsType
     var changeSource by StopUpdateHistoryTable.changeSource

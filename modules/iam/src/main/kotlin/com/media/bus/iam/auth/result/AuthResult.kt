@@ -42,6 +42,18 @@ enum class AuthResult(
     SITE_HEADER_REQUIRED("A0032", "요청한 사이트를 확인할 수 없습니다.", HttpStatus.FORBIDDEN),
     RATE_LIMITED("A0033", "요청이 너무 많습니다. 잠시 후 다시 시도해주세요.", HttpStatus.TOO_MANY_REQUESTS),
     PASSWORD_CHANGE_REQUIRED("A0034", "비밀번호를 먼저 변경해주세요.", HttpStatus.FORBIDDEN),
+    SALES_AGENCY_NOT_FOUND("A0035", "대행사를 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
+    SALES_AGENCY_NAME_DUPLICATED("A0036", "같은 이름의 대행사가 이미 있습니다.", HttpStatus.CONFLICT),
+    SELLER_NOT_ACTIVE_ADMIN("A0037", "활성 상태인 관리자에게만 판매자 유형을 지정할 수 있습니다."),
+    SELLER_TYPE_PERIOD_OVERLAP("A0038", "이미 등록된 판매자 유형 기간과 겹칩니다. 새 기간은 마지막 기간의 시작일 뒤에서 시작해야 합니다.", HttpStatus.CONFLICT),
+    INVALID_EFFECTIVE_PERIOD("A0039", "적용 종료일은 시작일보다 앞설 수 없습니다."),
+    EFFECTIVE_FROM_BEFORE_OPEN_MONTH("A0040", "적용 시작일은 이번 달 1일(한국 날짜) 이후여야 합니다."),
+    COMMISSION_RATE_TABLE_FIELD_REQUIRED("A0041", "급여형 요율표는 하위 구간 개수, 하위 구간 요율, 할증 자치구 개수 포함 여부가 필요합니다."),
+    COMMISSION_RATE_TABLE_FIELD_NOT_ALLOWED("A0042", "인센티브형 요율표에는 하위 구간 칸을 넣을 수 없습니다."),
+    PREMIUM_DISTRICT_DUPLICATED("A0043", "할증 자치구 목록에 같은 자치구가 두 번 들어 있습니다."),
+    SELLER_TYPE_PERIOD_NOT_FOUND("A0044", "판매자 유형 기간을 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
+    SELLER_TYPE_PERIOD_NOT_LAST("A0045", "마지막 판매자 유형 기간만 취소할 수 있습니다.", HttpStatus.CONFLICT),
+    SELLER_TYPE_PERIOD_IN_CLOSED_MONTH("A0046", "이번 달 1일(한국 날짜) 전에 시작한 판매자 유형 기간은 취소할 수 없습니다.", HttpStatus.CONFLICT),
     ;
 
     override fun httpStatus(): HttpStatus = httpStatus

@@ -13,7 +13,7 @@ data class BusStopResponse(
     @get:Schema(description = "아이디 PK", example = "ac130005-9cf0-14ae-819c-f08586140000")
     val id: UUID,
 
-    @get:Schema(description = "정류소 번호 (STOPS_NO)", example = "11833")
+    @get:Schema(description = "표준 정류소 ID (9자리 숫자)", example = "110000669")
     val stopId: String,
 
     @get:Schema(description = "정류소 이름 (STOPS_NM)", example = "중계역")
@@ -27,8 +27,12 @@ data class BusStopResponse(
     @get:Schema(description = "위도 WGS84 (YCRD)", example = "37.6472686")
     val yCrd: String,
 
-    @get:Schema(description = "노드 ID (NODE_ID)", example = "110000669")
-    val nodeId: String,
+    @get:Schema(
+        description = "정류장 번호(ARS, 5자리). 겹칠 수 있다. 수기 등록 정류소는 null일 수 있다",
+        example = "11833",
+        nullable = true,
+    )
+    val arsNo: String?,
 
     @get:Schema(description = "정류소 유형 (STOPS_TYPE)", example = "가로변시간")
     val stopsType: String,
@@ -54,7 +58,7 @@ data class BusStopResponse(
             stopName = stop.stopName,
             xCrd = stop.xCrd.toPlainString(),
             yCrd = stop.yCrd.toPlainString(),
-            nodeId = stop.nodeId,
+            arsNo = stop.arsNo,
             stopsType = stop.stopsType.name,
             createdAt = stop.createdAt,
             updatedAt = stop.updatedAt,
