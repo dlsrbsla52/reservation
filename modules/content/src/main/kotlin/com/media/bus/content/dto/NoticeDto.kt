@@ -62,7 +62,9 @@ data class NoticeSummaryResponse(
     val viewCount: Int,
     val publishedAt: OffsetDateTime,
 ) {
+
     companion object {
+
         fun of(view: NoticeSummaryView) = NoticeSummaryResponse(view.id, view.title, view.pinned, view.viewCount, view.publishedAt)
     }
 }
@@ -78,7 +80,9 @@ data class NoticeDetailResponse(
     val publishedAt: OffsetDateTime,
     val imageUrls: List<String>,
 ) {
+
     companion object {
+
         fun of(view: NoticeView) = NoticeDetailResponse(
             id = view.id,
             title = view.title,

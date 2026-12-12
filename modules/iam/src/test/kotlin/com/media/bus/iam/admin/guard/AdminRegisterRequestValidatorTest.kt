@@ -33,10 +33,12 @@ class AdminRegisterRequestValidatorTest {
 
         assertThatThrownBy { validator.validate(request) }
             .isInstanceOf(BaseException::class.java)
-            .satisfies(java.util.function.Consumer { ex ->
-                val base = ex as BaseException
-                assertThat(base.result).isEqualTo(AuthResult.ADMIN_TYPE_REQUIRED)
-            })
+            .satisfies(
+                java.util.function.Consumer { ex ->
+                    val base = ex as BaseException
+                    assertThat(base.result).isEqualTo(AuthResult.ADMIN_TYPE_REQUIRED)
+                },
+            )
     }
 
     @ParameterizedTest(name = "ADMIN 타입 [{0}] → 타입 검증 통과")

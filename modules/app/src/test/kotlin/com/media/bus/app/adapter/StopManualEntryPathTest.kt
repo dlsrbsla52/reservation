@@ -74,6 +74,7 @@ class StopManualEntryPathTest {
 
     private fun outcome(saved: CapturingSlot<SimpleStopCreateRequest>, call: () -> Unit): String {
         saved.clear()
+
         return runCatching(call).fold(
             onSuccess = { "saved:${saved.captured.arsNo}" },
             onFailure = { ex -> (ex as? BusinessException)?.result?.code ?: throw ex },
@@ -87,6 +88,7 @@ class StopManualEntryPathTest {
         CreateSimpleStopRequest(stopId, "강남역", "127.0276", "37.4979", arsNo, StopType.CENTER_LANE.name)
 
     companion object {
+
         private const val STOP_ID = "100000012"
         private const val ARS_NO = "11833"
     }

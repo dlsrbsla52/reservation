@@ -8,7 +8,9 @@ import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
 import java.util.*
 
 /** 회원 인증 정보 Exposed DAO 엔티티 */
-class MemberEntity(id: EntityID<UUID>) : DateBaseEntity(id, MemberTable) {
+class MemberEntity(
+    id: EntityID<UUID>,
+) : DateBaseEntity(id, MemberTable) {
 
     companion object : UUIDEntityClass<MemberEntity>(MemberTable) {
 
@@ -19,7 +21,7 @@ class MemberEntity(id: EntityID<UUID>) : DateBaseEntity(id, MemberTable) {
             email: String,
             phoneNumber: String,
             businessNumber: String?,
-            memberName: String
+            memberName: String,
         ): MemberEntity = new(UuidV7.generate()) {
             this.loginId = loginId
             this.password = encodedPassword

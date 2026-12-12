@@ -9,6 +9,7 @@ import org.springframework.data.redis.core.StringRedisTemplate
 import java.time.Duration
 
 class RedisRateLimiterTest {
+
     private val redis = mockk<StringRedisTemplate>()
     private val limiter = RedisRateLimiter(redis)
     private val limit = RateLimit(5, Duration.ofMinutes(1))

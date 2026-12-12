@@ -17,7 +17,9 @@ data class RoleResponse(
     @param:Schema(description = "역할 전시명", example = "관리회원 일반")
     val displayName: String,
 ) {
+
     companion object {
+
         fun of(entity: RoleEntity): RoleResponse =
             RoleResponse(
                 id = entity.id.value,

@@ -22,7 +22,11 @@ import java.lang.reflect.WildcardType
 @DisplayName("웹 표면 아키텍처")
 class WebSurfaceArchitectureTest {
 
-    private data class Handler(val controller: Class<*>, val method: Method, val paths: List<String>)
+    private data class Handler(
+        val controller: Class<*>,
+        val method: Method,
+        val paths: List<String>,
+    )
 
     private val handlers: List<Handler> by lazy {
         val scanner = ClassPathScanningCandidateComponentProvider(false).apply {
@@ -79,6 +83,7 @@ class WebSurfaceArchitectureTest {
             h.method.parameters.mapNotNull { p ->
                 val header = p.getAnnotation(RequestHeader::class.java) ?: return@mapNotNull null
                 val name = header.name.ifEmpty { header.value }
+
                 if (name.startsWith("X-User-", ignoreCase = true) || name.equals("X-Email-Verified", ignoreCase = true)) {
                     "${h.controller.simpleName}.${h.method.name}($name)"
                 } else {
@@ -138,10 +143,12 @@ class WebSurfaceArchitectureTest {
 
     private fun mappingPaths(element: java.lang.reflect.AnnotatedElement): List<String> {
         val mapping = AnnotatedElementUtils.findMergedAnnotation(element, RequestMapping::class.java) ?: return emptyList()
+
         return (mapping.path.toList() + mapping.value.toList()).distinct()
     }
 
     private companion object {
+
         val DOMAIN_PACKAGES = listOf(
             "com.media.bus.iam",
             "com.media.bus.stop",

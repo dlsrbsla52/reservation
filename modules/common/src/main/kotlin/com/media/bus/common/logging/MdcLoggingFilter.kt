@@ -25,6 +25,7 @@ import java.util.*
 class MdcLoggingFilter : OncePerRequestFilter() {
 
     companion object {
+
         private const val REQUEST_ID_HEADER = "X-Request-ID"
         private const val MDC_REQUEST_ID = "requestId"
 
@@ -51,6 +52,7 @@ class MdcLoggingFilter : OncePerRequestFilter() {
 
     private fun resolveRequestId(request: HttpServletRequest): String {
         val requestId = request.getHeader(REQUEST_ID_HEADER)
+
         return if (!requestId.isNullOrBlank()) requestId else UUID.randomUUID().toString()
     }
 }

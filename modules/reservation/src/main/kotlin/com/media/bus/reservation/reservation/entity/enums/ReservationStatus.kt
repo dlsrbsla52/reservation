@@ -26,6 +26,7 @@ enum class ReservationStatus(
     }
 
     companion object {
+
         val HOLDING: List<ReservationStatus> = entries.filter { it.holdsSlot }
 
         fun fromName(name: String): ReservationStatus? = BaseEnum.fromName<ReservationStatus>(name)

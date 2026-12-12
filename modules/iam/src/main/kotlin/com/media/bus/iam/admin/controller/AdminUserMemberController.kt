@@ -29,6 +29,7 @@ import java.time.OffsetDateTime
 class AdminUserMemberController(
     private val memberSearchFacade: MemberSearchFacade,
 ) {
+
     /** 일반 회원을 조건으로 검색한다. 조회 대상은 USER/BUSINESS 로 고정된다. */
     @Operation(
         summary = "일반 회원 조건 검색",
@@ -56,6 +57,7 @@ class AdminUserMemberController(
             page = page,
             size = size,
         )
+
         return ApiResponse.success(
             memberSearchFacade.search(requester.id, condition, setOf(MemberCategory.USER, MemberCategory.BUSINESS)),
         )

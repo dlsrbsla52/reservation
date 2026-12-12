@@ -15,7 +15,9 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 @Bulkhead(name = "publicContent")
 @RequestMapping("/api/v1/content/faq")
-class ContentFaqController(private val faqService: FaqService) {
+class ContentFaqController(
+    private val faqService: FaqService,
+) {
 
     @Operation(summary = "FAQ 전체", description = "노출 중인 FAQ를 정렬 순서대로 모두 조회한다.")
     @GetMapping

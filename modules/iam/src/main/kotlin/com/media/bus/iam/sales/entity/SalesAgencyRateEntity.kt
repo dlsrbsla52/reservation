@@ -11,7 +11,9 @@ import java.time.ZoneId
 import java.util.*
 
 /** 대행사별 고정 수수료율 판 Exposed DAO 엔티티. 만든 뒤 바꾸지 않는다 */
-class SalesAgencyRateEntity(id: EntityID<UUID>) : BaseEntity(id) {
+class SalesAgencyRateEntity(
+    id: EntityID<UUID>,
+) : BaseEntity(id) {
 
     companion object : UUIDEntityClass<SalesAgencyRateEntity>(SalesAgencyRateTable) {
 

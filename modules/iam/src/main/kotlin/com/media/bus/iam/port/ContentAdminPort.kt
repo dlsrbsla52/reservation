@@ -10,7 +10,12 @@ interface ContentAdminPort {
     /** 이미지 업로드용 presigned URL을 발급한다. */
     fun issueImageUpload(request: AdminImageUploadRequest): AdminImageUploadTicket
 
-    fun getPortfolios(category: String?, keyword: String?, page: Int, size: Int): PageResult<AdminPortfolio>
+    fun getPortfolios(
+        category: String?,
+        keyword: String?,
+        page: Int,
+        size: Int,
+    ): PageResult<AdminPortfolio>
 
     fun getPortfolio(id: UUID): AdminPortfolio
 
@@ -23,7 +28,12 @@ interface ContentAdminPort {
 
     fun reorderPortfolios(ids: List<UUID>)
 
-    fun getNotices(keyword: String?, searchType: String?, page: Int, size: Int): PageResult<AdminNoticeSummary>
+    fun getNotices(
+        keyword: String?,
+        searchType: String?,
+        page: Int,
+        size: Int,
+    ): PageResult<AdminNoticeSummary>
 
     fun getNotice(id: UUID): AdminNotice
 
@@ -43,11 +53,19 @@ interface ContentAdminPort {
 
     fun reorderFaqs(ids: List<UUID>)
 
-    fun getInquiries(status: String?, page: Int, size: Int): PageResult<AdminInquiry>
+    fun getInquiries(
+        status: String?,
+        page: Int,
+        size: Int,
+    ): PageResult<AdminInquiry>
 
     fun getInquiry(id: UUID): AdminInquiry
 
-    fun changeInquiryStatus(id: UUID, request: AdminInquiryStatusRequest, adminId: UUID): AdminInquiry
+    fun changeInquiryStatus(
+        id: UUID,
+        request: AdminInquiryStatusRequest,
+        adminId: UUID,
+    ): AdminInquiry
 
     fun deleteInquiry(id: UUID)
 }

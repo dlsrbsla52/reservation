@@ -38,8 +38,10 @@ object MdcContextUtil {
 
     fun wrap(runnable: Runnable): Runnable {
         val capturedContext = capture()
+
         return Runnable {
             val previousContext = MDC.getCopyOfContextMap()
+
             try {
                 MDC.setContextMap(capturedContext)
                 runnable.run()
@@ -64,8 +66,10 @@ object MdcContextUtil {
 
     fun <T> wrap(callable: Callable<T>): Callable<T> {
         val capturedContext = capture()
+
         return Callable {
             val previousContext = MDC.getCopyOfContextMap()
+
             try {
                 MDC.setContextMap(capturedContext)
                 callable.call()

@@ -19,6 +19,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class CampaignStorageTest {
+
     private val properties = CampaignStorageProperties(
         endpoint = "http://localhost:9000",
         bucket = "test-campaign",

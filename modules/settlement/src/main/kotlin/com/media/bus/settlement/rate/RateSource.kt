@@ -11,6 +11,7 @@ enum class RateSource(
     ;
 
     companion object {
+
         fun fromName(name: String): RateSource? = BaseEnum.fromName<RateSource>(name)
     }
 }

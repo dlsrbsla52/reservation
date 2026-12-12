@@ -27,6 +27,7 @@ import java.util.*
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PortfolioServiceTest {
+
     private lateinit var database: Database
     private val storage = mockk<ContentStorage>()
     private val portfolioRepository = PortfolioRepository()
@@ -223,7 +224,12 @@ class PortfolioServiceTest {
 
     private fun key(thumb: Boolean = false) = "portfolio/${UUID.randomUUID()}${if (thumb) "_thumb" else ""}.webp"
 
-    private fun command(title: String, category: String = "HOSPITAL", visible: Boolean = true, legacyIdx: Int? = null) =
+    private fun command(
+        title: String,
+        category: String = "HOSPITAL",
+        visible: Boolean = true,
+        legacyIdx: Int? = null,
+    ) =
         PortfolioCommand(
             title = title,
             category = category,

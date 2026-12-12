@@ -76,7 +76,11 @@ class ContractPricingPolicyPostgresIT {
         }
     }
 
-    private fun create(effectiveFrom: LocalDate, rule: PricingRule = this.rule, today: LocalDate = effectiveFrom.minusDays(1)) =
+    private fun create(
+        effectiveFrom: LocalDate,
+        rule: PricingRule = this.rule,
+        today: LocalDate = effectiveFrom.minusDays(1),
+    ) =
         transaction(db) { service.create(effectiveFrom, rule, adminId, today) }
 
     @Test
@@ -127,6 +131,7 @@ class ContractPricingPolicyPostgresIT {
         val inserted = CountDownLatch(1)
         val release = CountDownLatch(1)
         val pool = Executors.newFixedThreadPool(2)
+
         try {
             val first = pool.submit(
                 Callable {
@@ -252,20 +257,30 @@ class ContractPricingPolicyPostgresIT {
         """.trimIndent()
         val failure = runCatching { transaction(db) { exec(sql) } }.exceptionOrNull()?.message
         transaction(db) { ContractPricingPolicyTable.deleteAll() }
+
         return failure
     }
 
-    private fun planRuleInsert(policyId: UUID, plan: String, bonusMonths: Int) =
+    private fun planRuleInsert(
+        policyId: UUID,
+        plan: String,
+        bonusMonths: Int,
+    ) =
         "INSERT INTO reservation.contract_pricing_plan_rule (id, policy_id, payment_plan, bonus_months) " +
             "VALUES (gen_random_uuid(), '$policyId', '$plan', $bonusMonths)"
 
-    private fun tierInsert(policyId: UUID, minPaidStops: Int, rate: String) =
+    private fun tierInsert(
+        policyId: UUID,
+        minPaidStops: Int,
+        rate: String,
+    ) =
         "INSERT INTO reservation.contract_pricing_discount_tier (id, policy_id, payment_plan, min_paid_stops, discount_rate) " +
             "VALUES (gen_random_uuid(), '$policyId', 'MONTHLY', $minPaidStops, $rate)"
 
     /** 다른 세션이 행 잠금(유니크 인덱스 대기)에 걸릴 때까지 기다린다. */
     private fun awaitLockWait() {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+
         while (System.nanoTime() < deadline) {
             val waiting = transaction(db) {
                 exec("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()") { rs ->
@@ -276,6 +291,7 @@ class ContractPricingPolicyPostgresIT {
             if (waiting > 0) return
             Thread.sleep(20)
         }
+
         throw AssertionError("다른 세션이 유니크 인덱스 대기에 걸리지 않았다")
     }
 

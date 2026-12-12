@@ -18,6 +18,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.*
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 
 class MemberLookupControllerTest {
+
     private val service = mockk<MemberService>()
     private val limiter = mockk<LoginIdLookupRateLimiter>()
     private val mvc = MockMvcBuilders.standaloneSetup(MemberController(service, mockk(), limiter))

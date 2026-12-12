@@ -10,6 +10,7 @@ class ServiceException(
 ) : BaseException(result, cause) {
 
     companion object {
+
         private const val serialVersionUID: Long = -6562069723570246584L
     }
 }

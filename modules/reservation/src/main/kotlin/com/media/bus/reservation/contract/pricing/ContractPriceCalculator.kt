@@ -16,14 +16,22 @@ object ContractPriceCalculator {
     private val HUNDRED = BigDecimal(100)
 
     /** 납부 방식·청구 개월·정류장 줄로 묶음 합계와 정류장별 금액을 계산한다. 할인 후 월 금액은 원 미만을 버린다. */
-    fun quote(rule: PricingRule, plan: PaymentPlan, termMonths: Int, lines: List<PriceLine>): ContractQuote {
+    fun quote(
+        rule: PricingRule,
+        plan: PaymentPlan,
+        termMonths: Int,
+        lines: List<PriceLine>,
+    ): ContractQuote {
         if (termMonths !in 1..MAX_TERM_MONTHS) {
             throw BusinessException(ContractResult.CONTRACT_INVALID_TERM_MONTHS)
         }
+
         if (lines.any { it.listMonthlyPrice.signum() <= 0 || !PricingRule.isWholeWon(it.listMonthlyPrice) }) {
             throw BusinessException(ContractResult.CONTRACT_INVALID_LIST_PRICE)
         }
+
         val paidStopCount = lines.count { !it.free }
+
         if (paidStopCount == 0) {
             throw BusinessException(ContractResult.CONTRACT_PAID_STOP_REQUIRED)
         }
@@ -37,6 +45,7 @@ object ContractPriceCalculator {
 
         val lineQuotes = lines.map { line ->
             val listMonthlyPrice = line.listMonthlyPrice.setScale(0)
+
             if (line.free) {
                 freeLine(line.stopId, listMonthlyPrice)
             } else {

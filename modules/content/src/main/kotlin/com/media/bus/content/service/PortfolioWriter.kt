@@ -33,15 +33,21 @@ class PortfolioWriter(
         requireKeysFree(command, null)
         val entity = PortfolioEntity.create(command, category, portfolioRepository.maxSortOrder() + 1)
         entity.flush()
+
         return entity.toView(storage)
     }
 
     /** 내용을 바꾸고 더 이상 쓰지 않는 이미지만 커밋 후 삭제 대상으로 넘긴다. */
     @Transactional
-    fun apply(id: UUID, command: PortfolioCommand, category: PortfolioCategory): PortfolioView {
+    fun apply(
+        id: UUID,
+        command: PortfolioCommand,
+        category: PortfolioCategory,
+    ): PortfolioView {
         val entity = find(id)
         requireKeysFree(command, id)
         storage.deleteAfterCommit(entity.update(command, category))
+
         return entity.toView(storage)
     }
 

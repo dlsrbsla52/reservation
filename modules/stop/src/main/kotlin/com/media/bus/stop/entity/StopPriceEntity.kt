@@ -9,12 +9,18 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.util.*
 
-class StopPriceEntity(id: EntityID<UUID>) : DateBaseEntity(id, StopPriceTable) {
+class StopPriceEntity(
+    id: EntityID<UUID>,
+) : DateBaseEntity(id, StopPriceTable) {
 
     companion object : UUIDEntityClass<StopPriceEntity>(StopPriceTable) {
 
         /** 정류소 단가 신규 등록. Guard가 정류소 존재 여부와 중복 등록 여부를 사전 검증한다. */
-        fun create(stopId: UUID, unitPrice: BigDecimal, registeredById: UUID?): StopPriceEntity =
+        fun create(
+            stopId: UUID,
+            unitPrice: BigDecimal,
+            registeredById: UUID?,
+        ): StopPriceEntity =
             new(UuidV7.generate()) {
                 this.stopId = stopId
                 this.unitPrice = unitPrice

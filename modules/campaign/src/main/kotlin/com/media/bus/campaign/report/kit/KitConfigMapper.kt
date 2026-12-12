@@ -55,6 +55,7 @@ object KitConfigMapper {
             log.warn("[KitConfigMapper] 표준 정류소 ID 형식 아님: stopId={}, ars={}", stop.stopId, stop.arsNo)
             throw BusinessException(CampaignResult.KIT_INVALID_STOP_ID)
         }
+
         if (!ARS_FORMAT.matches(stop.arsNo)) {
             log.warn("[KitConfigMapper] ARS 형식 아님: stopId={}, ars={}", stop.stopId, stop.arsNo)
             throw BusinessException(CampaignResult.KIT_INVALID_ARS)
@@ -81,7 +82,9 @@ object KitConfigMapper {
         if (snapshot.billableMonths < 1 || snapshot.bonusMonths < 0 || !snapshot.exposureEndAt.isAfter(snapshot.exposureStartAt)) {
             throw BusinessException(CampaignResult.KIT_INVALID_PERIOD)
         }
+
         val fee = feeOf(snapshot.paidSaleTotal, snapshot.billableMonths + snapshot.bonusMonths)
+
         return KitContract(
             start = seoulDate(snapshot.exposureStartAt),
             end = seoulDate(snapshot.exposureEndAt.minusNanos(1)),
@@ -99,12 +102,14 @@ object KitConfigMapper {
         if (paidSaleTotal.signum() < 0) throw BusinessException(CampaignResult.KIT_INVALID_AMOUNT)
         val monthly = paidSaleTotal.divide(BigDecimal(exposureMonths), 0, RoundingMode.DOWN).toLong()
         if (monthly <= 0) return null
+
         return Fee(monthly = monthly, total = paidSaleTotal.setScale(0, RoundingMode.DOWN).toLong())
     }
 
     private fun lifepopArs(snapshot: ReportBundleSnapshot): List<String>? {
         val ids = snapshot.lifepopStopIds?.takeIf { it.isNotEmpty() } ?: return null
         val arsById = snapshot.stops.associate { it.stopId to it.arsNo }
+
         return ids.distinct().map { id ->
             arsById[id] ?: run {
                 log.warn("[KitConfigMapper] 생활인구 대상 정류장이 묶음에 없음: stopId={}", id)
@@ -119,10 +124,14 @@ object KitConfigMapper {
             log.warn("[KitConfigMapper] 국내 범위 밖 좌표: lat={}, lng={}", latitude, longitude)
             throw BusinessException(CampaignResult.KIT_INVALID_COORDINATE)
         }
+
         return listOf(latitude.toDouble(), longitude.toDouble())
     }
 
     private fun seoulDate(at: OffsetDateTime): String = at.atZoneSameInstant(SEOUL).format(DATE_FORMAT)
 
-    private data class Fee(val monthly: Long, val total: Long)
+    private data class Fee(
+        val monthly: Long,
+        val total: Long,
+    )
 }

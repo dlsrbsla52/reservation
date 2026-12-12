@@ -38,5 +38,7 @@ annotation class Authorize(
 /** 관리자 전용 조건과 MANAGE 권한은 URL과 무관하게 관리자 사이트 로그인을 요구한다. */
 fun Authorize.requiresAdminSite(): Boolean =
     Permission.MANAGE in permissions ||
-        ((categories.isNotEmpty() || types.isNotEmpty()) &&
-            categories.all { it == MemberCategory.ADMIN } && types.all { it.isAdmin })
+        (
+            (categories.isNotEmpty() || types.isNotEmpty()) &&
+                categories.all { it == MemberCategory.ADMIN } && types.all { it.isAdmin }
+            )

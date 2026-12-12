@@ -49,6 +49,7 @@ class MemberSearchServiceTest {
         every { member.businessNumber } returns null
         every { member.status } returns MemberStatus.ACTIVE
         every { member.createdAt } returns OffsetDateTime.now()
+
         return member
     }
 

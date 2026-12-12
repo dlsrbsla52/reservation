@@ -19,6 +19,7 @@ class SessionStoreFailureFilterTest {
     private fun run(error: Exception): MockHttpServletResponse {
         val response = MockHttpServletResponse().apply { addHeader("Access-Control-Allow-Origin", ORIGIN) }
         filter.doFilter(MockHttpServletRequest(), response, FilterChain { _, _ -> throw error })
+
         return response
     }
 
@@ -42,6 +43,7 @@ class SessionStoreFailureFilterTest {
     }
 
     private companion object {
+
         const val ORIGIN = "http://localhost:3000"
     }
 }

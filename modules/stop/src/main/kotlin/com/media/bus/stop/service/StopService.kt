@@ -44,9 +44,11 @@ class StopService(
             is StopSearchCriteria.ByArsNo -> stopRepository.findByArsNo(criteria.arsNo)
             is StopSearchCriteria.ByStopName -> stopRepository.findByStopNameStartingWith(criteria.stopName)
         }
+
         if (criteria is StopSearchCriteria.ByStopName && entities.size > StopRepository.MAX_NAME_RESULTS) {
             throw BusinessException(StopResult.STOP_NAME_RESULT_LIMIT_EXCEEDED)
         }
+
         return withUnitPrice(entities)
     }
 
@@ -61,8 +63,10 @@ class StopService(
         if (page < 0 || size !in 1..100 || (keyword?.length ?: 0) > 200) {
             throw BusinessException(StopResult.INVALID_PAGE_REQUEST)
         }
+
         val kw = keyword?.trim()?.takeIf { it.isNotEmpty() }
         val type = StopType.parseFilter(stopsType)
+
         return PageResult(
             items = withUnitPrice(stopRepository.findListPaged(kw, type, page, size)),
             totalCnt = stopRepository.countList(kw, type),
@@ -75,6 +79,7 @@ class StopService(
     @Transactional(readOnly = true)
     fun getBusStopsByIds(ids: Collection<UUID>): List<BusStopResponse> {
         if (ids.isEmpty() || ids.size > MAX_BULK_LOOKUP_SIZE) throw BusinessException(CommonResult.VALIDATION_FAIL)
+
         return withUnitPrice(stopRepository.findByIdIn(ids))
     }
 
@@ -82,10 +87,12 @@ class StopService(
     private fun withUnitPrice(entities: List<StopEntity>): List<BusStopResponse> {
         if (entities.isEmpty()) return emptyList()
         val priceMap = stopPriceRepository.findUnitPriceMapByStopIds(entities.map { it.id.value })
+
         return entities.map { BusStopResponse.of(it, priceMap[it.id.value]) }
     }
 
     companion object {
+
         const val MAX_BULK_LOOKUP_SIZE = 200
     }
 }

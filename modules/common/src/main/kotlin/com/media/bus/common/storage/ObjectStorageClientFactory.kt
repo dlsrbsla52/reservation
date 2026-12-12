@@ -51,9 +51,14 @@ object ObjectStorageClientFactory {
      * 정적 키처럼 만료가 없는 자격 증명이면 `requested`를 그대로 쓴다. 역할의 임시 자격 증명이면
      * `만료 시각 - now - 여유`보다 길지 않게 줄인다(최소 1초). SDK가 돌려주는 `Optional` 만료 시각은 여기서 nullable로 바꾼다.
      */
-    fun signatureDuration(credentials: AwsCredentialsProvider, requested: Duration, now: Instant = Instant.now()): Duration {
+    fun signatureDuration(
+        credentials: AwsCredentialsProvider,
+        requested: Duration,
+        now: Instant = Instant.now(),
+    ): Duration {
         val expiresAt = credentials.resolveCredentials().expirationTime().getOrNull() ?: return requested
         val remaining = Duration.between(now, expiresAt).minus(SIGNATURE_EXPIRY_MARGIN)
+
         return if (remaining < requested) maxOf(remaining, MIN_SIGNATURE_DURATION) else requested
     }
 

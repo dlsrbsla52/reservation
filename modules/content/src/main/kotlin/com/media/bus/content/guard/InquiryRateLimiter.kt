@@ -16,11 +16,17 @@ class InquiryRateLimiter(
     private val redisTemplate: StringRedisTemplate,
     private val properties: InquiryProperties,
 ) {
+
     fun check(clientIp: String?) {
         val digest = MessageDigest.getInstance("SHA-256").digest((clientIp ?: "unknown").toByteArray(Charsets.UTF_8))
             .toHexString()
         val allowed = try {
-            redisTemplate.execute(SCRIPT, listOf("content:inquiry:ip:$digest"), properties.rateLimit.toString(), properties.rateWindow.seconds.toString())
+            redisTemplate.execute(
+                SCRIPT,
+                listOf("content:inquiry:ip:$digest"),
+                properties.rateLimit.toString(),
+                properties.rateWindow.seconds.toString(),
+            )
         } catch (e: RuntimeException) {
             throw ServiceException(ContentResult.INQUIRY_RATE_LIMIT_UNAVAILABLE, e)
         } ?: throw ServiceException(ContentResult.INQUIRY_RATE_LIMIT_UNAVAILABLE)
@@ -28,6 +34,7 @@ class InquiryRateLimiter(
     }
 
     companion object {
+
         internal val SCRIPT = DefaultRedisScript(
             """
             local count = tonumber(redis.call('GET', KEYS[1]) or '0')

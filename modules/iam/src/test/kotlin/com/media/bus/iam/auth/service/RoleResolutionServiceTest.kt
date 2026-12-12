@@ -52,9 +52,11 @@ class RoleResolutionServiceTest {
 
         assertThatThrownBy { roleResolutionService.resolveMemberType(testMemberId) }
             .isInstanceOf(BusinessException::class.java)
-            .satisfies(Consumer { ex ->
-                assertThat((ex as BusinessException).result).isEqualTo(AuthResult.ROLE_NOT_FOUND)
-            })
+            .satisfies(
+                Consumer { ex ->
+                    assertThat((ex as BusinessException).result).isEqualTo(AuthResult.ROLE_NOT_FOUND)
+                },
+            )
     }
 
     @Test

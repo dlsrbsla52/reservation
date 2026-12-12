@@ -57,6 +57,7 @@ class PasswordHashLoadTest {
 
     @TestConfiguration
     class EncoderConfig {
+
         @Bean
         @Primary
         fun gatedPasswordEncoder() = GatedPasswordEncoder()
@@ -64,6 +65,7 @@ class PasswordHashLoadTest {
 
     /** 원할 때 멈춰 세울 수 있고, 트랜잭션 안에서 불렸는지 기억하는 가짜 비밀번호 인코더 */
     class GatedPasswordEncoder : PasswordEncoder {
+
         val calledInTransaction = ConcurrentLinkedQueue<Boolean>()
 
         @Volatile
@@ -92,6 +94,7 @@ class PasswordHashLoadTest {
             calledInTransaction += TransactionSynchronizationManager.isActualTransactionActive()
             entered.countDown()
             gate.await(20, TimeUnit.SECONDS)
+
             return result()
         }
     }
@@ -127,7 +130,13 @@ class PasswordHashLoadTest {
         memberId = inTransaction {
             listOf("auth", "reservation").forEach { TransactionManager.current().exec("CREATE SCHEMA IF NOT EXISTS $it") }
             SchemaUtils.create(
-                MemberTable, RoleTable, PermissionTable, MemberRoleTable, RolePermissionTable, MemberStatusHistoryTable, ReservationTable,
+                MemberTable,
+                RoleTable,
+                PermissionTable,
+                MemberRoleTable,
+                RolePermissionTable,
+                MemberStatusHistoryTable,
+                ReservationTable,
             )
             val member = MemberEntity.create(loginId, encoder.hashOf(PASSWORD), "$loginId@example.com", PHONE, null, "홍길동")
             val role = RoleEntity.find { RoleTable.name eq MemberType.MEMBER.name }.firstOrNull()
@@ -255,12 +264,14 @@ class PasswordHashLoadTest {
             .header("Content-Type", "application/json")
             .method(method, publisher)
         headers.forEach { (name, value) -> request.header(name, value) }
+
         return http.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString())
     }
 
     private fun <T : Any> inTransaction(block: () -> T): T = TransactionTemplate(transactionManager).execute { block() }
 
     private companion object {
+
         const val PASSWORD = "DummyPass123!"
         const val NEW_PASSWORD = "ChangedPass123!"
         const val PHONE = "01012345678"

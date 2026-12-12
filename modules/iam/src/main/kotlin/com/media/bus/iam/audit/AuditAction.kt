@@ -2,6 +2,7 @@ package com.media.bus.iam.audit
 
 /** 감사 로그 action 식별자 상수 */
 object AuditAction {
+
     const val LOGIN = "LOGIN"
     const val LOGOUT = "LOGOUT"
     const val REGISTER = "REGISTER"
@@ -54,6 +55,7 @@ object AuditAction {
 
 /** 감사 로그 target_type 상수. */
 object AuditTargetType {
+
     const val MEMBER = "MEMBER"
     const val ROLE = "ROLE"
     const val PERMISSION = "PERMISSION"

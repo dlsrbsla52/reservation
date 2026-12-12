@@ -13,6 +13,7 @@ import java.util.*
 
 /** InternalContractService 어드민 계약 상세 조회 테스트 */
 class InternalContractServiceTest {
+
     private val contractRepository = mockk<ContractRepository>()
     private val contractDetailRepository = mockk<ContractDetailRepository>()
     private val service = InternalContractService(contractRepository, contractDetailRepository)

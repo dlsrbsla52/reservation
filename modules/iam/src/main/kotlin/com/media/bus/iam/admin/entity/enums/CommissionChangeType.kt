@@ -11,6 +11,7 @@ enum class CommissionChangeType(
     ;
 
     companion object {
+
         fun fromName(name: String): CommissionChangeType? = BaseEnum.fromName<CommissionChangeType>(name)
     }
 }

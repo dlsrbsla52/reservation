@@ -42,8 +42,18 @@ class StopController(
         @RequestParam(defaultValue = "20") size: Int,
     ): ApiResponse<PageResult<BusStopResponse>> {
         val hasCriteria = pk != null || stopId != null || stopName != null || arsNo != null
+
         return if (hasCriteria) {
-            val list = stopService.getBusStop(StopSearchCriteria.of(pk = pk?.let { setOf(it) }, stopId = stopId, arsNo = arsNo, stopName = stopName))
+            val list = stopService.getBusStop(
+                StopSearchCriteria.of(
+                    pk = pk?.let {
+                        setOf(it)
+                    },
+                    stopId = stopId,
+                    arsNo = arsNo,
+                    stopName = stopName,
+                ),
+            )
             ApiResponse.success(
                 PageResult(items = list, totalCnt = list.size.toLong(), pageRows = size, pageNum = 0),
             )

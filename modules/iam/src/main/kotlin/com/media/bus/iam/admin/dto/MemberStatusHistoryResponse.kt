@@ -28,7 +28,9 @@ data class MemberStatusHistoryResponse(
     @param:Schema(description = "변경 일시")
     val createdAt: OffsetDateTime,
 ) {
+
     companion object {
+
         fun of(entity: MemberStatusHistoryEntity): MemberStatusHistoryResponse =
             MemberStatusHistoryResponse(
                 id = entity.id.value,

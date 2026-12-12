@@ -26,7 +26,11 @@ class AuthMemberStoreTest {
     private val roleResolutionService = mockk<RoleResolutionService>()
     private val memberPrincipalService = mockk<MemberPrincipalService>()
     private val store = AuthMemberStore(
-        memberRepository, mockk(), mockk(), roleResolutionService, memberPrincipalService,
+        memberRepository,
+        mockk(),
+        mockk(),
+        roleResolutionService,
+        memberPrincipalService,
     )
 
     private val memberId = UUID.randomUUID()
@@ -43,6 +47,7 @@ class AuthMemberStoreTest {
         every { member.password } returns passwordHash
         every { memberRepository.findById(memberId) } returns member
         every { roleResolutionService.resolveMemberType(memberId) } returns memberType
+
         return member
     }
 
@@ -63,7 +68,11 @@ class AuthMemberStoreTest {
 
     @ParameterizedTest
     @CsvSource("ADMIN_MASTER, USER, ADMIN_SITE_LOGIN_REQUIRED", "BUSINESS, ADMIN, ADMIN_ACCOUNT_REQUIRED")
-    fun `계정 유형과 사이트가 다르면 로그인도 재활성화도 거부한다`(memberType: MemberType, site: LoginSite, result: AuthResult) {
+    fun `계정 유형과 사이트가 다르면 로그인도 재활성화도 거부한다`(
+        memberType: MemberType,
+        site: LoginSite,
+        result: AuthResult,
+    ) {
         givenMember(memberType = memberType)
         assertRejected(result) { store.createPrincipal(credential, site) }
 

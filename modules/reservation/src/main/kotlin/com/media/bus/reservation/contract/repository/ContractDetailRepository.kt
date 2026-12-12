@@ -18,6 +18,7 @@ class ContractDetailRepository {
     @Transactional(readOnly = true)
     fun findByContractIds(contractIds: Collection<UUID>): List<ContractDetailEntity> {
         if (contractIds.isEmpty()) return emptyList()
+
         return ContractDetailEntity
             .find { ContractDetailTable.contractId inList contractIds.toList() }
             .toList()

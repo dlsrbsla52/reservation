@@ -18,6 +18,7 @@ data class LoginSession(
     val expiresAt: Instant,
     val checkedAt: Instant,
 ) {
+
     /** 세션에 저장할 전체 속성 */
     fun toAttributes(): Map<String, String> = memberAttributes() + listOfNotNull(
         FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME to principal.id.toString(),
@@ -39,6 +40,7 @@ data class LoginSession(
     )
 
     companion object {
+
         private const val PASSWORD_REVISION = "passwordRevision"
         private const val SITE = "site"
         private const val MEMBER_TYPE = "memberType"
@@ -63,6 +65,7 @@ data class LoginSession(
                 passwordRevision = text(PASSWORD_REVISION)?.let { uuidOrNull(it) ?: return null } ?: UUID(0, 0),
                 passwordChangeRequired = text(PASSWORD_CHANGE_REQUIRED).toBoolean(),
             )
+
             return LoginSession(
                 principal = principal,
                 displayId = text(DISPLAY_ID) ?: return null,

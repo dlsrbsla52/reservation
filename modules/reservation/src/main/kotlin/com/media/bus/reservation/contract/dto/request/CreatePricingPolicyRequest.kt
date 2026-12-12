@@ -17,6 +17,7 @@ data class CreatePricingPolicyRequest(
     val billingMonthsAfterTermination: Int,
     val plans: List<Plan>,
 ) {
+
     /** 납부 방식 하나의 보너스 개월과 할인 구간 */
     data class Plan(
         val paymentPlan: PaymentPlan,

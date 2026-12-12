@@ -14,7 +14,9 @@ data class ContractCommissionOverrideResponse(
     val createdAt: OffsetDateTime,
     val updatedAt: OffsetDateTime,
 ) {
+
     companion object {
+
         fun of(entity: ContractCommissionOverrideEntity) = ContractCommissionOverrideResponse(
             contractId = entity.contractId,
             memberId = entity.memberId,

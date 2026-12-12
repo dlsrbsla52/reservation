@@ -13,6 +13,7 @@ enum class HoldReason(
     ;
 
     companion object {
+
         fun fromName(name: String): HoldReason? = BaseEnum.fromName<HoldReason>(name)
     }
 }

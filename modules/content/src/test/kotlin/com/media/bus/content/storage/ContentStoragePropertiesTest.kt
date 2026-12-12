@@ -7,6 +7,7 @@ import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider
 
 /** 이미지 저장소 설정 완료 판정과 자격 증명 선택 */
 class ContentStoragePropertiesTest {
+
     private val properties = ContentStorageProperties(
         endpoint = "https://s3.ap-northeast-2.amazonaws.com",
         region = "ap-northeast-2",

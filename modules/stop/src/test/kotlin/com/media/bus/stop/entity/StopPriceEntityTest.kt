@@ -60,7 +60,11 @@ class StopPriceEntityTest {
 
         transaction {
             val history = StopPriceHistoryEntity.create(
-                stopId, BigDecimal("1000000.00"), BigDecimal("1500000.00"), StopPriceChangeType.UPDATE, changedById,
+                stopId,
+                BigDecimal("1000000.00"),
+                BigDecimal("1500000.00"),
+                StopPriceChangeType.UPDATE,
+                changedById,
             )
 
             assertThat(history.stopId).isEqualTo(stopId)

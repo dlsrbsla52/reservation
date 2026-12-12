@@ -21,6 +21,7 @@ enum class Permission(
     ;
 
     companion object {
+
         fun fromName(name: String): Permission? = BaseEnum.fromName<Permission>(name)
     }
 }

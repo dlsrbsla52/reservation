@@ -13,7 +13,10 @@ import org.springframework.web.client.RestClient
 /** 서울 열린데이터광장 버스 정류소 공공 API 클라이언트. 응답의 Content-Encoding이 잘못돼 있어 이를 무시하는 JDK 클라이언트로 고정한다. */
 @Component
 @EnableConfigurationProperties(SeoulApiProperties::class)
-class SeoulBusApiClient(properties: SeoulApiProperties) {
+class SeoulBusApiClient(
+    properties: SeoulApiProperties,
+) {
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     private val apiKey: String = properties.key
@@ -55,6 +58,7 @@ class SeoulBusApiClient(properties: SeoulApiProperties) {
     }
 
     companion object {
+
         private const val PAGE_SIZE = 1000
     }
 }

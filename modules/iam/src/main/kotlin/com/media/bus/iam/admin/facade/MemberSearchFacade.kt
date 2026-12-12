@@ -24,8 +24,12 @@ class MemberSearchFacade(
         allowedCategories: Set<MemberCategory>,
     ): PageResult<MemberSearchResponse> = memberSearchService.search(condition, allowedCategories).also {
         auditLogService.adminAction(
-            requesterId, AuditAction.MEMBER_SEARCH, AuditTargetType.MEMBER, null,
-            "conditions" to condition.usedNames(), "count" to it.items.size,
+            requesterId,
+            AuditAction.MEMBER_SEARCH,
+            AuditTargetType.MEMBER,
+            null,
+            "conditions" to condition.usedNames(),
+            "count" to it.items.size,
         )
     }
 }

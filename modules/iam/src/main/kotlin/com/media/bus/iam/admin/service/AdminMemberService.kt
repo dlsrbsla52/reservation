@@ -36,6 +36,7 @@ class AdminMemberService(
     private val rolePermissionRepository: RolePermissionRepository,
     private val memberStatusHistoryRepository: MemberStatusHistoryRepository,
 ) {
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** 어드민 멤버를 생성한다. */
@@ -58,7 +59,8 @@ class AdminMemberService(
 
         log.info(
             "[AdminMemberService.createAdminMember] 어드민 멤버 생성 완료. memberId={}, memberType={}",
-            member.id.value, request.memberType,
+            member.id.value,
+            request.memberType,
         )
 
         return AdminMemberResponse.of(member, request.memberType)
@@ -114,7 +116,11 @@ class AdminMemberService(
 
     /** 회원 계정을 정지한다. 최고 관리자도 다른 최고 관리자가 정지할 수 있다. */
     @Transactional
-    fun suspendMember(requesterId: UUID, targetMemberId: UUID, reason: String) {
+    fun suspendMember(
+        requesterId: UUID,
+        targetMemberId: UUID,
+        reason: String,
+    ) {
         if (requesterId == targetMemberId) {
             throw BusinessException(AuthResult.CANNOT_SUSPEND_SELF)
         }
@@ -147,7 +153,11 @@ class AdminMemberService(
 
     /** 정지된 회원의 계정을 해제한다. */
     @Transactional
-    fun unsuspendMember(requesterId: UUID, targetMemberId: UUID, reason: String) {
+    fun unsuspendMember(
+        requesterId: UUID,
+        targetMemberId: UUID,
+        reason: String,
+    ) {
         val member = memberRepository.findById(targetMemberId)
             ?: throw BaseException(AuthResult.MEMBER_NOT_FOUND)
 

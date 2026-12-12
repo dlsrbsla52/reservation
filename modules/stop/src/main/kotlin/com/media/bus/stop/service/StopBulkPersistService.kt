@@ -38,6 +38,7 @@ class StopBulkPersistService {
             warnIfArsNoDropped(row)
 
             val existing = existingMap[row.stopsNo]
+
             if (existing == null) {
                 StopEntity.createFromPublicApi(row)
                 savedCount++
@@ -59,8 +60,11 @@ class StopBulkPersistService {
 
         log.warn(
             "표준 정류소 ID 형식이 아니어서 정류소 등록을 건너뜁니다 — stopsNo={}, nodeId={}, stopName={}",
-            row.stopsNo, row.nodeId, row.stopsName,
+            row.stopsNo,
+            row.nodeId,
+            row.stopsName,
         )
+
         return false
     }
 
@@ -70,7 +74,9 @@ class StopBulkPersistService {
 
         log.warn(
             "정류장 번호(ARS) 형식이 아니어서 정류장 번호를 비우고 등록합니다 — stopsNo={}, nodeId={}, stopName={}",
-            row.stopsNo, row.nodeId, row.stopsName,
+            row.stopsNo,
+            row.nodeId,
+            row.stopsName,
         )
     }
 
@@ -82,8 +88,12 @@ class StopBulkPersistService {
 
         log.warn(
             "좌표 불량으로 정류소 등록을 건너뜁니다 — stopId={}, stopName={}, xCrd={}, yCrd={}",
-            row.stopsNo, row.stopsName, row.xCrd, row.yCrd,
+            row.stopsNo,
+            row.stopsName,
+            row.xCrd,
+            row.yCrd,
         )
+
         return false
     }
 }

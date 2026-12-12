@@ -29,6 +29,7 @@ class SellerTypeService(
     private val commissionPolicyQueryService: CommissionPolicyQueryService,
     private val salesCalendar: SalesCalendar,
 ) {
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** 판매자 유형을 가질 수 있는 회원을 페이지로 읽고, 그 회원들의 기준일 유형·다음 기간·취소할 수 있는 기간을 한 번에 붙인다 */
@@ -71,6 +72,7 @@ class SellerTypeService(
                 cancellablePeriodId = periods.lastOrNull()?.takeIf { cancelRejection(it, periods) == null }?.id?.value,
             )
         }
+
         return PageResult(items = items, totalCnt = totalCnt, pageRows = memberCondition.size, pageNum = memberCondition.page)
     }
 
@@ -87,22 +89,28 @@ class SellerTypeService(
         adminId: UUID,
     ): SellerTypePeriodChange {
         val effectiveTo = request.effectiveTo
+
         if (effectiveTo != null && effectiveTo < request.effectiveFrom) {
             throw BusinessException(AuthResult.INVALID_EFFECTIVE_PERIOD)
         }
+
         salesCalendar.requireOpen(request.effectiveFrom)
         val member = lockMember(memberId)
         val memberType = roleResolutionService.resolveTypesForMembers(listOf(memberId))[memberId]
+
         if (member.status != SELLER_STATUS || memberType !in SELLER_TYPES) {
             throw BusinessException(AuthResult.SELLER_NOT_ACTIVE_ADMIN)
         }
 
         val periods = sellerTypePeriodRepository.findAllByMemberId(memberId)
+
         if (periods.any { it.effectiveFrom >= request.effectiveFrom }) {
             throw BusinessException(AuthResult.SELLER_TYPE_PERIOD_OVERLAP)
         }
+
         val previous = periods.lastOrNull()
         val previousTo = previous?.effectiveTo
+
         if (previousTo != null && previousTo >= request.effectiveFrom) {
             throw BusinessException(AuthResult.SELLER_TYPE_PERIOD_OVERLAP)
         }
@@ -119,6 +127,7 @@ class SellerTypeService(
             reason = request.reason,
             createdBy = adminId,
         )
+
         return SellerTypePeriodChange(
             period = SellerTypePeriodResponse.from(created),
             linked = closed?.let { Change(before = closedBefore, after = SellerTypePeriodResponse.from(it)) },
@@ -138,6 +147,7 @@ class SellerTypeService(
         val reopenedBefore = closed?.let(SellerTypePeriodResponse::from)
         closed?.reopen()
         target.delete()
+
         return SellerTypePeriodChange(
             period = cancelled,
             linked = closed?.let { Change(before = reopenedBefore, after = SellerTypePeriodResponse.from(it)) },
@@ -156,6 +166,7 @@ class SellerTypeService(
             ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
 
     private companion object {
+
         val SELLER_STATUS = MemberStatus.ACTIVE
         val SELLER_TYPES = MemberType.entries.filter { it.isAdmin }
         val SELLER_ROLE_NAMES = SELLER_TYPES.map { it.name }.toSet()

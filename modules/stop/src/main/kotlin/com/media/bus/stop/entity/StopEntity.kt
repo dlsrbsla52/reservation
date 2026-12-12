@@ -15,7 +15,9 @@ import java.time.ZoneId
 import java.util.*
 
 /** 정류소 Exposed DAO 엔티티 */
-class StopEntity(id: EntityID<UUID>) : DateBaseEntity(id, StopTable) {
+class StopEntity(
+    id: EntityID<UUID>,
+) : DateBaseEntity(id, StopTable) {
 
     companion object : UUIDEntityClass<StopEntity>(StopTable) {
 
@@ -68,11 +70,11 @@ class StopEntity(id: EntityID<UUID>) : DateBaseEntity(id, StopTable) {
         val newYCrd = Coordinate.parseLatitude(row.yCrd)
         val newArsNo = row.arsNoOrNull()
 
-        val changed = stopName != row.stopsName
-            || !Coordinate.isSame(xCrd, newXCrd)
-            || !Coordinate.isSame(yCrd, newYCrd)
-            || arsNo != newArsNo
-            || stopsType != newType
+        val changed = stopName != row.stopsName ||
+            !Coordinate.isSame(xCrd, newXCrd) ||
+            !Coordinate.isSame(yCrd, newYCrd) ||
+            arsNo != newArsNo ||
+            stopsType != newType
 
         if (!changed) return null
 
@@ -90,6 +92,7 @@ class StopEntity(id: EntityID<UUID>) : DateBaseEntity(id, StopTable) {
         arsNo = newArsNo
         stopsType = newType
         updatedAt = OffsetDateTime.now(ZoneId.of("Asia/Seoul"))
+
         return history
     }
 }

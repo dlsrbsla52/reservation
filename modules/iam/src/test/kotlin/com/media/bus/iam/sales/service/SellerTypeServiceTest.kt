@@ -174,7 +174,9 @@ class SellerTypeServiceTest {
             .containsExactly(period.id, SellerType.INCENTIVE, monthStart, today.plusDays(3))
         assertThat(row.memberType to row.status).isEqualTo(MemberType.ADMIN_USER to MemberStatus.ACTIVE)
         assertThat(row.loginId).startsWith("u_")
-        assertThat(rows.getValue(salaried).sellerType to rows.getValue(salaried).memberType).isEqualTo(SellerType.SALARIED to MemberType.ADMIN_DEVELOPER)
+        assertThat(
+            rows.getValue(salaried).sellerType to rows.getValue(salaried).memberType,
+        ).isEqualTo(SellerType.SALARIED to MemberType.ADMIN_DEVELOPER)
         val empty = rows.getValue(none)
         assertThat(listOf(empty.periodId, empty.sellerType, empty.effectiveFrom, empty.effectiveTo, empty.nextPeriod, empty.cancellablePeriodId))
             .containsOnlyNulls()
@@ -242,7 +244,9 @@ class SellerTypeServiceTest {
         )
         database.assertRejected(AuthResult.SELLER_TYPE_PERIOD_IN_CLOSED_MONTH) { service.cancelPeriod(closedOnly, closedPeriod.id) }
         cancellable.mapNotNull { (memberId, periodId) -> periodId?.let { memberId to it } }
-            .forEach { (memberId, periodId) -> assertThat(database.tx { service.cancelPeriod(memberId, periodId) }.period.id).isEqualTo(periodId) }
+            .forEach { (memberId, periodId) ->
+                assertThat(database.tx { service.cancelPeriod(memberId, periodId) }.period.id).isEqualTo(periodId)
+            }
     }
 
     @Test
@@ -304,6 +308,11 @@ class SellerTypeServiceTest {
         size: Int = 20,
     ): PageResult<SellerListResponse> = database.tx { service.findSellers(SellerSearchCondition(date, filter, keyword, page, size)) }
 
-    private fun add(memberId: UUID, type: SellerType, from: LocalDate, effectiveTo: LocalDate? = null): SellerTypePeriodChange =
+    private fun add(
+        memberId: UUID,
+        type: SellerType,
+        from: LocalDate,
+        effectiveTo: LocalDate? = null,
+    ): SellerTypePeriodChange =
         database.tx { service.addPeriod(memberId, CreateSellerTypePeriodRequest(type, from, effectiveTo, null), adminId) }
 }

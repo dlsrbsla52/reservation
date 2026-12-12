@@ -17,6 +17,7 @@ import java.time.Duration
  * - `presignEndpoint`는 서버가 접속하는 주소와 브라우저가 쓸 주소가 다를 때(로컬 compose의 `rustfs:9000` / `localhost:9000`)만 지정한다.
  */
 interface ObjectStorageProperties {
+
     val endpoint: String
     val presignEndpoint: String
     val region: String
@@ -51,6 +52,7 @@ interface ObjectStorageProperties {
     val configured: Boolean
         get() {
             if (endpoint.isBlank() || bucket.isBlank()) return false
+
             return when {
                 accessKey.isNotBlank() && secretKey.isNotBlank() -> true
                 usesDefaultCredentials -> allowDefaultCredentials

@@ -22,12 +22,14 @@ data class CreateStopReservationRequest(
     @param:Schema(description = "계약 시작 희망 일자")
     val desiredContractStartDate: LocalDate,
 ) {
+
     init {
         val ids: Collection<UUID?> = stopId
         if (ids.any { it == null }) throw BusinessException(ReservationResult.STOP_ID_BLANK)
     }
 
     companion object {
+
         const val MAX_STOPS_PER_REQUEST = 100
     }
 }

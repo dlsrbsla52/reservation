@@ -19,7 +19,13 @@ import java.util.*
 class PortfolioRepository {
 
     @Transactional(readOnly = true)
-    fun findPage(category: PortfolioCategory?, keyword: String?, visibleOnly: Boolean, page: Int, size: Int): List<PortfolioEntity> =
+    fun findPage(
+        category: PortfolioCategory?,
+        keyword: String?,
+        visibleOnly: Boolean,
+        page: Int,
+        size: Int,
+    ): List<PortfolioEntity> =
         PortfolioTable.selectAll()
             .where { predicate(category, keyword, visibleOnly) }
             .orderBy(
@@ -32,7 +38,11 @@ class PortfolioRepository {
             .map { PortfolioEntity.wrapRow(it) }
 
     @Transactional(readOnly = true)
-    fun count(category: PortfolioCategory?, keyword: String?, visibleOnly: Boolean): Long =
+    fun count(
+        category: PortfolioCategory?,
+        keyword: String?,
+        visibleOnly: Boolean,
+    ): Long =
         PortfolioTable.selectAll().where { predicate(category, keyword, visibleOnly) }.count()
 
     @Transactional(readOnly = true)
@@ -46,17 +56,23 @@ class PortfolioRepository {
     @Transactional(readOnly = true)
     fun maxSortOrder(): Int {
         val max = PortfolioTable.sortOrder.max()
+
         return PortfolioTable.select(max).firstOrNull()?.get(max) ?: 0
     }
 
     @Transactional(readOnly = true)
     fun findAll(): List<PortfolioEntity> = PortfolioEntity.all().toList()
 
-    private fun predicate(category: PortfolioCategory?, keyword: String?, visibleOnly: Boolean): Op<Boolean> {
+    private fun predicate(
+        category: PortfolioCategory?,
+        keyword: String?,
+        visibleOnly: Boolean,
+    ): Op<Boolean> {
         val conditions = mutableListOf<Op<Boolean>>()
         category?.let { conditions += PortfolioTable.category eq it }
         keyword?.let { conditions += PortfolioTable.title like "%${ContentQueries.escapeLike(it)}%" }
         if (visibleOnly) conditions += PortfolioTable.visible eq true
+
         return conditions.reduceOrNull { acc, op -> acc and op } ?: Op.TRUE
     }
 }

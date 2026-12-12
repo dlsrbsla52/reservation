@@ -55,7 +55,9 @@ data class ReservationDetailResponse(
         val note: String?,
         val createdAt: OffsetDateTime,
     ) {
+
         companion object {
+
             fun of(entity: ReservationConsultationEntity): ConsultationHistory = ConsultationHistory(
                 consultationId = entity.id.value,
                 status = entity.status,
@@ -66,6 +68,7 @@ data class ReservationDetailResponse(
     }
 
     companion object {
+
         /** Facade가 stop 서비스 bulk 조회로 얻은 정보를 주입한다. 없으면 null로 fallback. */
         fun of(
             reservation: ReservationEntity,

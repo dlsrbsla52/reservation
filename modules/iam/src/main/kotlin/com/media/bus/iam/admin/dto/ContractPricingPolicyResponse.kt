@@ -41,7 +41,9 @@ data class ContractPricingPolicyResponse(
     @param:Schema(description = "등록 일시")
     val createdAt: OffsetDateTime,
 ) {
+
     companion object {
+
         fun from(info: PricingPolicyInfo) = ContractPricingPolicyResponse(
             id = info.id,
             effectiveFrom = info.effectiveFrom,
@@ -70,7 +72,9 @@ data class ContractPricingPlanTermsResponse(
     @param:Schema(description = "할인 구간. 최소 유상 정류장 수 오름차순")
     val discountTiers: List<ContractPricingDiscountTierResponse>,
 ) {
+
     companion object {
+
         fun from(terms: PricingPlanTerms) = ContractPricingPlanTermsResponse(
             paymentPlan = terms.paymentPlan,
             bonusMonths = terms.bonusMonths,

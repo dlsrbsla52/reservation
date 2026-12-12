@@ -22,24 +22,28 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.atomic.AtomicInteger
 
-@SpringBootTest(properties = [
-    // Exposed 0.61.0 starter가 Spring Boot 3.x 구 패키지(autoconfigure.jdbc)를 참조하여
-    // Spring Boot 4.x에서 ClassNotFoundException 발생 → ExposedAutoConfiguration 제외
-    "spring.autoconfigure.exclude=org.jetbrains.exposed.v1.spring.boot4.autoconfigure.ExposedAutoConfiguration",
-])
-@TestPropertySource(properties = [
-    "hig.bulkhead.database-name=orderDatabase",
-    "resilience4j.bulkhead.instances.orderDatabase.maxConcurrentCalls=5",
-    "resilience4j.bulkhead.instances.orderDatabase.maxWaitDuration=100ms",
-    "spring.datasource.url=jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
-    "spring.datasource.driver-class-name=org.h2.Driver",
-    "spring.datasource.username=sa",
-    "spring.datasource.password=",
-    "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
-    "spring.liquibase.enabled=false",
-    "jwt.secret=test-secret-key-for-unit-test-minimum-256bits-padding-here",
-    "jwt.claim-encryption-key=dGVzdC1vbmx5LWR1bW15LWNsYWltLWtleS0zMmJ5dGU=",
-])
+@SpringBootTest(
+    properties = [
+        // Exposed 0.61.0 starter가 Spring Boot 3.x 구 패키지(autoconfigure.jdbc)를 참조하여
+        // Spring Boot 4.x에서 ClassNotFoundException 발생 → ExposedAutoConfiguration 제외
+        "spring.autoconfigure.exclude=org.jetbrains.exposed.v1.spring.boot4.autoconfigure.ExposedAutoConfiguration",
+    ],
+)
+@TestPropertySource(
+    properties = [
+        "hig.bulkhead.database-name=orderDatabase",
+        "resilience4j.bulkhead.instances.orderDatabase.maxConcurrentCalls=5",
+        "resilience4j.bulkhead.instances.orderDatabase.maxWaitDuration=100ms",
+        "spring.datasource.url=jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
+        "spring.liquibase.enabled=false",
+        "jwt.secret=test-secret-key-for-unit-test-minimum-256bits-padding-here",
+        "jwt.claim-encryption-key=dGVzdC1vbmx5LWR1bW15LWNsYWltLWtleS0zMmJ5dGU=",
+    ],
+)
 class TransactionalBulkheadAspectTest {
 
     @Autowired
@@ -68,18 +72,21 @@ class TransactionalBulkheadAspectTest {
         // Virtual Thread Executor 사용
         Executors.newVirtualThreadPerTaskExecutor().use { executor ->
             for (i in 0 until totalTaskCount) {
-                futures.add(executor.submit<String> {
-                    try {
-                        latch.await() // 시작 신호 대기
-                        testService.longRunningTransaction()
-                    } catch (e: BulkheadFullException) {
-                        rejectionCount.incrementAndGet()
-                        throw e
-                    } catch (_: Exception) {
-                        "Error"
-                    }
-                })
+                futures.add(
+                    executor.submit<String> {
+                        try {
+                            latch.await() // 시작 신호 대기
+                            testService.longRunningTransaction()
+                        } catch (e: BulkheadFullException) {
+                            rejectionCount.incrementAndGet()
+                            throw e
+                        } catch (_: Exception) {
+                            "Error"
+                        }
+                    },
+                )
             }
+
             latch.countDown() // 동시 시작
         }
         // try-with-resources 구문에 의해 모든 태스크가 끝날 때까지 여기서 대기
@@ -88,6 +95,7 @@ class TransactionalBulkheadAspectTest {
         for (future in futures) {
             try {
                 val result = future.get()
+
                 if ("Success" == result) {
                     successCount.incrementAndGet()
                 }
@@ -120,6 +128,7 @@ class TransactionalBulkheadAspectTest {
     @TestConfiguration
     @EnableAspectJAutoProxy
     class TestConfig {
+
         @Bean
         fun testService(): TestService = TestService()
     }
@@ -137,6 +146,7 @@ class TransactionalBulkheadAspectTest {
             } catch (e: InterruptedException) {
                 Thread.currentThread().interrupt()
             }
+
             return "Success"
         }
 

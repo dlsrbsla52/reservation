@@ -12,6 +12,7 @@ enum class StopSource(
     ;
 
     companion object {
+
         fun fromName(name: String): StopSource? = BaseEnum.fromName<StopSource>(name)
     }
 }

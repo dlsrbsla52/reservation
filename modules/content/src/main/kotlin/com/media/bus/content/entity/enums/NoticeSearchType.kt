@@ -11,6 +11,7 @@ enum class NoticeSearchType(
     ;
 
     companion object {
+
         fun fromName(name: String): NoticeSearchType? = BaseEnum.fromName<NoticeSearchType>(name)
     }
 }

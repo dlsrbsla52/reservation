@@ -9,11 +9,18 @@ import java.time.LocalDate
 import java.util.*
 
 /** 계약 판매 조건 판 Exposed DAO 엔티티 */
-class ContractPricingPolicyEntity(id: EntityID<UUID>) : DateBaseEntity(id, ContractPricingPolicyTable) {
+class ContractPricingPolicyEntity(
+    id: EntityID<UUID>,
+) : DateBaseEntity(id, ContractPricingPolicyTable) {
+
     companion object : UUIDEntityClass<ContractPricingPolicyEntity>(ContractPricingPolicyTable) {
 
         /** 적용 시작일과 판매 조건 스냅샷으로 판을 만든다. 납부 방식별 보너스·할인 구간은 따로 저장한다. */
-        fun create(effectiveFrom: LocalDate, rule: PricingRule, createdBy: UUID): ContractPricingPolicyEntity =
+        fun create(
+            effectiveFrom: LocalDate,
+            rule: PricingRule,
+            createdBy: UUID,
+        ): ContractPricingPolicyEntity =
             new(UuidV7.generate()) {
                 this.effectiveFrom = effectiveFrom
                 shortTermSurchargeMonthly = rule.shortTermSurchargeMonthly

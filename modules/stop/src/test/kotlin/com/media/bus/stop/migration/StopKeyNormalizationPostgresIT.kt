@@ -59,7 +59,9 @@ class StopKeyNormalizationPostgresIT {
     fun `정리 뒤 모든 stop_id 는 9자리이고 칸이 뒤집힌 쌍이 없다`() {
         connect(mainUrl).use {
             assertThat(it.count("SELECT COUNT(*) FROM stop.stop WHERE stop_id !~ '^[0-9]{9}$'")).isZero()
-            assertThat(it.count("SELECT COUNT(*) FROM stop.stop a JOIN stop.stop b ON a.stop_id = b.ars_no AND a.ars_no = b.stop_id AND a.id <> b.id")).isZero()
+            assertThat(
+                it.count("SELECT COUNT(*) FROM stop.stop a JOIN stop.stop b ON a.stop_id = b.ars_no AND a.ars_no = b.stop_id AND a.id <> b.id"),
+            ).isZero()
             assertThat(it.count("SELECT COUNT(*) FROM stop.stop WHERE ars_no !~ '^[0-9]{5}$'")).isZero()
         }
     }
@@ -109,10 +111,20 @@ class StopKeyNormalizationPostgresIT {
     @Test
     fun `옛 방향 줄에서 기록된 변경 이력의 표준 ID 는 그 시점 정류장 번호로 바꾸고 정류장 번호가 아닌 값은 비운다`() {
         connect(mainUrl).use {
-            assertThat(it.strings("SELECT old_ars_no || '/' || new_ars_no FROM stop.stop_update_history WHERE id = '$HISTORY_BY_ARS'")).containsExactly("10003/10003")
-            assertThat(it.strings("SELECT old_ars_no || '/' || new_ars_no FROM stop.stop_update_history WHERE id = '$HISTORY_OF_ORPHAN'")).containsExactly("10007/10007")
-            assertThat(it.strings("SELECT old_ars_no || '/' || new_ars_no FROM stop.stop_update_history WHERE id = '$HISTORY_BY_STANDARD_ID'")).containsExactly("10003/10003")
-            assertThat(it.count("SELECT COUNT(*) FROM stop.stop_update_history WHERE id = '$HISTORY_BY_UUID' AND old_ars_no IS NULL AND new_ars_no IS NULL"))
+            assertThat(
+                it.strings("SELECT old_ars_no || '/' || new_ars_no FROM stop.stop_update_history WHERE id = '$HISTORY_BY_ARS'"),
+            ).containsExactly("10003/10003")
+            assertThat(
+                it.strings("SELECT old_ars_no || '/' || new_ars_no FROM stop.stop_update_history WHERE id = '$HISTORY_OF_ORPHAN'"),
+            ).containsExactly("10007/10007")
+            assertThat(
+                it.strings("SELECT old_ars_no || '/' || new_ars_no FROM stop.stop_update_history WHERE id = '$HISTORY_BY_STANDARD_ID'"),
+            ).containsExactly("10003/10003")
+            assertThat(
+                it.count(
+                    "SELECT COUNT(*) FROM stop.stop_update_history WHERE id = '$HISTORY_BY_UUID' AND old_ars_no IS NULL AND new_ars_no IS NULL",
+                ),
+            )
                 .isEqualTo(1)
         }
     }
@@ -130,10 +142,18 @@ class StopKeyNormalizationPostgresIT {
     fun `node_id 는 ars_no 로 바뀌고 출처는 등록 주체에 따라 채운다`() {
         connect(mainUrl).use {
             assertThat(it.strings(columnTypeSql("stop", "node_id"))).isEmpty()
-            assertThat(it.strings("SELECT is_nullable FROM information_schema.columns WHERE table_schema = 'stop' AND table_name = 'stop' AND column_name = 'ars_no'"))
+            assertThat(
+                it.strings(
+                    "SELECT is_nullable FROM information_schema.columns WHERE table_schema = 'stop' AND table_name = 'stop' AND column_name = 'ars_no'",
+                ),
+            )
                 .containsExactly("YES")
-            assertThat(it.strings("SELECT DISTINCT source FROM stop.stop WHERE registered_by_source = 'USER'")).containsExactly(StopSource.MANUAL.name)
-            assertThat(it.strings("SELECT DISTINCT source FROM stop.stop WHERE registered_by_source = 'SYSTEM'")).containsExactly(StopSource.SEOUL_API.name)
+            assertThat(
+                it.strings("SELECT DISTINCT source FROM stop.stop WHERE registered_by_source = 'USER'"),
+            ).containsExactly(StopSource.MANUAL.name)
+            assertThat(
+                it.strings("SELECT DISTINCT source FROM stop.stop WHERE registered_by_source = 'SYSTEM'"),
+            ).containsExactly(StopSource.SEOUL_API.name)
         }
     }
 
@@ -335,23 +355,39 @@ class StopKeyNormalizationPostgresIT {
 
         insertPrice(PRICE_A, OLD_A)
         insertPrice(PRICE_B, NEW_B)
-        update("INSERT INTO stop.stop_price_history (id, stop_id, new_price, change_type) VALUES ('${UUID.randomUUID()}', '$OLD_A', 12345, 'CREATE')")
-        update("INSERT INTO stop.stop_price_history (id, stop_id, previous_price, new_price, change_type) VALUES ('${UUID.randomUUID()}', '$OLD_A', 12345, 23456, 'UPDATE')")
+        update(
+            "INSERT INTO stop.stop_price_history (id, stop_id, new_price, change_type) VALUES ('${UUID.randomUUID()}', '$OLD_A', 12345, 'CREATE')",
+        )
+        update(
+            "INSERT INTO stop.stop_price_history (id, stop_id, previous_price, new_price, change_type) VALUES ('${UUID.randomUUID()}', '$OLD_A', 12345, 23456, 'UPDATE')",
+        )
 
         insertHistory(HISTORY_BY_ARS, "10003", oldNodeId = "100000003")
         insertHistory(HISTORY_BY_STANDARD_ID, "100000003", oldNodeId = "10003")
         insertHistory(HISTORY_OF_ORPHAN, "10007", oldNodeId = "100000007")
         insertHistory(HISTORY_BY_UUID, OLD_A.toString(), oldNodeId = "100000001")
-        update("ALTER TABLE stop.stop_update_history ADD CONSTRAINT fkadarx4qdxxcwbagyiobi4xl64 FOREIGN KEY (stop_id) REFERENCES stop.stop (stop_id) NOT VALID")
+        update(
+            "ALTER TABLE stop.stop_update_history ADD CONSTRAINT fkadarx4qdxxcwbagyiobi4xl64 FOREIGN KEY (stop_id) REFERENCES stop.stop (stop_id) NOT VALID",
+        )
     }
 
-    private fun Connection.insertLegacyStop(id: UUID, stopId: String, nodeId: String, name: String, registeredBySource: String = "SYSTEM") =
+    private fun Connection.insertLegacyStop(
+        id: UUID,
+        stopId: String,
+        nodeId: String,
+        name: String,
+        registeredBySource: String = "SYSTEM",
+    ) =
         update(
             "INSERT INTO stop.stop (id, stop_id, stop_name, x_crd, y_crd, node_id, stops_type, registered_by_source) " +
                 "VALUES ('$id', '$stopId', '$name', 127.0, 37.5, '$nodeId', 'CENTER_LANE', '$registeredBySource')",
         )
 
-    private fun Connection.insertKeyedStop(id: UUID, stopId: String, arsNo: String?) =
+    private fun Connection.insertKeyedStop(
+        id: UUID,
+        stopId: String,
+        arsNo: String?,
+    ) =
         update(
             "INSERT INTO stop.stop (id, stop_id, stop_name, x_crd, y_crd, ars_no, stops_type, registered_by_source, source) " +
                 "VALUES ('$id', '$stopId', '검사용 정류장', 127.0, 37.5, ${arsNo?.let { "'$it'" } ?: "NULL"}, 'CENTER_LANE', 'USER', 'MANUAL')",
@@ -360,7 +396,11 @@ class StopKeyNormalizationPostgresIT {
     private fun Connection.insertPrice(id: UUID, stopId: UUID) =
         update("INSERT INTO stop.stop_price (id, stop_id, unit_price) VALUES ('$id', '$stopId', 23456)")
 
-    private fun Connection.insertHistory(id: UUID, stopId: String, oldNodeId: String) =
+    private fun Connection.insertHistory(
+        id: UUID,
+        stopId: String,
+        oldNodeId: String,
+    ) =
         update(
             "INSERT INTO stop.stop_update_history (id, stop_id, old_node_id, new_node_id, change_source) " +
                 "VALUES ('$id', '$stopId', '$oldNodeId', '$oldNodeId', 'SYSTEM')",
@@ -371,11 +411,16 @@ class StopKeyNormalizationPostgresIT {
             it.update("DROP DATABASE IF EXISTS $name WITH (FORCE)")
             it.update("CREATE DATABASE $name")
         }
+
         return adminUrl.substringBeforeLast('/') + "/" + name
     }
 
     /** V005 이전 상태에 픽스처를 넣고 나머지를 적용하면 [expected] 메시지로 멈추고 정류장·병합 기록·적용 이력이 그대로인지 확인한다. */
-    private fun assertHaltsAtV005(name: String, expected: String, fixture: Connection.() -> Unit) {
+    private fun assertHaltsAtV005(
+        name: String,
+        expected: String,
+        fixture: Connection.() -> Unit,
+    ) {
         val url = freshDatabase(name)
         migrate(url, BEFORE_V005)
         connect(url).use { it.fixture() }
@@ -408,6 +453,7 @@ class StopKeyNormalizationPostgresIT {
 
     private fun liquibase(connection: Connection, changelog: String): Liquibase {
         val database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
+
         return Liquibase(changelog, ClassLoaderResourceAccessor(), database)
     }
 
@@ -440,6 +486,7 @@ class StopKeyNormalizationPostgresIT {
         generateSequence(ex) { it.cause }.mapNotNull { it.message }.joinToString(" | ")
 
     companion object {
+
         private const val BEFORE_V005 = "db/changelog-it/stop-before-v005.xml"
         private const val FULL = "db/changelog/stop/db.changelog-master.xml"
         private const val V006_CHANGESET_COUNT = 4

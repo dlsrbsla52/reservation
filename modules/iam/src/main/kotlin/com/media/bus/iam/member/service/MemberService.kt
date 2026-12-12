@@ -26,6 +26,7 @@ class MemberService(
     private val authService: AuthService,
     private val loginSessionService: LoginSessionService,
 ) {
+
     private val log = LoggerFactory.getLogger(MemberService::class.java)
 
     /** memberId를 통한 회원 조회. */
@@ -33,6 +34,7 @@ class MemberService(
     fun findByMemberId(memberId: String): MemberResponse {
         val member = memberRepository.findById(UUID.fromString(memberId))
             ?: throw BusinessException(CommonResult.USER_NOT_FOUND_FAIL)
+
         return toResponse(member)
     }
 
@@ -41,6 +43,7 @@ class MemberService(
     fun findByLoginId(loginId: String): MemberResponse {
         val member = memberRepository.findByLoginId(loginId)
             ?: throw BusinessException(CommonResult.USER_NOT_FOUND_FAIL)
+
         return toResponse(member)
     }
 
@@ -49,6 +52,7 @@ class MemberService(
     fun findByEmail(email: String): MemberResponse {
         val member = memberRepository.findByEmail(email)
             ?: throw BusinessException(CommonResult.USER_NOT_FOUND_FAIL)
+
         return toResponse(member)
     }
 
@@ -127,6 +131,7 @@ class MemberService(
     /** Member 엔티티를 MemberResponse로 변환한다. */
     private fun toResponse(member: MemberEntity): MemberResponse {
         val memberType = roleResolutionService.resolveMemberType(member.id.value)
+
         return MemberResponse(
             id = member.id.value,
             loginId = member.loginId,

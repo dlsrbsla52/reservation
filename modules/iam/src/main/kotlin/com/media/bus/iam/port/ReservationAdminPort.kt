@@ -42,7 +42,11 @@ interface ReservationAdminPort {
     fun getContractDetail(contractId: UUID): AdminContractView
 
     /** 매니저의 계약 목록을 페이지 단위로 조회한다. */
-    fun getContractsByMember(memberId: UUID, page: Int, size: Int): AdminContractPage
+    fun getContractsByMember(
+        memberId: UUID,
+        page: Int,
+        size: Int,
+    ): AdminContractPage
 
     /** 전체 예약을 조건부로 검색한다. */
     fun searchAdminReservations(
@@ -62,7 +66,11 @@ interface ReservationAdminPort {
     fun assignReservation(reservationId: UUID, assigneeId: UUID): AdminValueChange
 
     /** 예약 상태를 변경하고 상담 기록을 추가한다. */
-    fun updateReservationStatus(reservationId: UUID, status: String, note: String?): AdminValueChange
+    fun updateReservationStatus(
+        reservationId: UUID,
+        status: String,
+        note: String?,
+    ): AdminValueChange
 
     /** 진행 중인 예약의 선점 만료 일시를 변경한다. */
     fun extendHold(reservationId: UUID, holdExpiresAt: OffsetDateTime): AdminValueChange

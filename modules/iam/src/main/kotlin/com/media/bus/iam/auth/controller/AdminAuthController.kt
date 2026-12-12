@@ -26,22 +26,18 @@ class AdminAuthController(
     /** 관리자 로그인. 관리자 계정이 아니면 403. */
     @Operation(summary = "관리자 로그인", description = "관리자 계정만 로그인할 수 있습니다. 로그인 세션은 관리자 전용 HttpOnly Cookie로 전달됩니다.")
     @PostMapping("/login")
-    fun login(
-        @RequestBody @Valid request: LoginRequest,
-        httpRequest: HttpServletRequest,
-    ): ApiResponse<Unit?> {
+    fun login(@RequestBody @Valid request: LoginRequest, httpRequest: HttpServletRequest): ApiResponse<Unit?> {
         loginSessionService.start(httpRequest, authService.login(request, LoginSite.ADMIN, ClientIpResolver.resolve(httpRequest)))
+
         return ApiResponse.success()
     }
 
     /** 비활성화(INACTIVE)된 관리자 계정 재활성화. */
     @Operation(summary = "관리자 계정 재활성화", description = "본인이 비활성화한 관리자 계정을 다시 활성화하고 로그인합니다.")
     @PostMapping("/reactivate")
-    fun reactivate(
-        @RequestBody @Valid request: LoginRequest,
-        httpRequest: HttpServletRequest,
-    ): ApiResponse<Unit?> {
+    fun reactivate(@RequestBody @Valid request: LoginRequest, httpRequest: HttpServletRequest): ApiResponse<Unit?> {
         loginSessionService.start(httpRequest, authService.reactivate(request, LoginSite.ADMIN, ClientIpResolver.resolve(httpRequest)))
+
         return ApiResponse.success()
     }
 
@@ -50,6 +46,7 @@ class AdminAuthController(
     @PostMapping("/logout")
     fun logout(@CurrentMember member: MemberPrincipal, httpRequest: HttpServletRequest): ApiResponse<Unit?> {
         loginSessionService.end(httpRequest, member)
+
         return ApiResponse.success()
     }
 }

@@ -64,6 +64,7 @@ class ReservationFacadeTest {
     /** DB 저장에 성공한 예약 엔티티 대역 */
     private fun savedReservation(holdExpiresAt: OffsetDateTime): ReservationEntity {
         val reservationId = UUID.randomUUID()
+
         return mockk<ReservationEntity>().also {
             every { it.id.value } returns reservationId
             every { it.holdExpiresAt } returns holdExpiresAt

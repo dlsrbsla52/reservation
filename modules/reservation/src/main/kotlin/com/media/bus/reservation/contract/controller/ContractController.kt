@@ -35,9 +35,6 @@ class ContractController(
     @Authorize
     @Operation(summary = "계약 단건 상세 조회", description = "계약 ID로 상세 정보를 조회합니다. 본인 계약만 접근 가능하며, 정류소 정보가 결합되어 반환됩니다.")
     @GetMapping("/{contractId}")
-    fun getContractDetail(
-        @CurrentMember principal: MemberPrincipal,
-        @PathVariable contractId: UUID,
-    ): ApiResponse<ContractResponse> =
+    fun getContractDetail(@CurrentMember principal: MemberPrincipal, @PathVariable contractId: UUID): ApiResponse<ContractResponse> =
         ApiResponse.success(facade.getContractDetail(principal, contractId))
 }

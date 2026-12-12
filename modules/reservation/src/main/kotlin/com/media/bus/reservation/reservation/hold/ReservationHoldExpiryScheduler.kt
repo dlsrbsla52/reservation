@@ -13,9 +13,11 @@ class ReservationHoldExpiryScheduler(
     private val reservationFacade: ReservationFacade,
     private val properties: HoldProperties,
 ) {
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     companion object {
+
         private const val MAX_BATCHES_PER_RUN = 20
     }
 
@@ -26,6 +28,7 @@ class ReservationHoldExpiryScheduler(
     fun expireOverdueHolds() {
         try {
             var batches = 0
+
             do {
                 val expired = reservationFacade.expireOverdueHolds()
                 batches++

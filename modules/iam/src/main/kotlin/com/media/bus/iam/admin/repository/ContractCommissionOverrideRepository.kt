@@ -21,6 +21,7 @@ class ContractCommissionOverrideRepository {
     /** 여러 계약의 오버라이드를 한 번에 조회한다. */
     fun findAllByContractIds(contractIds: Collection<UUID>): List<ContractCommissionOverrideEntity> {
         if (contractIds.isEmpty()) return emptyList()
+
         return ContractCommissionOverrideEntity.find { ContractCommissionOverrideTable.contractId inList contractIds }.toList()
     }
 

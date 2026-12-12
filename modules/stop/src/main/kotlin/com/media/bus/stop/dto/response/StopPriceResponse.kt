@@ -21,7 +21,9 @@ data class StopPriceResponse(
     @param:Schema(description = "수정일시", example = "2026-03-15 08:03:28.405709 +00:00")
     val updatedAt: OffsetDateTime,
 ) {
+
     companion object {
+
         fun of(entity: StopPriceEntity): StopPriceResponse = StopPriceResponse(
             id = entity.id.value,
             stopId = entity.stopId,

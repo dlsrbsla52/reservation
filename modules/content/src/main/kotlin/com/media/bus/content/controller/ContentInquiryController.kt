@@ -16,12 +16,15 @@ import org.springframework.web.bind.annotation.RestController
 @Tag(name = "홈페이지 온라인 문의 API", description = "로그인 없이 문의를 접수한다. IP별 호출 제한이 있다.")
 @RestController
 @RequestMapping("/api/v1/content/inquiry")
-class ContentInquiryController(private val inquiryService: InquiryService) {
+class ContentInquiryController(
+    private val inquiryService: InquiryService,
+) {
 
     @Operation(summary = "온라인 문의 접수", description = "개인정보 수집·이용 동의(privacyAgreed=true)가 있어야 접수된다.")
     @PostMapping
     fun create(@RequestBody @Valid request: InquiryCreateRequest, servletRequest: HttpServletRequest): ApiResponse<Unit?> {
         inquiryService.create(request, servletRequest.remoteAddr)
+
         return ApiResponse.successWithMessage("문의가 접수되었습니다.")
     }
 }

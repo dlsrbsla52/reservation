@@ -10,7 +10,9 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource
 /** CORS 설정 (예전 gateway `CorsConfig`의 서블릿판) */
 @Configuration
 @EnableConfigurationProperties(CorsProperties::class)
-class CorsConfig(private val properties: CorsProperties) {
+class CorsConfig(
+    private val properties: CorsProperties,
+) {
 
     @Bean
     fun corsConfigurationSource(): CorsConfigurationSource {
@@ -33,6 +35,7 @@ class CorsConfig(private val properties: CorsProperties) {
     }
 
     companion object {
+
         val ADMIN_ONLY_PATTERNS = listOf("/api/v1/admin/**", "/api/v1/auth/admin/**")
     }
 }

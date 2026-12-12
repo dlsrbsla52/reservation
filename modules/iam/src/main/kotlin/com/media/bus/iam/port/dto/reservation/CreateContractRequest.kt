@@ -20,7 +20,9 @@ data class CreateContractRequest(
     val durationMonths: Int?,
     val managerId: UUID?,
 ) {
+
     companion object {
+
         fun from(request: CreateAdminContractRequest, managerId: UUID) = CreateContractRequest(
             stopId = request.stopId,
             contractName = request.contractName,

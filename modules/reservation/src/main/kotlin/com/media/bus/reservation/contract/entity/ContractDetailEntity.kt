@@ -10,7 +10,10 @@ import java.math.BigDecimal
 import java.util.*
 
 /** 계약 상세 Exposed DAO 엔티티 */
-class ContractDetailEntity(id: EntityID<UUID>) : DateBaseEntity(id, ContractDetailTable) {
+class ContractDetailEntity(
+    id: EntityID<UUID>,
+) : DateBaseEntity(id, ContractDetailTable) {
+
     companion object : UUIDEntityClass<ContractDetailEntity>(ContractDetailTable) {
 
         /** Contract 엔티티와 요청 DTO로부터 ContractDetail을 생성하는 팩토리 메서드. */

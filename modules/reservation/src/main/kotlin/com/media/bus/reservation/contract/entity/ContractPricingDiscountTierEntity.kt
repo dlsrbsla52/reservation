@@ -9,7 +9,10 @@ import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
 import java.util.*
 
 /** 판매 조건의 납부 방식별 할인 구간 Exposed DAO 엔티티 */
-class ContractPricingDiscountTierEntity(id: EntityID<UUID>) : BaseEntity(id) {
+class ContractPricingDiscountTierEntity(
+    id: EntityID<UUID>,
+) : BaseEntity(id) {
+
     companion object : UUIDEntityClass<ContractPricingDiscountTierEntity>(ContractPricingDiscountTierTable) {
 
         /** 판의 납부 방식 하나에 할인 구간 하나를 저장한다. */

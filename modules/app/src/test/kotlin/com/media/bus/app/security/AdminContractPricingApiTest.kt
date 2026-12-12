@@ -178,8 +178,13 @@ class AdminContractPricingApiTest {
         assertThat(send("GET", "/api/v1/admin/contract/pricing-policies", null, masterWithoutManage).statusCode()).isEqualTo(403)
     }
 
-    private fun body(effectiveFrom: LocalDate, lumpSum: Boolean = true, paymentPlan: String = "MONTHLY"): String {
+    private fun body(
+        effectiveFrom: LocalDate,
+        lumpSum: Boolean = true,
+        paymentPlan: String = "MONTHLY",
+    ): String {
         val lumpSumPlan = """,{"paymentPlan":"LUMP_SUM","bonusMonths":5,"discountTiers":[{"minPaidStops":1,"discountRate":11}]}"""
+
         return """{"effectiveFrom":"$effectiveFrom","shortTermSurchargeMonthly":12345,"shortTermMaxMonths":5,
             "benefitMinMonths":12,"benefitMaxMonths":12,"freeDesignChangesPerYear":3,"terminationNoticeDays":17,
             "billingMonthsAfterTermination":2,"plans":[{"paymentPlan":"$paymentPlan","bonusMonths":3,"discountTiers":[
@@ -198,6 +203,7 @@ class AdminContractPricingApiTest {
             terminationNoticeDays = 17,
             billingMonthsAfterTermination = 2,
         )
+
         return pricingPolicyService.create(effectiveFrom, rule, adminId, effectiveFrom.minusDays(1)).id
     }
 
@@ -207,25 +213,40 @@ class AdminContractPricingApiTest {
 
     private fun post(body: String) = admin("POST", "/contract/pricing-policies", body)
 
-    private fun admin(method: String, path: String, body: String? = null) = send(method, "/api/v1/admin$path", body, session)
+    private fun admin(
+        method: String,
+        path: String,
+        body: String? = null,
+    ) = send(method, "/api/v1/admin$path", body, session)
 
-    private fun send(method: String, path: String, body: String?, headers: Map<String, String>): HttpResponse<String> {
+    private fun send(
+        method: String,
+        path: String,
+        body: String?,
+        headers: Map<String, String>,
+    ): HttpResponse<String> {
         val publisher = body?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody()
         val request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$path"))
             .header("Content-Type", "application/json")
             .method(method, publisher)
         headers.forEach { (name, value) -> request.header(name, value) }
+
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString())
     }
 
     private fun json(response: HttpResponse<String>): JsonNode = jsonMapper.readTree(response.body())
 
-    private fun assertError(response: HttpResponse<String>, status: Int, code: String) {
+    private fun assertError(
+        response: HttpResponse<String>,
+        status: Int,
+        code: String,
+    ) {
         assertThat(response.statusCode()).describedAs(response.body()).isEqualTo(status)
         assertThat(json(response).path("code").asString()).isEqualTo(code)
     }
 
     private companion object {
+
         val ALL_PERMISSIONS = setOf(Permission.READ, Permission.WRITE, Permission.MANAGE)
     }
 

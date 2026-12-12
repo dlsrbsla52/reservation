@@ -24,16 +24,29 @@ interface StopAdminPort {
     fun getStopsByPks(pks: Collection<UUID>): List<StopInfo>
 
     /** 관리자 목록 화면용 정류소 페이지 조회. `keyword`·`stopsType`은 선택 필터. */
-    fun getStopPage(page: Int, size: Int, keyword: String?, stopsType: String?): PageResult<StopInfo>
+    fun getStopPage(
+        page: Int,
+        size: Int,
+        keyword: String?,
+        stopsType: String?,
+    ): PageResult<StopInfo>
 
     /** 정류소 단가 조회. 등록된 단가가 없으면 `null`. */
     fun getStopPrice(stopId: UUID): StopPriceInfo?
 
     /** 정류소 단가 신규 등록. */
-    fun createStopPrice(stopId: UUID, unitPrice: BigDecimal, registeredById: UUID): StopPriceInfo
+    fun createStopPrice(
+        stopId: UUID,
+        unitPrice: BigDecimal,
+        registeredById: UUID,
+    ): StopPriceInfo
 
     /** 정류소 단가 수정. */
-    fun updateStopPrice(stopId: UUID, unitPrice: BigDecimal, changedById: UUID): StopPriceInfo
+    fun updateStopPrice(
+        stopId: UUID,
+        unitPrice: BigDecimal,
+        changedById: UUID,
+    ): StopPriceInfo
 
     /** 정류소 단가 삭제. */
     fun deleteStopPrice(stopId: UUID, changedById: UUID)

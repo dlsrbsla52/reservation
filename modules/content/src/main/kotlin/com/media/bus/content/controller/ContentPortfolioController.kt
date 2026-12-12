@@ -18,7 +18,9 @@ import java.util.*
 @RestController
 @Bulkhead(name = "publicContent")
 @RequestMapping("/api/v1/content/portfolio")
-class ContentPortfolioController(private val portfolioService: PortfolioService) {
+class ContentPortfolioController(
+    private val portfolioService: PortfolioService,
+) {
 
     @Operation(summary = "포트폴리오 목록", description = "노출 중인 포트폴리오를 정렬 순서대로 조회한다. category·keyword(제목)로 거른다.")
     @GetMapping
@@ -29,6 +31,7 @@ class ContentPortfolioController(private val portfolioService: PortfolioService)
         @RequestParam(defaultValue = "12") size: Int,
     ): ApiResponse<PageResult<PortfolioResponse>> {
         val result = portfolioService.getPublicPage(category, keyword, page, size)
+
         return ApiResponse.success(PageResult(result.items.map(PortfolioResponse::of), result.totalCnt, result.pageRows, result.pageNum))
     }
 

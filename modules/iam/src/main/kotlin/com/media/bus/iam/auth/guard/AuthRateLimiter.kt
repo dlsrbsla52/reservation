@@ -48,13 +48,18 @@ class AuthRateLimiter(
     fun checkPasswordResetToken(clientIp: String?) =
         consume("password-reset-token-ip", clientIp.orUnknown(), limits.passwordResetTokenIp)
 
-    private fun consume(name: String, subject: String, limit: RateLimit) {
+    private fun consume(
+        name: String,
+        subject: String,
+        limit: RateLimit,
+    ) {
         if (!rateLimiter.tryConsume(name, subject, limit)) throw BusinessException(AuthResult.RATE_LIMITED)
     }
 
     private fun String?.orUnknown() = this ?: "unknown"
 
     private companion object {
+
         const val LOGIN_ID = "login-id"
         const val PASSWORD_CHECK = "password-check"
     }

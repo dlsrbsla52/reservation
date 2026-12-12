@@ -13,6 +13,7 @@ import java.util.*
 class StopResolutionService(
     private val stopLookupPort: StopLookupPort,
 ) {
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** stopId(UUID pk)로 정류소를 조회하고 반환한다. */
@@ -26,12 +27,14 @@ class StopResolutionService(
     /** 복수 stopId를 한 번의 포트 호출로 조회한다. */
     fun resolveStops(stopIds: Collection<UUID>): Map<UUID, StopInfo> {
         if (stopIds.isEmpty()) return emptyMap()
+
         return try {
             stopLookupPort.getStopsByPks(stopIds).associateBy { it.id }
         } catch (e: Exception) {
             log.warn(
                 "[StopResolutionService] 일괄 정류소 조회 실패 — 빈 맵으로 fallback. requested={}",
-                stopIds.size, e,
+                stopIds.size,
+                e,
             )
             emptyMap()
         }

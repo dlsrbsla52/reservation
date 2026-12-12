@@ -32,7 +32,15 @@ class StopUpdateHistoryEntityTest {
     }
 
     companion object {
-        private fun createStop(stopId: String, name: String, xCrd: String, yCrd: String, nodeId: String, type: String): StopEntity =
+
+        private fun createStop(
+            stopId: String,
+            name: String,
+            xCrd: String,
+            yCrd: String,
+            nodeId: String,
+            type: String,
+        ): StopEntity =
             StopEntity.createFromPublicApi(SeoulBusStopRow(stopId, name, xCrd, yCrd, nodeId, type))
     }
 

@@ -22,7 +22,9 @@ data class ContractResponse(
     @param:Schema(description = "계약 종료일") val contractEndDate: OffsetDateTime,
     @param:Schema(description = "생성일시") val createdAt: OffsetDateTime,
 ) {
+
     companion object {
+
         /** ContractEntity로부터 응답 DTO를 생성한다. */
         fun from(
             contract: ContractEntity,

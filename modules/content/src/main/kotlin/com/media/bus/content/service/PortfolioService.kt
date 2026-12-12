@@ -26,7 +26,12 @@ class PortfolioService(
 
     /** 공개 목록. 노출 중인 항목만 정렬 순서대로 돌려준다. */
     @Transactional(readOnly = true)
-    fun getPublicPage(category: String?, keyword: String?, page: Int, size: Int): PageResult<PortfolioView> =
+    fun getPublicPage(
+        category: String?,
+        keyword: String?,
+        page: Int,
+        size: Int,
+    ): PageResult<PortfolioView> =
         page(category, keyword, visibleOnly = true, page, size)
 
     /** 공개 상세. 숨긴 항목은 없는 것으로 본다. */
@@ -34,12 +39,18 @@ class PortfolioService(
     fun getPublic(id: UUID): PortfolioView {
         val entity = portfolioRepository.findById(id)?.takeIf { it.visible }
             ?: throw BusinessException(ContentResult.PORTFOLIO_NOT_FOUND)
+
         return toView(entity)
     }
 
     /** 관리자 목록. 숨긴 항목도 포함한다. */
     @Transactional(readOnly = true)
-    fun getAdminPage(category: String?, keyword: String?, page: Int, size: Int): PageResult<PortfolioView> =
+    fun getAdminPage(
+        category: String?,
+        keyword: String?,
+        page: Int,
+        size: Int,
+    ): PageResult<PortfolioView> =
         page(category, keyword, visibleOnly = false, page, size)
 
     @Transactional(readOnly = true)
@@ -51,6 +62,7 @@ class PortfolioService(
         command.legacyIdx?.let { idx -> portfolioWriter.findByLegacyIdx(idx)?.let { return it } }
         val category = parseCategory(command.category)
         contentImageService.verifyUploaded(ImagePurpose.PORTFOLIO, setOf(command.imageKey, command.thumbnailKey))
+
         return try {
             portfolioWriter.insert(command, category)
         } catch (e: Exception) {
@@ -64,6 +76,7 @@ class PortfolioService(
         val current = portfolioWriter.currentKeys(id)
         val category = parseCategory(command.category)
         contentImageService.verifyUploaded(ImagePurpose.PORTFOLIO, setOf(command.imageKey, command.thumbnailKey) - current)
+
         return portfolioWriter.apply(id, command, category)
     }
 
@@ -83,9 +96,16 @@ class PortfolioService(
         ids.forEachIndexed { index, id -> all.getValue(id).sortOrder = ids.size - index }
     }
 
-    private fun page(category: String?, keyword: String?, visibleOnly: Boolean, page: Int, size: Int): PageResult<PortfolioView> {
+    private fun page(
+        category: String?,
+        keyword: String?,
+        visibleOnly: Boolean,
+        page: Int,
+        size: Int,
+    ): PageResult<PortfolioView> {
         val kw = ContentPaging.normalize(page, size, keyword)
         val parsed = category?.takeIf { it.isNotBlank() }?.let(::parseCategory)
+
         return PageResult(
             items = portfolioRepository.findPage(parsed, kw, visibleOnly, page, size).map(::toView),
             totalCnt = portfolioRepository.count(parsed, kw, visibleOnly),

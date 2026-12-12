@@ -10,12 +10,18 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.util.*
 
-class PortfolioEntity(id: EntityID<UUID>) : DateBaseEntity(id, PortfolioTable) {
+class PortfolioEntity(
+    id: EntityID<UUID>,
+) : DateBaseEntity(id, PortfolioTable) {
 
     companion object : UUIDEntityClass<PortfolioEntity>(PortfolioTable) {
 
         /** 포트폴리오를 등록한다. 정렬 순서는 호출자가 목록 맨 앞 값을 계산해 넘긴다. */
-        fun create(command: PortfolioCommand, category: PortfolioCategory, sortOrder: Int): PortfolioEntity =
+        fun create(
+            command: PortfolioCommand,
+            category: PortfolioCategory,
+            sortOrder: Int,
+        ): PortfolioEntity =
             new(UuidV7.generate()) {
                 this.title = command.title.trim()
                 this.category = category
@@ -47,6 +53,7 @@ class PortfolioEntity(id: EntityID<UUID>) : DateBaseEntity(id, PortfolioTable) {
         thumbnailKey = command.thumbnailKey
         visible = command.visible
         updatedAt = OffsetDateTime.now(ZoneId.of("Asia/Seoul"))
+
         return replaced
     }
 }

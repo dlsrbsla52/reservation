@@ -17,6 +17,7 @@ import org.springframework.context.annotation.Configuration
 class SwaggerConfig {
 
     companion object {
+
         private const val SITE_HEADER_SCHEME = "SiteHeader"
         private const val SITE_HEADER = "X-Site"
     }
@@ -28,7 +29,7 @@ class SwaggerConfig {
                 Info()
                     .title("API")
                     .description("API 명세서")
-                    .version("v1.0.0")
+                    .version("v1.0.0"),
             )
             // 로그인 세션은 HttpOnly 쿠키라 브라우저가 알아서 보낸다. 문서에서는 사이트 구분 헤더(user/admin)만 입력받는다.
             .addSecurityItem(SecurityRequirement().addList(SITE_HEADER_SCHEME))
@@ -40,7 +41,7 @@ class SwaggerConfig {
                             .name(SITE_HEADER)
                             .type(SecurityScheme.Type.APIKEY)
                             .`in`(SecurityScheme.In.HEADER)
-                            .description("로그인한 사이트. 일반 사이트는 user, 관리자 사이트는 admin")
-                    )
+                            .description("로그인한 사이트. 일반 사이트는 user, 관리자 사이트는 admin"),
+                    ),
             )
 }

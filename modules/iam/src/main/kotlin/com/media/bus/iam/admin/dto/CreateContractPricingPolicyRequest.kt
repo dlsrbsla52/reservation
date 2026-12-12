@@ -39,6 +39,7 @@ data class CreateContractPricingPolicyRequest(
     @param:Schema(description = "납부 방식(MONTHLY, LUMP_SUM)마다 하나씩")
     val plans: List<ContractPricingPlanTermsRequest>,
 ) {
+
     init {
         val elements: Collection<ContractPricingPlanTermsRequest?> = plans
         if (elements.any { it == null }) throw BusinessException(CommonResult.VALIDATION_FAIL)
@@ -76,6 +77,7 @@ data class ContractPricingPlanTermsRequest(
     @param:Schema(description = "할인 구간(1~20개). 최소 유상 정류장 수 1부터 오름차순")
     val discountTiers: List<ContractPricingDiscountTierRequest>,
 ) {
+
     init {
         val elements: Collection<ContractPricingDiscountTierRequest?> = discountTiers
         if (elements.any { it == null }) throw BusinessException(CommonResult.VALIDATION_FAIL)

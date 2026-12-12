@@ -188,7 +188,8 @@ class IamStopAdminAdapterTest {
 
     @Test
     fun `지역 목록은 단계 문자열을 enum으로 바꿔 넘기고 단계는 이름 문자열로 옮긴다`() {
-        every { regionService.findAll(RegionLevel.SIGUNGU, "11") } returns listOf(RegionResponse("11110", "종로구", RegionLevel.SIGUNGU, "11", true))
+        every { regionService.findAll(RegionLevel.SIGUNGU, "11") } returns
+            listOf(RegionResponse("11110", "종로구", RegionLevel.SIGUNGU, "11", true))
         every { regionService.findAll(null, null) } returns listOf(RegionResponse("11", "서울특별시", RegionLevel.SIDO, null, true))
 
         val seoul = adapter.getRegions("SIGUNGU", "11").single()

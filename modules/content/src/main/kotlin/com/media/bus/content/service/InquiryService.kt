@@ -32,9 +32,14 @@ class InquiryService(
     }
 
     @Transactional(readOnly = true)
-    fun getAdminPage(status: String?, page: Int, size: Int): PageResult<InquiryView> {
+    fun getAdminPage(
+        status: String?,
+        page: Int,
+        size: Int,
+    ): PageResult<InquiryView> {
         ContentPaging.normalize(page, size, null)
         val parsed = status?.takeIf { it.isNotBlank() }?.let(::parseStatus)
+
         return PageResult(
             items = inquiryRepository.findPage(parsed, page, size).map(::toView),
             totalCnt = inquiryRepository.count(parsed),
@@ -48,10 +53,15 @@ class InquiryService(
 
     /** 처리 상태를 바꾸고 처리한 관리자를 기록한다. 메모는 null이면 유지하고 빈 문자열이면 지운다. */
     @Transactional
-    fun changeStatus(id: UUID, command: InquiryStatusCommand, adminId: UUID): InquiryView {
+    fun changeStatus(
+        id: UUID,
+        command: InquiryStatusCommand,
+        adminId: UUID,
+    ): InquiryView {
         InputValidator.validate(command)
         val entity = find(id)
         entity.changeStatus(parseStatus(command.status), command.memo, adminId)
+
         return toView(entity)
     }
 

@@ -21,12 +21,14 @@ object StopIdentity {
     /** 표준 정류소 ID 형식이 아니면 400(S0018)을 던진다. */
     fun requireStandardStopId(value: String): String {
         if (!isStandardStopId(value)) throw BusinessException(StopResult.INVALID_STANDARD_STOP_ID)
+
         return value
     }
 
     /** 정류장 번호(ARS) 형식이 아니면 400(S0019)을 던진다. */
     fun requireArsNo(value: String): String {
         if (!isArsNo(value)) throw BusinessException(StopResult.INVALID_ARS_NO)
+
         return value
     }
 

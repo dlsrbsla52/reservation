@@ -13,6 +13,7 @@ class PasswordVerifier(
     private val passwordEncoder: PasswordEncoder,
     bulkheadRegistry: BulkheadRegistry,
 ) {
+
     private val bulkhead = bulkheadRegistry.bulkhead(BULKHEAD_NAME)
 
     private val dummyHash = encode(UUID.randomUUID().toString())
@@ -20,6 +21,7 @@ class PasswordVerifier(
     /** 비밀번호가 맞는지 확인한다. 회원이 없어 해시가 null이어도 같은 시간을 써서 아이디가 있는지 드러나지 않게 한다. */
     fun matches(rawPassword: String, passwordHash: String?): Boolean {
         val matched = bulkhead.executeSupplier { passwordEncoder.matches(rawPassword, passwordHash ?: dummyHash) }
+
         return matched && passwordHash != null
     }
 
@@ -29,6 +31,7 @@ class PasswordVerifier(
     }
 
     private companion object {
+
         const val BULKHEAD_NAME = "passwordHash"
     }
 }

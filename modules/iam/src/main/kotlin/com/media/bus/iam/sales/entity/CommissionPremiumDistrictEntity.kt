@@ -10,7 +10,9 @@ import java.time.ZoneId
 import java.util.*
 
 /** 할증 자치구 목록 판 Exposed DAO 엔티티. 만든 뒤 바꾸지 않는다 */
-class CommissionPremiumDistrictVersionEntity(id: EntityID<UUID>) : BaseEntity(id) {
+class CommissionPremiumDistrictVersionEntity(
+    id: EntityID<UUID>,
+) : BaseEntity(id) {
 
     companion object : UUIDEntityClass<CommissionPremiumDistrictVersionEntity>(CommissionPremiumDistrictVersionTable) {
 
@@ -30,6 +32,7 @@ class CommissionPremiumDistrictVersionEntity(id: EntityID<UUID>) : BaseEntity(id
                 this.createdAt = OffsetDateTime.now(ZoneId.of("Asia/Seoul"))
             }
             districts.forEach { (sido, sigungu) -> CommissionPremiumDistrictEntity.create(version, sido, sigungu) }
+
             return version
         }
     }
@@ -47,7 +50,9 @@ class CommissionPremiumDistrictVersionEntity(id: EntityID<UUID>) : BaseEntity(id
 }
 
 /** 할증 자치구 판에 든 자치구 Exposed DAO 엔티티 */
-class CommissionPremiumDistrictEntity(id: EntityID<UUID>) : BaseEntity(id) {
+class CommissionPremiumDistrictEntity(
+    id: EntityID<UUID>,
+) : BaseEntity(id) {
 
     companion object : UUIDEntityClass<CommissionPremiumDistrictEntity>(CommissionPremiumDistrictTable) {
 

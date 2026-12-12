@@ -37,6 +37,7 @@ class StopChangelogPatternTest {
     private fun resource(path: String): String = checkNotNull(javaClass.getResource(path)).readText(Charsets.UTF_8)
 
     companion object {
+
         private const val MASTER = "/db/changelog/stop/db.changelog-master.xml"
         private val PROPERTY = Regex("""<property\s+name="([^"]+)"\s+value="([^"]*)"\s*/>""")
         private val INCLUDE = Regex("""<include\s+file="([^"]+)"\s*/>""")

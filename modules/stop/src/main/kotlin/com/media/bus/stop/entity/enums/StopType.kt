@@ -20,6 +20,7 @@ enum class StopType(
     ;
 
     companion object {
+
         private val log = LoggerFactory.getLogger(StopType::class.java)
 
         private val byDisplayName = entries.associateBy { it.displayName }
@@ -35,6 +36,7 @@ enum class StopType(
         /** 조회 필터 파라미터를 파싱한다. */
         fun parseFilter(raw: String?): StopType? {
             val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+
             return fromName(value) ?: throw BusinessException(StopResult.INVALID_STOP_TYPE_FILTER)
         }
     }

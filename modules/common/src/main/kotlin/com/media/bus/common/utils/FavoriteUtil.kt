@@ -44,6 +44,7 @@ object FavoriteUtil {
      */
     fun isNumeric(str: String?): Boolean {
         if (str.isNullOrEmpty()) return false
+
         return str.matches("^[+-]?[0-9]+$".toRegex())
     }
 

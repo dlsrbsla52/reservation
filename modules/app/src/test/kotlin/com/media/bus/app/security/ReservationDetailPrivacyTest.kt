@@ -52,7 +52,11 @@ class ReservationDetailPrivacyTest {
 
     private val member = MemberPrincipal(UUID.randomUUID(), MemberType.MEMBER, true, emptySet(), LoginSite.USER)
     private val admin = MemberPrincipal(
-        UUID.randomUUID(), MemberType.ADMIN_MASTER, true, setOf(Permission.MANAGE), LoginSite.ADMIN,
+        UUID.randomUUID(),
+        MemberType.ADMIN_MASTER,
+        true,
+        setOf(Permission.MANAGE),
+        LoginSite.ADMIN,
     )
     private val assigneeId = UUID.randomUUID()
     private lateinit var reservationId: UUID
@@ -63,7 +67,12 @@ class ReservationDetailPrivacyTest {
             TransactionManager.current().exec("CREATE SCHEMA IF NOT EXISTS reservation")
             SchemaUtils.create(ReservationTable, ReservationConsultationTable)
             val reservation = ReservationEntity.create(
-                member.id, UUID.randomUUID(), 1, OffsetDateTime.now(), LocalDate.now().plusDays(30), OffsetDateTime.now().plusDays(7),
+                member.id,
+                UUID.randomUUID(),
+                1,
+                OffsetDateTime.now(),
+                LocalDate.now().plusDays(30),
+                OffsetDateTime.now().plusDays(7),
             )
             reservation.assigneeId = assigneeId
             ReservationConsultationEntity.create(reservation, ReservationStatus.CONSULTING, NOTE)
@@ -95,10 +104,12 @@ class ReservationDetailPrivacyTest {
         sessionRepository.logIn(principal).forEach { (name, value) -> request.header(name, value) }
         val response = HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString())
         assertThat(response.statusCode()).isEqualTo(200)
+
         return jsonMapper.readTree(response.body()).path("data")
     }
 
     private companion object {
+
         const val NOTE = "내부 상담 메모"
     }
 }

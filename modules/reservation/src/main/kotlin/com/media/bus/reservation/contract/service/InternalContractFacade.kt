@@ -26,6 +26,7 @@ class InternalContractFacade(
     private val stopResolutionService: StopResolutionService,
     private val contractService: ContractService,
 ) {
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** 검색된 계약 페이지에 정류소 정보를 bulk 결합한다. */
@@ -35,6 +36,7 @@ class InternalContractFacade(
         size: Int,
     ): PageResult<AdminContractView> {
         validateSearchCondition(condition)
+
         return enrichStops(internalContractService.searchContracts(condition, safePage(page), safeSize(size)))
     }
 
@@ -44,19 +46,22 @@ class InternalContractFacade(
         memberVerificationService.verifyMemberIfPresent(request.memberId)
         val stopInfo = stopResolutionService.resolveStop(request.stopId)
         val contract = contractService.createContract(stopInfo, request)
+
         return ContractResponse.from(contract, stopNumber = stopInfo.stopId, stopName = stopInfo.stopName)
     }
 
     /** 매니저(memberId) 기준 계약 목록을 정류소 정보와 결합하여 반환한다. */
-    fun getContractsByMemberId(memberId: UUID, page: Int, size: Int): PageResult<AdminContractView> {
+    fun getContractsByMemberId(
+        memberId: UUID,
+        page: Int,
+        size: Int,
+    ): PageResult<AdminContractView> {
         val raw = internalContractService.getContractsByMemberId(memberId, safePage(page), safeSize(size))
+
         return enrichStops(raw, memberId)
     }
 
-    private fun enrichStops(
-        raw: PageResult<AdminContractView>,
-        memberId: UUID? = null,
-    ): PageResult<AdminContractView> {
+    private fun enrichStops(raw: PageResult<AdminContractView>, memberId: UUID? = null): PageResult<AdminContractView> {
         val stopIds = raw.items.map { it.stopId }.toSet()
         val stopMap = stopResolutionService.resolveStops(stopIds)
         val enriched = raw.items.map { row ->
@@ -65,8 +70,11 @@ class InternalContractFacade(
         }
         log.debug(
             "[InternalContractFacade] 정류소 정보 결합 완료: memberId={}, stopCnt={}, resolved={}",
-            memberId, stopIds.size, stopMap.size,
+            memberId,
+            stopIds.size,
+            stopMap.size,
         )
+
         return PageResult(
             items = enriched,
             totalCnt = raw.totalCnt,
@@ -79,6 +87,7 @@ class InternalContractFacade(
     fun getContractDetail(contractId: UUID): AdminContractView {
         val raw = internalContractService.getContractDetail(contractId)
         val info = stopResolutionService.resolveStops(setOf(raw.stopId))[raw.stopId]
+
         return raw.copy(stopNumber = info?.stopId, stopName = info?.stopName)
     }
 
@@ -91,6 +100,7 @@ class InternalContractFacade(
         if (cancelReason != null && (status != ContractStatus.CANCELLED || cancelReason.length > 500)) {
             throw BusinessException(ContractResult.CONTRACT_INVALID_CANCEL_REASON)
         }
+
         return internalContractService.updateContractStatus(contractId, requiredManagerId, status, cancelReason)
     }
 
@@ -104,19 +114,24 @@ class InternalContractFacade(
         if (status != PaymentStatus.PAID && (paidAmount != null || paidAt != null)) {
             throw BusinessException(ContractResult.CONTRACT_PAYMENT_DETAILS_REQUIRE_PAID)
         }
+
         if (paidAmount != null && (paidAmount.signum() <= 0 || paidAmount.scale() > 2 || paidAmount >= BigDecimal.TEN.pow(13))) {
             throw BusinessException(ContractResult.CONTRACT_INVALID_PAID_AMOUNT)
         }
+
         return internalContractService.updateContractPaymentStatus(contractId, requiredManagerId, status, paidAmount, paidAt)
     }
 
     private fun validateSearchCondition(condition: AdminContractSearchCondition) {
         val keyword = condition.keyword
+
         if (keyword != null && keyword.length > MAX_KEYWORD_LENGTH) {
             throw BusinessException(ContractResult.CONTRACT_KEYWORD_TOO_LONG)
         }
+
         val from = condition.contractStartFrom
         val to = condition.contractStartTo
+
         if (from != null && to != null && from > to) {
             throw BusinessException(ContractResult.CONTRACT_SEARCH_INVALID_PERIOD)
         }
@@ -127,6 +142,7 @@ class InternalContractFacade(
     private fun safeSize(size: Int): Int = size.coerceIn(1, MAX_PAGE_SIZE)
 
     companion object {
+
         const val MAX_PAGE_SIZE = 100
         const val MAX_KEYWORD_LENGTH = 100
     }

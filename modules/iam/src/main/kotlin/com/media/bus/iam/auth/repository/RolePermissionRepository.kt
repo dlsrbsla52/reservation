@@ -30,7 +30,7 @@ class RolePermissionRepository {
         PermissionEntity.wrapRows(
             (PermissionTable innerJoin RolePermissionTable)
                 .select(PermissionTable.columns)
-                .where { RolePermissionTable.roleId eq EntityID(roleId, RoleTable) }
+                .where { RolePermissionTable.roleId eq EntityID(roleId, RoleTable) },
         ).toList()
 
     /** 역할 ID와 권한 이름으로 매핑 단건을 조회한다. 중복 할당 방지 및 해제 시 사용한다. */
@@ -41,6 +41,6 @@ class RolePermissionRepository {
                 .where {
                     (RolePermissionTable.roleId eq EntityID(roleId, RoleTable)) and
                         (PermissionTable.name eq permissionName)
-                }
+                },
         ).firstOrNull()
 }

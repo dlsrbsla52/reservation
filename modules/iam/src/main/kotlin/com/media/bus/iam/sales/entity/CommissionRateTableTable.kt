@@ -10,6 +10,7 @@ import java.time.ZoneId
 
 /** 판매자 유형별 수수료 요율표 판 테이블(append-only) */
 object CommissionRateTableTable : BaseTable("auth.commission_rate_table") {
+
     val sellerType = enumerationByName<SellerType>("seller_type", 20)
     val effectiveFrom = date("effective_from")
     val revision = integer("revision")

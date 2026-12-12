@@ -13,6 +13,7 @@ import org.springframework.data.redis.core.StringRedisTemplate
 import java.time.Duration
 
 class InquiryRateLimiterTest {
+
     private val redis = mockk<StringRedisTemplate>()
     private val limiter = InquiryRateLimiter(redis, InquiryProperties(rateLimit = 5, rateWindow = Duration.ofMinutes(10)))
 

@@ -10,7 +10,10 @@ import org.springframework.session.web.http.HttpSessionIdResolver
 import org.springframework.web.util.UrlPathHelper
 
 /** 요청한 사이트(`X-Site` 헤더)의 쿠키에서만 세션 ID를 읽고 쓰는 리졸버 */
-class SiteSessionIdResolver(cookieSecure: Boolean, properties: LoginSessionProperties) : HttpSessionIdResolver {
+class SiteSessionIdResolver(
+    cookieSecure: Boolean,
+    properties: LoginSessionProperties,
+) : HttpSessionIdResolver {
 
     private val pathHelper = UrlPathHelper()
 
@@ -22,10 +25,15 @@ class SiteSessionIdResolver(cookieSecure: Boolean, properties: LoginSessionPrope
     override fun resolveSessionIds(request: HttpServletRequest): List<String> {
         val path = pathHelper.getPathWithinApplication(request)
         if (!ApiPathPolicy.usesSession(request.method, path)) return emptyList()
+
         return resolverOf(request)?.resolveSessionIds(request).orEmpty().filter(SESSION_ID_FORMAT::matches)
     }
 
-    override fun setSessionId(request: HttpServletRequest, response: HttpServletResponse, sessionId: String) {
+    override fun setSessionId(
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+        sessionId: String,
+    ) {
         resolverOf(request)?.setSessionId(request, response, sessionId)
     }
 
@@ -37,6 +45,7 @@ class SiteSessionIdResolver(cookieSecure: Boolean, properties: LoginSessionPrope
         LoginSite.fromHeader(request.getHeader(LoginSite.HEADER))?.let(resolvers::getValue)
 
     companion object {
+
         private const val HOST_PREFIX = "__Host-"
         private val SESSION_ID_FORMAT = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
@@ -46,17 +55,23 @@ class SiteSessionIdResolver(cookieSecure: Boolean, properties: LoginSessionPrope
                 LoginSite.USER -> "mbus_session"
                 LoginSite.ADMIN -> "mbus_admin_session"
             }
+
             return if (secure) HOST_PREFIX + name else name
         }
 
         /** 일반 쿠키는 최대 로그인 시간까지 남고, 관리자 쿠키는 브라우저를 닫으면 지워진다. */
-        private fun cookieSerializer(site: LoginSite, secure: Boolean, properties: LoginSessionProperties) =
+        private fun cookieSerializer(
+            site: LoginSite,
+            secure: Boolean,
+            properties: LoginSessionProperties,
+        ) =
             DefaultCookieSerializer().apply {
                 setCookieName(cookieName(site, secure))
                 setCookiePath("/")
                 setUseHttpOnlyCookie(true)
                 setUseSecureCookie(secure)
                 setSameSite("Strict")
+
                 if (site == LoginSite.USER) {
                     setCookieMaxAge(properties.user.maxLifetime.toSeconds().toInt())
                 }

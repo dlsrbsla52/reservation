@@ -25,8 +25,11 @@ class CommissionPolicyQueryServiceTest {
 
     private val database = SalesTestDatabase()
     private val service = CommissionPolicyQueryService(
-        CommissionRateTableRepository(), CommissionPremiumDistrictRepository(), SalesAgencyRateRepository(),
-        SellerTypePeriodRepository(), ContractCommissionOverrideRepository(),
+        CommissionRateTableRepository(),
+        CommissionPremiumDistrictRepository(),
+        SalesAgencyRateRepository(),
+        SellerTypePeriodRepository(),
+        ContractCommissionOverrideRepository(),
     )
     private val adminId = UUID.randomUUID()
     private val start = LocalDate.of(2031, 1, 10)
@@ -48,7 +51,9 @@ class CommissionPolicyQueryServiceTest {
         val on = database.tx { service.rateTablesOn(start.plusDays(20)) }
         val none = database.tx { service.rateTablesOn(start.minusDays(1)) }
 
-        assertThat(listOf(before.incentive?.id, before.salaried?.id, before.premiumDistricts?.id)).containsExactly(old.first, old.second, old.third)
+        assertThat(
+            listOf(before.incentive?.id, before.salaried?.id, before.premiumDistricts?.id),
+        ).containsExactly(old.first, old.second, old.third)
         assertThat(listOf(on.incentive?.id, on.salaried?.id, on.premiumDistricts?.id)).containsExactly(new.first, new.second, new.third)
         assertThat(on.incentive?.baseRate).isEqualByComparingTo("2.22")
         assertThat(on.salaried?.lowTierCount).isEqualTo(2)
@@ -135,7 +140,11 @@ class CommissionPolicyQueryServiceTest {
         assertThat(database.tx { service.overrides(emptyList()) }).isEmpty()
     }
 
-    private fun incentive(from: LocalDate, baseRate: String, revision: Int = 1): UUID = CommissionRateTableEntity.create(
+    private fun incentive(
+        from: LocalDate,
+        baseRate: String,
+        revision: Int = 1,
+    ): UUID = CommissionRateTableEntity.create(
         SellerType.INCENTIVE, from, revision, BigDecimal(baseRate), BigDecimal("9.99"), null, null, null, null, adminId,
     ).id.value
 
@@ -143,6 +152,10 @@ class CommissionPolicyQueryServiceTest {
         SellerType.SALARIED, from, 1, BigDecimal(baseRate), BigDecimal("9.99"), 2, BigDecimal("0.50"), false, null, adminId,
     ).id.value
 
-    private fun premium(from: LocalDate, revision: Int, sigungu: String): UUID =
+    private fun premium(
+        from: LocalDate,
+        revision: Int,
+        sigungu: String,
+    ): UUID =
         CommissionPremiumDistrictVersionEntity.create(from, revision, listOf("SIDO-A" to sigungu), null, adminId).id.value
 }

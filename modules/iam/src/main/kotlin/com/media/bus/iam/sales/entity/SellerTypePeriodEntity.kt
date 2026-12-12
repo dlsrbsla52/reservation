@@ -11,7 +11,9 @@ import java.time.ZoneId
 import java.util.*
 
 /** 직원 판매자 유형 적용 기간 Exposed DAO 엔티티 */
-class SellerTypePeriodEntity(id: EntityID<UUID>) : BaseEntity(id) {
+class SellerTypePeriodEntity(
+    id: EntityID<UUID>,
+) : BaseEntity(id) {
 
     companion object : UUIDEntityClass<SellerTypePeriodEntity>(SellerTypePeriodTable) {
 

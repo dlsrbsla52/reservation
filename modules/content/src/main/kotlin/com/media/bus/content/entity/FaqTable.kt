@@ -5,6 +5,7 @@ import com.media.bus.content.entity.enums.FaqCategory
 
 /** FAQ 테이블 정의 */
 object FaqTable : DateBaseTable("content.faq") {
+
     val category = enumerationByName<FaqCategory>("category", 20)
     val question = varchar("question", 300)
     val answer = text("answer")

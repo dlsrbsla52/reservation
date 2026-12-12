@@ -16,27 +16,51 @@ class AdminAuthorizationFacade(
     private val auditLogService: AuditLogService,
 ) {
 
-    fun assignPermissionToRole(requesterId: UUID, roleId: UUID, request: AssignPermissionRequest) {
+    fun assignPermissionToRole(
+        requesterId: UUID,
+        roleId: UUID,
+        request: AssignPermissionRequest,
+    ) {
         val roleName = adminAuthorizationService.assignPermissionToRole(roleId, request)
         auditLogService.adminAction(
-            requesterId, AuditAction.ROLE_PERMISSION_ASSIGN, AuditTargetType.ROLE, roleId,
-            "roleName" to roleName, "permissionName" to request.permissionName,
+            requesterId,
+            AuditAction.ROLE_PERMISSION_ASSIGN,
+            AuditTargetType.ROLE,
+            roleId,
+            "roleName" to roleName,
+            "permissionName" to request.permissionName,
         )
     }
 
-    fun revokePermissionFromRole(requesterId: UUID, roleId: UUID, permissionName: String) {
+    fun revokePermissionFromRole(
+        requesterId: UUID,
+        roleId: UUID,
+        permissionName: String,
+    ) {
         val roleName = adminAuthorizationService.revokePermissionFromRole(roleId, permissionName)
         auditLogService.adminAction(
-            requesterId, AuditAction.ROLE_PERMISSION_REVOKE, AuditTargetType.ROLE, roleId,
-            "roleName" to roleName, "permissionName" to permissionName,
+            requesterId,
+            AuditAction.ROLE_PERMISSION_REVOKE,
+            AuditTargetType.ROLE,
+            roleId,
+            "roleName" to roleName,
+            "permissionName" to permissionName,
         )
     }
 
-    fun changeMemberRole(requesterId: UUID, memberId: UUID, request: ChangeMemberRoleRequest) {
+    fun changeMemberRole(
+        requesterId: UUID,
+        memberId: UUID,
+        request: ChangeMemberRoleRequest,
+    ) {
         val previousRoleName = adminAuthorizationService.changeMemberRole(memberId, request)
         auditLogService.adminAction(
-            requesterId, AuditAction.ROLE_CHANGE, AuditTargetType.MEMBER, memberId,
-            "before" to previousRoleName, "after" to request.roleName,
+            requesterId,
+            AuditAction.ROLE_CHANGE,
+            AuditTargetType.MEMBER,
+            memberId,
+            "before" to previousRoleName,
+            "after" to request.roleName,
         )
     }
 }

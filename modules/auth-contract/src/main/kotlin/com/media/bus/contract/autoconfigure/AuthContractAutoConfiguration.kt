@@ -27,6 +27,7 @@ class AuthContractAutoConfiguration {
     @Configuration
     @ConditionalOnClass(SpringDocUtils::class)
     class SpringDocBeans {
+
         init {
             // @CurrentMember 파라미터는 ArgumentResolver가 처리하므로 Swagger 문서에서 숨김
             SpringDocUtils.getConfig().addAnnotationsToIgnore(CurrentMember::class.java)

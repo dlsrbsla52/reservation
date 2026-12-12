@@ -12,7 +12,9 @@ import org.springframework.stereotype.Component
 class RegisterRequestValidator(
     private val memberRepository: MemberRepository,
 ) {
+
     companion object {
+
         private val REGISTRABLE_TYPES = setOf(MemberType.MEMBER, MemberType.BUSINESS)
     }
 

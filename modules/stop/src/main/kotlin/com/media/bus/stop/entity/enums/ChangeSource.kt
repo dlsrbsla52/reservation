@@ -12,6 +12,7 @@ enum class ChangeSource(
     ;
 
     companion object {
+
         fun fromName(name: String): ChangeSource? = BaseEnum.fromName<ChangeSource>(name)
     }
 }

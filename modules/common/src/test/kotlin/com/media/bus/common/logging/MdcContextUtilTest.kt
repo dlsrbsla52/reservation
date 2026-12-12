@@ -63,10 +63,14 @@ class MdcContextUtilTest {
             val capturedReqId = AtomicReference<String>()
             val capturedMemberId = AtomicReference<String>()
 
-            CompletableFuture.runAsync(MdcContextUtil.wrap(Runnable {
-                capturedReqId.set(MDC.get("requestId"))
-                capturedMemberId.set(MDC.get("memberId"))
-            })).get()
+            CompletableFuture.runAsync(
+                MdcContextUtil.wrap(
+                    Runnable {
+                        capturedReqId.set(MDC.get("requestId"))
+                        capturedMemberId.set(MDC.get("memberId"))
+                    },
+                ),
+            ).get()
 
             assertThat(capturedReqId.get()).isEqualTo("req-runnable-001")
             assertThat(capturedMemberId.get()).isEqualTo("user-runnable")
@@ -95,9 +99,13 @@ class MdcContextUtilTest {
         fun `MDC가 빈 상태에서도 안전하게 실행된다`() {
             val capturedMdc = AtomicReference<Map<String, String>>()
 
-            CompletableFuture.runAsync(MdcContextUtil.wrap(Runnable {
-                capturedMdc.set(MdcContextUtil.capture())
-            })).get()
+            CompletableFuture.runAsync(
+                MdcContextUtil.wrap(
+                    Runnable {
+                        capturedMdc.set(MdcContextUtil.capture())
+                    },
+                ),
+            ).get()
 
             assertThat(capturedMdc.get()).isNotNull.isEmpty()
         }
@@ -108,10 +116,13 @@ class MdcContextUtilTest {
 
             val worker = Thread.ofVirtual().start {
                 MDC.put("existingKey", "existingValue")
+
                 try {
-                    MdcContextUtil.wrap(Runnable {
-                        throw RuntimeException("test error")
-                    }).run()
+                    MdcContextUtil.wrap(
+                        Runnable {
+                            throw RuntimeException("test error")
+                        },
+                    ).run()
                 } catch (_: RuntimeException) {
                     afterException.set(MDC.get("existingKey"))
                 } finally {
@@ -133,10 +144,16 @@ class MdcContextUtilTest {
             MDC.put("requestId", "req-callable-001")
             val capturedReqId = AtomicReference<String>()
 
-            CompletableFuture.supplyAsync(asSupplier(MdcContextUtil.wrap(Callable {
-                capturedReqId.set(MDC.get("requestId"))
-                "ok"
-            }))).get()
+            CompletableFuture.supplyAsync(
+                asSupplier(
+                    MdcContextUtil.wrap(
+                        Callable {
+                            capturedReqId.set(MDC.get("requestId"))
+                            "ok"
+                        },
+                    ),
+                ),
+            ).get()
 
             assertThat(capturedReqId.get()).isEqualTo("req-callable-001")
         }
@@ -144,7 +161,7 @@ class MdcContextUtilTest {
         @Test
         fun `Callable의 반환값이 정상 전달된다`() {
             val result = CompletableFuture.supplyAsync(
-                asSupplier(MdcContextUtil.wrap(Callable { "expected-result" }))
+                asSupplier(MdcContextUtil.wrap(Callable { "expected-result" })),
             ).get()
 
             assertThat(result).isEqualTo("expected-result")
@@ -156,6 +173,7 @@ class MdcContextUtilTest {
 
             val worker = Thread.ofVirtual().start {
                 MDC.put("existingKey", "existingValue")
+
                 try {
                     MdcContextUtil.wrap(Callable<Any> { throw RuntimeException("callable error") }).call()
                 } catch (_: Exception) {

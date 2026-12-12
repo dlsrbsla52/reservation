@@ -74,14 +74,22 @@ class LoginSessionValkeyTest {
     private lateinit var member: Account
     private lateinit var admin: Account
 
-    private data class Account(val id: UUID, val loginId: String)
+    private data class Account(
+        val id: UUID,
+        val loginId: String,
+    )
 
     @BeforeEach
     fun setUp() = inTransaction {
         TransactionManager.current().exec("CREATE SCHEMA IF NOT EXISTS auth")
         TransactionManager.current().exec("CREATE SCHEMA IF NOT EXISTS audit")
         SchemaUtils.create(
-            MemberTable, RoleTable, PermissionTable, MemberRoleTable, RolePermissionTable, AuditLogTable,
+            MemberTable,
+            RoleTable,
+            PermissionTable,
+            MemberRoleTable,
+            RolePermissionTable,
+            AuditLogTable,
         )
         member = createAccount(MemberType.MEMBER)
         admin = createAccount(MemberType.ADMIN_MASTER, Permission.MANAGE)
@@ -90,13 +98,19 @@ class LoginSessionValkeyTest {
     private fun createAccount(type: MemberType, vararg permissions: Permission): Account {
         val loginId = "user_${UUID.randomUUID().toString().take(8)}"
         val entity = MemberEntity.create(
-            loginId, checkNotNull(passwordEncoder.encode(PASSWORD)), "$loginId@example.com", "01012345678", null, "홍길동",
+            loginId,
+            checkNotNull(passwordEncoder.encode(PASSWORD)),
+            "$loginId@example.com",
+            "01012345678",
+            null,
+            "홍길동",
         )
         val role = RoleEntity.find { RoleTable.name eq type.name }.firstOrNull()
             ?: RoleEntity.create(type.name, type.displayName).also { role ->
                 permissions.forEach { RolePermissionEntity.create(role, PermissionEntity.create(it.name, it.displayName)) }
             }
         MemberRoleEntity.create(entity, role)
+
         return Account(entity.id.value, loginId)
     }
 
@@ -104,6 +118,7 @@ class LoginSessionValkeyTest {
 
     /** 쿠키를 기억하는 브라우저 */
     private inner class Browser {
+
         val cookies = mutableMapOf<String, String>()
 
         fun send(
@@ -119,11 +134,14 @@ class LoginSessionValkeyTest {
                 .header("Origin", origin)
                 .method(method, publisher)
             site?.let { request.header("X-Site", it.headerValue) }
+
             if (cookies.isNotEmpty()) {
                 request.header("Cookie", cookies.map { (name, value) -> "$name=$value" }.joinToString("; "))
             }
+
             val response = http.send(request.build(), HttpResponse.BodyHandlers.ofString())
             response.headers().allValues("Set-Cookie").forEach(::remember)
+
             return response
         }
 
@@ -132,8 +150,13 @@ class LoginSessionValkeyTest {
             if (value.isEmpty()) cookies.remove(name) else cookies[name] = value
         }
 
-        fun logIn(account: Account, site: LoginSite = LoginSite.USER, password: String = PASSWORD): HttpResponse<String> {
+        fun logIn(
+            account: Account,
+            site: LoginSite = LoginSite.USER,
+            password: String = PASSWORD,
+        ): HttpResponse<String> {
             val path = if (site == LoginSite.ADMIN) "/api/v1/auth/admin/login" else "/api/v1/auth/login"
+
             return send("POST", path, site, """{"loginId":"${account.loginId}","password":"$password"}""")
         }
 
@@ -247,7 +270,9 @@ class LoginSessionValkeyTest {
         val pc = loggedIn()
 
         val changed = pc.send(
-            "POST", "/api/v1/auth/password/change", body = """{"currentPassword":"$PASSWORD","newPassword":"NewPass123!"}""",
+            "POST",
+            "/api/v1/auth/password/change",
+            body = """{"currentPassword":"$PASSWORD","newPassword":"NewPass123!"}""",
         )
 
         assertThat(changed.statusCode()).isEqualTo(200)
@@ -272,7 +297,10 @@ class LoginSessionValkeyTest {
         val adminBrowser = loggedIn(admin, LoginSite.ADMIN)
 
         val response = adminBrowser.send(
-            "PUT", "/api/v1/admin/authorization/members/${member.id}/role", LoginSite.ADMIN, """{"roleName":"ADMIN_MASTER"}""",
+            "PUT",
+            "/api/v1/admin/authorization/members/${member.id}/role",
+            LoginSite.ADMIN,
+            """{"roleName":"ADMIN_MASTER"}""",
         )
 
         assertThat(response.statusCode()).isEqualTo(200)
@@ -370,6 +398,7 @@ class LoginSessionValkeyTest {
     }
 
     private companion object {
+
         const val PASSWORD = "Password123!"
         const val ORIGIN = "http://localhost:3000"
         const val ADMIN_ORIGIN = "http://admin.localhost:3001"

@@ -14,8 +14,14 @@ import java.util.*
 class AdminStopPriceFacade(
     private val stopAdminPort: StopAdminPort,
 ) {
+
     /** 정류소를 조회한다. */
-    fun getStop(pk: UUID?, stopId: String?, arsNo: String?, stopName: String?): List<StopInfo> = when {
+    fun getStop(
+        pk: UUID?,
+        stopId: String?,
+        arsNo: String?,
+        stopName: String?,
+    ): List<StopInfo> = when {
         pk != null -> stopAdminPort.getStopByPk(pk)
         stopId != null -> stopAdminPort.getStopByStopId(stopId)
         arsNo != null -> stopAdminPort.getStopsByArsNo(arsNo)
@@ -24,15 +30,28 @@ class AdminStopPriceFacade(
     }
 
     /** 검색 조건 없이 전체 정류소를 페이지네이션으로 조회한다. */
-    fun getStopPage(page: Int, size: Int, keyword: String?, stopsType: String?): PageResult<StopInfo> =
+    fun getStopPage(
+        page: Int,
+        size: Int,
+        keyword: String?,
+        stopsType: String?,
+    ): PageResult<StopInfo> =
         stopAdminPort.getStopPage(page, size, keyword, stopsType)
 
     fun getStopPrice(stopId: UUID): StopPriceInfo? = stopAdminPort.getStopPrice(stopId)
 
-    fun createStopPrice(stopId: UUID, unitPrice: BigDecimal, adminId: UUID): StopPriceInfo =
+    fun createStopPrice(
+        stopId: UUID,
+        unitPrice: BigDecimal,
+        adminId: UUID,
+    ): StopPriceInfo =
         stopAdminPort.createStopPrice(stopId, unitPrice, adminId)
 
-    fun updateStopPrice(stopId: UUID, unitPrice: BigDecimal, adminId: UUID): StopPriceInfo =
+    fun updateStopPrice(
+        stopId: UUID,
+        unitPrice: BigDecimal,
+        adminId: UUID,
+    ): StopPriceInfo =
         stopAdminPort.updateStopPrice(stopId, unitPrice, adminId)
 
     fun deleteStopPrice(stopId: UUID, adminId: UUID) =

@@ -11,7 +11,9 @@ import java.time.ZoneId
 import java.util.*
 
 /** 정산 비율 변경 이력 Exposed DAO 엔티티 */
-class CommissionRateHistoryEntity(id: EntityID<UUID>) : BaseEntity(id) {
+class CommissionRateHistoryEntity(
+    id: EntityID<UUID>,
+) : BaseEntity(id) {
 
     companion object : UUIDEntityClass<CommissionRateHistoryEntity>(CommissionRateHistoryTable) {
 

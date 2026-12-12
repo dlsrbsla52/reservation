@@ -133,7 +133,9 @@ class IamReservationAdminAdapterTest {
         val info = adapter.createPricingPolicy(pricingRequest(firstPlan = "LUMP_SUM", secondPlan = "MONTHLY"), adminId)
 
         assertThat(captured.captured.plans.map { it.paymentPlan }).containsExactly(PaymentPlan.LUMP_SUM, PaymentPlan.MONTHLY)
-        assertThat(captured.captured.plans.first().discountTiers).containsExactly(DiscountTier(1, BigDecimal("0")), DiscountTier(3, BigDecimal("3")))
+        assertThat(
+            captured.captured.plans.first().discountTiers,
+        ).containsExactly(DiscountTier(1, BigDecimal("0")), DiscountTier(3, BigDecimal("3")))
         assertThat(captured.captured.shortTermSurchargeMonthly).isEqualTo(BigDecimal("12345"))
         assertThat(info.state).isEqualTo("SCHEDULED")
         assertThat(info.plans.map { it.paymentPlan }).containsExactly("MONTHLY", "LUMP_SUM")

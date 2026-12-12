@@ -31,6 +31,7 @@ class AdminMemberController(
     private val adminMemberFacade: AdminMemberFacade,
     private val memberSearchFacade: MemberSearchFacade,
 ) {
+
     /** 어드민 멤버 생성. */
     @Operation(
         summary = "어드민 멤버 생성",
@@ -57,10 +58,7 @@ class AdminMemberController(
     /** 키워드로 회원을 검색한다. `/members/{memberId}` 보다 먼저 매핑되도록 선언한다. */
     @Operation(summary = "회원 검색", description = "로그인 아이디, 이메일, 이름으로 회원을 검색합니다.")
     @GetMapping("/members/search")
-    fun searchMembers(
-        @CurrentMember requester: MemberPrincipal,
-        @RequestParam keyword: String,
-    ): ApiResponse<List<AdminMemberListResponse>> =
+    fun searchMembers(@CurrentMember requester: MemberPrincipal, @RequestParam keyword: String): ApiResponse<List<AdminMemberListResponse>> =
         ApiResponse.success(adminMemberFacade.searchMembers(requester.id, keyword))
 
     /** 어드민 회원을 조건으로 검색한다. */
@@ -88,16 +86,14 @@ class AdminMemberController(
             page = page,
             size = size,
         )
+
         return ApiResponse.success(memberSearchFacade.search(requester.id, condition, setOf(MemberCategory.ADMIN)))
     }
 
     /** 회원 상세 정보를 조회한다 (역할 및 권한 포함). */
     @Operation(summary = "회원 상세 조회", description = "특정 회원의 상세 정보를 역할 및 권한과 함께 조회합니다.")
     @GetMapping("/members/{memberId}")
-    fun findMemberDetail(
-        @CurrentMember requester: MemberPrincipal,
-        @PathVariable memberId: UUID,
-    ): ApiResponse<AdminMemberDetailResponse> =
+    fun findMemberDetail(@CurrentMember requester: MemberPrincipal, @PathVariable memberId: UUID): ApiResponse<AdminMemberDetailResponse> =
         ApiResponse.success(adminMemberFacade.findMemberDetail(requester.id, memberId))
 
     /** 회원 계정을 정지한다. 사유를 필수로 입력받는다. */
@@ -109,6 +105,7 @@ class AdminMemberController(
         @RequestBody @Valid request: SuspendMemberRequest,
     ): ApiResponse<Unit?> {
         adminMemberFacade.suspendMember(requester.id, memberId, request.reason)
+
         return ApiResponse.successWithMessage("회원 계정이 정지되었습니다.")
     }
 
@@ -121,17 +118,16 @@ class AdminMemberController(
         @RequestBody @Valid request: UnsuspendMemberRequest,
     ): ApiResponse<Unit?> {
         adminMemberFacade.unsuspendMember(requester.id, memberId, request.reason)
+
         return ApiResponse.successWithMessage("회원 계정 정지가 해제되었습니다.")
     }
 
     /** 회원을 모든 기기에서 로그아웃시킨다. */
     @Operation(summary = "회원 강제 로그아웃", description = "대상 회원을 모든 기기에서 바로 로그아웃시킵니다. 계정은 정지되지 않습니다.")
     @PostMapping("/members/{memberId}/logout")
-    fun forceLogout(
-        @CurrentMember requester: MemberPrincipal,
-        @PathVariable memberId: UUID,
-    ): ApiResponse<Unit?> {
+    fun forceLogout(@CurrentMember requester: MemberPrincipal, @PathVariable memberId: UUID): ApiResponse<Unit?> {
         adminMemberFacade.forceLogout(requester.id, memberId)
+
         return ApiResponse.successWithMessage("모든 기기에서 로그아웃되었습니다.")
     }
 

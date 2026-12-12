@@ -72,9 +72,13 @@ class RegionSeedPostgresIT {
 
     @Test
     fun `없는 시도를 상위로 두면 FK가 거절하고 같은 시도 안의 같은 이름은 유니크 제약이 거절한다`() {
-        assertThatThrownBy { connect(url).use { it.update("INSERT INTO stop.region (code, name, level, parent_code) VALUES ('98001', '가', 'SIGUNGU', '98')") } }
+        assertThatThrownBy {
+            connect(url).use { it.update("INSERT INTO stop.region (code, name, level, parent_code) VALUES ('98001', '가', 'SIGUNGU', '98')") }
+        }
             .isInstanceOf(SQLException::class.java).hasMessageContaining("fk_region_parent")
-        assertThatThrownBy { connect(url).use { it.update("INSERT INTO stop.region (code, name, level, parent_code) VALUES ('11999', '종로구', 'SIGUNGU', '11')") } }
+        assertThatThrownBy {
+            connect(url).use { it.update("INSERT INTO stop.region (code, name, level, parent_code) VALUES ('11999', '종로구', 'SIGUNGU', '11')") }
+        }
             .isInstanceOf(SQLException::class.java).hasMessageContaining("uq_region_parent_name")
     }
 

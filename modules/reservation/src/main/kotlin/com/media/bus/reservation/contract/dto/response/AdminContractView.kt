@@ -66,7 +66,9 @@ data class AdminContractView(
     val createdAt: OffsetDateTime,
     val managerId: UUID? = null,
 ) {
+
     companion object {
+
         /** Contract + ContractDetail 엔티티로부터 admin view DTO를 생성한다. */
         fun from(contract: ContractEntity, detail: ContractDetailEntity?): AdminContractView =
             AdminContractView(

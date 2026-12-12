@@ -19,6 +19,7 @@ enum class MemberCategory(
     ;
 
     companion object {
+
         fun fromName(name: String): MemberCategory? = BaseEnum.fromName<MemberCategory>(name)
     }
 }

@@ -18,7 +18,9 @@ import java.util.*
 @RestController
 @Authorize(types = [MemberType.ADMIN_MASTER, MemberType.ADMIN_DEVELOPER], permissions = [Permission.MANAGE])
 @RequestMapping("/api/v1/admin/content/notice")
-class AdminNoticeController(private val contentAdminPort: ContentAdminPort) {
+class AdminNoticeController(
+    private val contentAdminPort: ContentAdminPort,
+) {
 
     @Operation(summary = "공지사항 목록", description = "숨긴 글을 포함한다. searchType은 TITLE(기본)·BODY.")
     @GetMapping

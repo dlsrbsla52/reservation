@@ -35,6 +35,7 @@ class SecurityConfig {
             if (configuredManagementPort == 0) environment.getProperty("local.management.port", Int::class.java)
             else configuredManagementPort
         }
+
         return http
             .csrf { it.disable() }
             .cors { it.configurationSource(corsConfigurationSource) }
@@ -44,7 +45,11 @@ class SecurityConfig {
             .logout { it.disable() }
             .addFilterBefore(
                 SessionAuthenticationFilter(
-                    loginSessionService, errorResponseWriter, exceptionResolver, securityProperties.exposeApiDocs, managementPort,
+                    loginSessionService,
+                    errorResponseWriter,
+                    exceptionResolver,
+                    securityProperties.exposeApiDocs,
+                    managementPort,
                 ),
                 UsernamePasswordAuthenticationFilter::class.java,
             )

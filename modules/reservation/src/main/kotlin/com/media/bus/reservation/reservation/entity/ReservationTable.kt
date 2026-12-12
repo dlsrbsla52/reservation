@@ -9,6 +9,7 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /** 예약 테이블 정의 */
 object ReservationTable : DateBaseTable("reservation.reservation") {
+
     val memberId = javaUUID("member_id")
     val stopId = javaUUID("stop_id")
     val slotNo = short("slot_no").default(StopSlot.DEFAULT_NO)

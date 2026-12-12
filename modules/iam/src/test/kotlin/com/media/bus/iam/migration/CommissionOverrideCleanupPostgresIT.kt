@@ -60,7 +60,11 @@ class CommissionOverrideCleanupPostgresIT {
     }
 
     /** V012 이전 상태에 오버라이드·계약 오버라이드 이력과 함께 남아야 할 기본율·기본율 이력을 넣는다. */
-    private fun prepare(name: String, overrides: Int, contractHistories: Int): String {
+    private fun prepare(
+        name: String,
+        overrides: Int,
+        contractHistories: Int,
+    ): String {
         val url = freshDatabase(name)
         migrate(url, BEFORE_V012)
         connect(url).use {
@@ -76,8 +80,11 @@ class CommissionOverrideCleanupPostgresIT {
                 "INSERT INTO auth.commission_rate_history (id, member_id, change_type, new_rate, changed_by) " +
                     "SELECT gen_random_uuid(), gen_random_uuid(), 'DEFAULT_RATE', $DUMMY_RATE, gen_random_uuid() FROM generate_series(1, $DEFAULT_HISTORIES)",
             )
-            it.update("INSERT INTO auth.manager_commission (id, member_id, commission_rate) VALUES (gen_random_uuid(), gen_random_uuid(), $DUMMY_RATE)")
+            it.update(
+                "INSERT INTO auth.manager_commission (id, member_id, commission_rate) VALUES (gen_random_uuid(), gen_random_uuid(), $DUMMY_RATE)",
+            )
         }
+
         return url
     }
 
@@ -93,6 +100,7 @@ class CommissionOverrideCleanupPostgresIT {
             it.update("DROP DATABASE IF EXISTS $name WITH (FORCE)")
             it.update("CREATE DATABASE $name")
         }
+
         return adminUrl.substringBeforeLast('/') + "/" + name
     }
 
@@ -116,6 +124,7 @@ class CommissionOverrideCleanupPostgresIT {
         generateSequence(ex) { it.cause }.mapNotNull { it.message }.joinToString(" | ")
 
     companion object {
+
         private const val BEFORE_V012 = "db/changelog-it/iam-before-v012.xml"
         private const val FULL = "db/changelog/iam/db.changelog-master.xml"
         private const val OVERRIDE_LIMIT = 50

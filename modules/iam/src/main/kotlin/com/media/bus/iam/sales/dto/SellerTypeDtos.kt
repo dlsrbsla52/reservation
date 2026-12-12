@@ -35,7 +35,9 @@ data class SellerTypePeriodResponse(
     val createdBy: UUID,
     val createdAt: OffsetDateTime,
 ) {
+
     companion object {
+
         fun from(entity: SellerTypePeriodEntity) = SellerTypePeriodResponse(
             id = entity.id.value,
             memberId = entity.memberId,

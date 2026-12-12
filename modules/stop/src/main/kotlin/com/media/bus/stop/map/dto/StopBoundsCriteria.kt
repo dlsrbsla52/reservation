@@ -15,6 +15,7 @@ data class StopBoundsCriteria(
     val limit: Int,
     val stopsType: StopType? = null,
 ) {
+
     companion object {
 
         const val DEFAULT_LIMIT: Int = 1_000
@@ -38,6 +39,7 @@ data class StopBoundsCriteria(
             if (parsedSwLat > parsedNeLat) {
                 throw BusinessException(StopResult.INVALID_BOUNDS_LATITUDE)
             }
+
             if (parsedSwLng > parsedNeLng) {
                 throw BusinessException(StopResult.INVALID_BOUNDS_LONGITUDE)
             }

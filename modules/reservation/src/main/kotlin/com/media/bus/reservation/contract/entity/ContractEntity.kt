@@ -11,7 +11,10 @@ import java.time.OffsetDateTime
 import java.util.*
 
 /** 계약 Exposed DAO 엔티티 */
-class ContractEntity(id: EntityID<UUID>) : DateBaseEntity(id, ContractTable) {
+class ContractEntity(
+    id: EntityID<UUID>,
+) : DateBaseEntity(id, ContractTable) {
+
     companion object : UUIDEntityClass<ContractEntity>(ContractTable) {
 
         /** 정류소 정보, 요청 DTO로부터 Contract 엔티티를 생성하는 팩토리 메서드. */

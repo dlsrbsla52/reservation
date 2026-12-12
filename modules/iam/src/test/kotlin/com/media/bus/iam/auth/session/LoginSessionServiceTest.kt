@@ -49,6 +49,7 @@ class LoginSessionServiceTest {
     private fun requestWith(login: LoginSession): MockHttpServletRequest {
         val session = MockHttpSession()
         login.toAttributes().forEach(session::setAttribute)
+
         return MockHttpServletRequest().apply { setSession(session) }
     }
 

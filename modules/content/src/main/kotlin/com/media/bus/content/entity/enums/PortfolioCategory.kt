@@ -13,6 +13,7 @@ enum class PortfolioCategory(
     ;
 
     companion object {
+
         fun fromName(name: String): PortfolioCategory? = BaseEnum.fromName<PortfolioCategory>(name)
     }
 }

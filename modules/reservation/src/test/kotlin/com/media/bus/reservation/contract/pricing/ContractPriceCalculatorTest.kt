@@ -257,7 +257,11 @@ class ContractPriceCalculatorTest {
         }
     }
 
-    private fun quote(plan: PaymentPlan, months: Int, lines: List<PriceLine>): ContractQuote =
+    private fun quote(
+        plan: PaymentPlan,
+        months: Int,
+        lines: List<PriceLine>,
+    ): ContractQuote =
         ContractPriceCalculator.quote(rule, plan, months, lines)
 
     private fun paidLines(count: Int): List<PriceLine> = List(count) { line("111111") }

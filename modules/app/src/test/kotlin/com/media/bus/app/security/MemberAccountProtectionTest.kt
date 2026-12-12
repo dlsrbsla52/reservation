@@ -90,12 +90,18 @@ class MemberAccountProtectionTest {
 
     private fun savedStatus(): MemberStatus = inTransaction { MemberEntity[memberId].status }
 
-    private fun send(method: String, path: String, body: String? = null, headers: Map<String, String> = emptyMap()): HttpResponse<String> {
+    private fun send(
+        method: String,
+        path: String,
+        body: String? = null,
+        headers: Map<String, String> = emptyMap(),
+    ): HttpResponse<String> {
         val publisher = body?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody()
         val request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$path"))
             .header("Content-Type", "application/json")
             .method(method, publisher)
         headers.forEach { (name, value) -> request.header(name, value) }
+
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString())
     }
 
@@ -207,6 +213,7 @@ class MemberAccountProtectionTest {
     }
 
     private companion object {
+
         const val OLD_PHONE = "01012345678"
         const val NEW_PHONE = "01099998888"
     }

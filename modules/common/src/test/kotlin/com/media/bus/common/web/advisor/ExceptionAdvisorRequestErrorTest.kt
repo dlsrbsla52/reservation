@@ -20,6 +20,7 @@ class ExceptionAdvisorRequestErrorTest {
 
     @RestController
     class ProbeController {
+
         @GetMapping("/probe")
         fun get(@RequestParam("keyword") keyword: String): String = keyword
 
@@ -33,6 +34,7 @@ class ExceptionAdvisorRequestErrorTest {
     enum class Kind { A }
 
     class TypedBody {
+
         var kind: Kind? = null
     }
 

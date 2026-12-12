@@ -17,6 +17,7 @@ class AdminContractPricingFacade(
     private val reservationAdminPort: ReservationAdminPort,
     private val auditLogService: AuditLogService,
 ) {
+
     fun getPolicies(): List<ContractPricingPolicyResponse> =
         reservationAdminPort.getPricingPolicies().map(ContractPricingPolicyResponse::from)
 
@@ -24,9 +25,13 @@ class AdminContractPricingFacade(
     fun createPolicy(principal: MemberPrincipal, request: CreateContractPricingPolicyRequest): ContractPricingPolicyResponse {
         val created = reservationAdminPort.createPricingPolicy(request.toPortRequest(), principal.id)
         auditLogService.adminAction(
-            principal.id, AuditAction.CONTRACT_PRICING_POLICY_CREATE, AuditTargetType.CONTRACT_PRICING_POLICY, created.id,
+            principal.id,
+            AuditAction.CONTRACT_PRICING_POLICY_CREATE,
+            AuditTargetType.CONTRACT_PRICING_POLICY,
+            created.id,
             *auditValues(created),
         )
+
         return ContractPricingPolicyResponse.from(created)
     }
 
@@ -34,7 +39,10 @@ class AdminContractPricingFacade(
     fun deletePolicy(principal: MemberPrincipal, policyId: UUID) {
         val deleted = reservationAdminPort.deletePricingPolicy(policyId)
         auditLogService.adminAction(
-            principal.id, AuditAction.CONTRACT_PRICING_POLICY_DELETE, AuditTargetType.CONTRACT_PRICING_POLICY, deleted.id,
+            principal.id,
+            AuditAction.CONTRACT_PRICING_POLICY_DELETE,
+            AuditTargetType.CONTRACT_PRICING_POLICY,
+            deleted.id,
             *auditValues(deleted),
         )
     }

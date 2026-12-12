@@ -17,6 +17,7 @@ import java.util.*
 class AuditLogService(
     private val auditLogWriter: AuditLogWriter,
 ) {
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** 감사 이벤트를 자기 트랜잭션으로 기록한다. 트랜잭션 안에서 부르면 원래 작업에 끼어들지 않도록 기록하지 않고 ERROR를 남긴다. */
@@ -32,10 +33,13 @@ class AuditLogService(
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             log.error(
                 "[AuditLogService.record] 트랜잭션 안에서 감사 기록을 요청해 남기지 않음. 서비스가 끝난 뒤(Facade)에서 부른다. action={}, actorId={}",
-                action, actorId,
+                action,
+                actorId,
             )
+
             return
         }
+
         try {
             val request = currentRequest()
             auditLogWriter.write(
@@ -52,7 +56,11 @@ class AuditLogService(
         } catch (e: Exception) {
             log.error(
                 "[AuditLogService.record] 감사 로그 적재 실패. action={}, actorId={}, targetType={}, result={}",
-                action, actorId, targetType, result, e,
+                action,
+                actorId,
+                targetType,
+                result,
+                e,
             )
         }
     }
@@ -68,7 +76,13 @@ class AuditLogService(
     ) = record(actorId, actorType, action, targetType, targetId, AuditResult.SUCCESS, detail)
 
     /** 관리자가 한 일을 기록한다. */
-    fun adminAction(adminId: UUID, action: String, targetType: String, targetId: Any?, vararg detail: Pair<String, Any?>) =
+    fun adminAction(
+        adminId: UUID,
+        action: String,
+        targetType: String,
+        targetId: Any?,
+        vararg detail: Pair<String, Any?>,
+    ) =
         success(
             actorId = adminId,
             actorType = AuditActorType.ADMIN,

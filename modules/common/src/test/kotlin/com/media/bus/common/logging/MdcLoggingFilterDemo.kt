@@ -93,6 +93,7 @@ object MdcLoggingFilterDemo {
 
             CompletableFuture.runAsync {
                 ThreadContext.putAll(mdcSnapshot)
+
                 try {
                     async.info("새 스레드 — requestId 정상 전파됨: {}", ThreadContext.get("requestId"))
                     async.info("외부 API 호출 완료")
@@ -152,6 +153,7 @@ object MdcLoggingFilterDemo {
                 }
             }
         }
+
         startGate.countDown()
         done.await()
 
@@ -176,6 +178,7 @@ object MdcLoggingFilterDemo {
 
             val childWithMdc = Thread.ofVirtual().name("vt-child-with-mdc").start {
                 ThreadContext.putAll(snapshot)
+
                 try {
                     async.info("자식 VT — requestId 정상: \"{}\" ✅", ThreadContext.get("requestId"))
                 } finally {
@@ -196,10 +199,15 @@ object MdcLoggingFilterDemo {
 
     // ── 내부 시뮬레이터 ───────────────────────────────────────────────────────
 
-    private fun simulateRequest(requestId: String?, memberId: String?, logic: Runnable) {
+    private fun simulateRequest(
+        requestId: String?,
+        memberId: String?,
+        logic: Runnable,
+    ) {
         val resolvedId = if (!requestId.isNullOrBlank()) requestId else UUID.randomUUID().toString()
 
         ThreadContext.put("requestId", resolvedId)
+
         if (memberId != null) {
             ThreadContext.put("memberId", memberId)
         }
@@ -226,7 +234,8 @@ object MdcLoggingFilterDemo {
     }
 
     private fun printUsageGuide() {
-        println("""
+        println(
+            """
                 ┌─ 개발자가 작성하는 코드 ───────────────────────────────────────────────────────────┐
                 │                                                                              │
                 │  // 1. 각 클래스에 Logger 선언 (평소와 동일)                                        │
@@ -258,7 +267,8 @@ object MdcLoggingFilterDemo {
                 │  docker compose logs -f --tail=200 app                                       │
                 │                                                                              │
                 └──────────────────────────────────────────────────────────────────────────────┘
-        """.trimIndent())
+            """.trimIndent(),
+        )
     }
 }
 

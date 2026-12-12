@@ -8,7 +8,9 @@ import java.math.BigDecimal
 import java.util.*
 
 /** 계약별 정산 비율 오버라이드 Exposed DAO 엔티티 */
-class ContractCommissionOverrideEntity(id: EntityID<UUID>) : DateBaseEntity(id, ContractCommissionOverrideTable) {
+class ContractCommissionOverrideEntity(
+    id: EntityID<UUID>,
+) : DateBaseEntity(id, ContractCommissionOverrideTable) {
 
     companion object : UUIDEntityClass<ContractCommissionOverrideEntity>(ContractCommissionOverrideTable) {
 

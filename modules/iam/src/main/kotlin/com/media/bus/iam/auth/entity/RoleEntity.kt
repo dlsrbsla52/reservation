@@ -7,7 +7,9 @@ import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
 import java.util.*
 
 /** 역할 마스터 Exposed DAO 엔티티 */
-class RoleEntity(id: EntityID<UUID>) : DateBaseEntity(id, RoleTable) {
+class RoleEntity(
+    id: EntityID<UUID>,
+) : DateBaseEntity(id, RoleTable) {
 
     companion object : UUIDEntityClass<RoleEntity>(RoleTable) {
 

@@ -15,7 +15,9 @@ data class StopBoundsResponse(
     @param:Schema(description = "적용된 반환 상한 건수", example = "1000")
     val limit: Int,
 ) {
+
     companion object {
+
         fun of(info: StopBoundsInfo) = StopBoundsResponse(
             items = info.items.orEmpty().map(StopMarkerResponse::of),
             truncated = info.truncated ?: false,
@@ -39,7 +41,9 @@ data class StopMarkerResponse(
     @param:Schema(description = "정류소 유형", example = "VILLAGE_BUS")
     val stopsType: String,
 ) {
+
     companion object {
+
         fun of(info: StopMarkerInfo) = StopMarkerResponse(
             id = info.id,
             stopId = info.stopId,

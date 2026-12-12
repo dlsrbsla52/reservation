@@ -18,5 +18,9 @@ data class ErrorView(
     val path: String,
     val errors: List<FieldErrorDetail>?,
 ) {
-    data class FieldErrorDetail(val field: String, val message: String?)
+
+    data class FieldErrorDetail(
+        val field: String,
+        val message: String?,
+    )
 }

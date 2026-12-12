@@ -25,6 +25,7 @@ class ContractRepository {
         size: Int,
     ): List<ContractEntity> {
         val predicate = adminSearchPredicate(condition)
+
         return ContractTable.selectAll()
             .where { predicate }
             .orderBy(ContractTable.createdAt to SortOrder.DESC)
@@ -49,6 +50,7 @@ class ContractRepository {
         }
         condition.contractStartFrom?.let { conditions += ContractTable.contractStartDate greaterEq it }
         condition.contractStartTo?.let { conditions += ContractTable.contractStartDate lessEq it }
+
         return conditions.reduceOrNull { acc, op -> acc and op } ?: Op.TRUE
     }
 
@@ -68,7 +70,12 @@ class ContractRepository {
 
     /** 광고면에 `[start, end)` 기간과 겹치는 점유 계약(PENDING/ACTIVE)이 있는지 확인한다. */
     @Transactional(readOnly = true)
-    fun existsOccupyingOverlap(stopId: UUID, slotNo: Short, start: OffsetDateTime, end: OffsetDateTime): Boolean =
+    fun existsOccupyingOverlap(
+        stopId: UUID,
+        slotNo: Short,
+        start: OffsetDateTime,
+        end: OffsetDateTime,
+    ): Boolean =
         ContractTable.selectAll()
             .where {
                 (ContractTable.stopId eq stopId) and
@@ -82,7 +89,11 @@ class ContractRepository {
 
     /** 특정 시점에 광고면을 점유 중인 계약이 있는지 확인한다. */
     @Transactional(readOnly = true)
-    fun existsOccupyingAt(stopId: UUID, slotNo: Short, at: OffsetDateTime): Boolean =
+    fun existsOccupyingAt(
+        stopId: UUID,
+        slotNo: Short,
+        at: OffsetDateTime,
+    ): Boolean =
         ContractTable.selectAll()
             .where {
                 (ContractTable.stopId eq stopId) and
@@ -108,7 +119,11 @@ class ContractRepository {
 
     /** 회원의 계약 목록을 생성일 내림차순으로 페이지 조회한다. */
     @Transactional(readOnly = true)
-    fun findByMemberIdPaged(memberId: UUID, page: Int, size: Int): List<ContractEntity> =
+    fun findByMemberIdPaged(
+        memberId: UUID,
+        page: Int,
+        size: Int,
+    ): List<ContractEntity> =
         ContractEntity.find { ContractTable.memberId eq memberId }
             .orderBy(ContractTable.createdAt to SortOrder.DESC)
             .limit(size)

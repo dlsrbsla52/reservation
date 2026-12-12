@@ -11,6 +11,7 @@ enum class InquiryStatus(
     ;
 
     companion object {
+
         fun fromName(name: String): InquiryStatus? = BaseEnum.fromName<InquiryStatus>(name)
     }
 }

@@ -17,15 +17,28 @@ import org.springframework.web.method.HandlerMethod
 import java.util.*
 
 class AdminStopRegistrationAuthorizationTest {
+
     private val controller = AdminStopPriceController(mockk<AdminStopPriceFacade>())
     private val interceptor = AuthorizeHandlerInterceptor()
-    private fun authorize(method: String, site: LoginSite, permissions: Set<Permission>): Boolean {
+    private fun authorize(
+        method: String,
+        site: LoginSite,
+        permissions: Set<Permission>,
+    ): Boolean {
         val request = MockHttpServletRequest().apply {
-            setAttribute(MemberPrincipal.REQUEST_ATTRIBUTE_KEY, MemberPrincipal(
-                UUID.randomUUID(), MemberType.ADMIN_USER, true, permissions, site,
-            ))
+            setAttribute(
+                MemberPrincipal.REQUEST_ATTRIBUTE_KEY,
+                MemberPrincipal(
+                    UUID.randomUUID(),
+                    MemberType.ADMIN_USER,
+                    true,
+                    permissions,
+                    site,
+                ),
+            )
         }
         val handler = HandlerMethod(controller, AdminStopPriceController::class.java.methods.single { it.name == method })
+
         return interceptor.preHandle(request, MockHttpServletResponse(), handler)
     }
 

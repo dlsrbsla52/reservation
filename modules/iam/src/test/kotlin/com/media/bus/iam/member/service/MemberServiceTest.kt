@@ -56,6 +56,7 @@ class MemberServiceTest {
         every { member.businessNumber } returns null
         every { member.createdAt } returns OffsetDateTime.now()
         every { member.updatedAt } returns OffsetDateTime.now()
+
         return member
     }
 

@@ -23,6 +23,7 @@ class SalesAgencyRepository {
     /** 거래 상태로 거르고 이름순으로 돌려준다. 상태가 없으면 전체 */
     fun findAll(status: SalesAgencyStatus?): List<SalesAgencyEntity> {
         val query = if (status == null) SalesAgencyEntity.all() else SalesAgencyEntity.find { SalesAgencyTable.status eq status }
+
         return query.orderBy(SalesAgencyTable.name to SortOrder.ASC).toList()
     }
 

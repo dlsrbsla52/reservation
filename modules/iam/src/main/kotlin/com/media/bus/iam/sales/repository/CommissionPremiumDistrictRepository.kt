@@ -31,6 +31,7 @@ class CommissionPremiumDistrictRepository {
     /** 판별 자치구를 시도·자치구 순으로 돌려준다 */
     fun findDistricts(versionIds: Collection<UUID>): Map<UUID, List<CommissionPremiumDistrictEntity>> {
         if (versionIds.isEmpty()) return emptyMap()
+
         return CommissionPremiumDistrictEntity
             .find { CommissionPremiumDistrictTable.versionId inList versionIds.map { EntityID(it, CommissionPremiumDistrictVersionTable) } }
             .orderBy(CommissionPremiumDistrictTable.sidoCode to SortOrder.ASC, CommissionPremiumDistrictTable.sigunguCode to SortOrder.ASC)
@@ -43,6 +44,7 @@ class CommissionPremiumDistrictRepository {
     /** 시작일의 다음 등록 순번. 판 등록을 잠근 뒤 부른다 */
     fun nextRevision(effectiveFrom: LocalDate): Int {
         val max = CommissionPremiumDistrictVersionTable.revision.max()
+
         return (
             CommissionPremiumDistrictVersionTable.select(max)
                 .where { CommissionPremiumDistrictVersionTable.effectiveFrom eq effectiveFrom }
@@ -51,6 +53,7 @@ class CommissionPremiumDistrictRepository {
     }
 
     private companion object {
+
         val LATEST_FIRST = arrayOf(
             CommissionPremiumDistrictVersionTable.effectiveFrom to SortOrder.DESC,
             CommissionPremiumDistrictVersionTable.revision to SortOrder.DESC,

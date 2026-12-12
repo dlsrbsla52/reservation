@@ -22,6 +22,7 @@ class RegionService(
         if (parentCode != null && !RegionCodes.isSido(parentCode)) {
             throw BusinessException(StopResult.INVALID_REGION_CODE)
         }
+
         return regionRepository.findActive(level, parentCode).map(RegionResponse::from)
     }
 
@@ -31,6 +32,7 @@ class RegionService(
         if (!RegionCodes.isSido(code) && !RegionCodes.isSigungu(code)) {
             throw BusinessException(StopResult.INVALID_REGION_CODE)
         }
+
         return regionRepository.findByCode(code)?.let(RegionResponse::from) ?: throw BusinessException(StopResult.REGION_NOT_FOUND)
     }
 
@@ -44,6 +46,7 @@ class RegionService(
     fun resolve(sidoName: String, sigunguName: String?): RegionResponse? {
         val sido = regionRepository.findActiveSido(RegionNames.sido(sidoName)) ?: return null
         val sigungu = sigunguName?.let(RegionNames::sigungu)?.takeIf { it.isNotEmpty() } ?: return RegionResponse.from(sido)
+
         return regionRepository.findActiveSigungu(sido.code, sigungu)?.let(RegionResponse::from)
     }
 }

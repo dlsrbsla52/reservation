@@ -39,8 +39,10 @@ data class CreateReservationResponse(
     )
 
     companion object {
+
         fun of(results: List<Item>): CreateReservationResponse {
             val successCount = results.count { it.success }
+
             return CreateReservationResponse(
                 successCount = successCount,
                 failureCount = results.size - successCount,

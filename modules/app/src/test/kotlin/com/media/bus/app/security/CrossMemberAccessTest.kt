@@ -136,6 +136,7 @@ class CrossMemberAccessTest {
 
     /** 로그인해 둔 회원 */
     private inner class Member {
+
         val id: UUID = UUID.randomUUID()
         private val login by lazy {
             sessionRepository.logIn(MemberPrincipal(id, MemberType.MEMBER, true, emptySet(), LoginSite.USER))
@@ -149,16 +150,25 @@ class CrossMemberAccessTest {
             val request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$path"))
                 .method(method, HttpRequest.BodyPublishers.noBody())
             login.forEach { (name, value) -> request.header(name, value) }
+
             return http.send(request.build(), HttpResponse.BodyHandlers.ofString())
         }
     }
 
-    private fun assertRejected(response: HttpResponse<String>, status: Int, code: String) {
+    private fun assertRejected(
+        response: HttpResponse<String>,
+        status: Int,
+        code: String,
+    ) {
         assertThat(response.statusCode()).isEqualTo(status)
         assertThat(response.body()).contains("\"code\":\"$code\"").doesNotContain("\"data\"")
     }
 
-    private fun assertOnlyMine(response: HttpResponse<String>, idField: String, id: UUID) {
+    private fun assertOnlyMine(
+        response: HttpResponse<String>,
+        idField: String,
+        id: UUID,
+    ) {
         val page = dataOf(response)
         assertThat(page.path("items").toList().map { it.path(idField).asString() }).containsExactly(id.toString())
         assertThat(page.path("totalCnt").asLong()).isEqualTo(1)
@@ -166,6 +176,7 @@ class CrossMemberAccessTest {
 
     private fun dataOf(response: HttpResponse<String>): JsonNode {
         assertThat(response.statusCode()).isEqualTo(200)
+
         return jsonMapper.readTree(response.body()).path("data")
     }
 
@@ -203,6 +214,7 @@ class CrossMemberAccessTest {
     private fun <T : Any> inTransaction(block: () -> T): T = TransactionTemplate(transactionManager).execute { block() }
 
     private companion object {
+
         const val SESSIONS = "/api/v1/auth/sessions"
     }
 }

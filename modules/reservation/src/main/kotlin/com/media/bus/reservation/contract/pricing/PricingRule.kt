@@ -15,6 +15,7 @@ data class PlanTerms(
     val bonusMonths: Int,
     val discountTiers: List<DiscountTier>,
 ) {
+
     /** 유상 정류장 수 이하인 가장 큰 구간의 할인율을 고른다. */
     fun discountRateFor(paidStopCount: Int): BigDecimal =
         discountTiers.lastOrNull { it.minPaidStops <= paidStopCount }?.rate
@@ -32,19 +33,24 @@ data class PricingRule(
     val terminationNoticeDays: Int,
     val billingMonthsAfterTermination: Int,
 ) {
+
     init {
         if (planTerms.keys != PaymentPlan.entries.toSet() || planTerms.values.any { it.bonusMonths !in 0..MAX_BONUS_MONTHS }) {
             throw BusinessException(ContractResult.PRICING_POLICY_INVALID_PLAN_TERMS)
         }
+
         if (planTerms.values.any { !validTiers(it.discountTiers) }) {
             throw BusinessException(ContractResult.PRICING_POLICY_INVALID_DISCOUNT_TIERS)
         }
+
         if (benefitMinMonths < 1 || benefitMinMonths > benefitMaxMonths || benefitMaxMonths > ContractPriceCalculator.MAX_TERM_MONTHS) {
             throw BusinessException(ContractResult.PRICING_POLICY_INVALID_BENEFIT_RANGE)
         }
+
         if (!validValues()) {
             throw BusinessException(ContractResult.PRICING_POLICY_INVALID_VALUE)
         }
+
         if (shortTermSurchargeMonthly.signum() > 0 && shortTermMaxMonths >= benefitMinMonths) {
             throw BusinessException(ContractResult.PRICING_POLICY_SURCHARGE_OVERLAPS_BENEFIT)
         }
@@ -84,6 +90,7 @@ data class PricingRule(
             billingMonthsAfterTermination in 0..MAX_BILLING_MONTHS_AFTER_TERMINATION
 
     companion object {
+
         const val MAX_BONUS_MONTHS = 12
         const val MAX_DISCOUNT_TIERS = 20
         const val MAX_FREE_DESIGN_CHANGES_PER_YEAR = 100

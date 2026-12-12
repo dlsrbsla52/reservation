@@ -10,6 +10,7 @@ import java.time.ZoneId
 
 /** 회원 상태 변경 이력 테이블 정의 */
 object MemberStatusHistoryTable : BaseTable("auth.member_status_history") {
+
     val memberId = reference("member_id", MemberTable, onDelete = ReferenceOption.CASCADE)
     val previousStatus = enumerationByName<MemberStatus>("previous_status", 20)
     val newStatus = enumerationByName<MemberStatus>("new_status", 20)

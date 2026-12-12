@@ -26,9 +26,11 @@ data class SeoulBusStopApiResponse(
         @param:JsonProperty("MESSAGE")
         val message: String,
     ) {
+
         fun isSuccess(): Boolean = SUCCESS_CODE == code
 
         companion object {
+
             private const val SUCCESS_CODE = "INFO-000"
         }
     }

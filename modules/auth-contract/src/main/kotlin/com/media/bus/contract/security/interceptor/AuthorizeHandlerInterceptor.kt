@@ -44,6 +44,7 @@ class AuthorizeHandlerInterceptor : HandlerInterceptor {
 
         // 메서드 레벨 우선, 없으면 클래스 레벨 @Authorize 조회
         var authorize = handler.getMethodAnnotation(Authorize::class.java)
+
         if (authorize == null) {
             authorize = AnnotatedElementUtils.findMergedAnnotation(handler.beanType, Authorize::class.java)
         }

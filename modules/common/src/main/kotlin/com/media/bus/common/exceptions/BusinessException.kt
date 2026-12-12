@@ -21,6 +21,7 @@ class BusinessException(
 ) : BaseException(result, cause) {
 
     companion object {
+
         private const val serialVersionUID: Long = 7381893246823945120L
     }
 }

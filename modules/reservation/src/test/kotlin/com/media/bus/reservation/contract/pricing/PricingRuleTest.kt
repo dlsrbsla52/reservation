@@ -26,7 +26,14 @@ class PricingRuleTest {
         noticeDays: Int = 17,
         billingAfter: Int = 2,
     ) = PricingRule(
-        plans, BigDecimal(surcharge), surchargeMaxMonths, benefitMin, benefitMax, freeDesignChanges, noticeDays, billingAfter,
+        plans,
+        BigDecimal(surcharge),
+        surchargeMaxMonths,
+        benefitMin,
+        benefitMax,
+        freeDesignChanges,
+        noticeDays,
+        billingAfter,
     )
 
     @Test
@@ -106,7 +113,9 @@ class PricingRuleTest {
     @Test
     fun `단기 할증 개월이 혜택 개월과 겹치면 거절한다`() {
         assertResult(ContractResult.PRICING_POLICY_SURCHARGE_OVERLAPS_BENEFIT) { rule(surchargeMaxMonths = 12, benefitMin = 12) }
-        assertResult(ContractResult.PRICING_POLICY_SURCHARGE_OVERLAPS_BENEFIT) { rule(surchargeMaxMonths = 20, benefitMin = 12, benefitMax = 24) }
+        assertResult(ContractResult.PRICING_POLICY_SURCHARGE_OVERLAPS_BENEFIT) {
+            rule(surchargeMaxMonths = 20, benefitMin = 12, benefitMax = 24)
+        }
     }
 
     @Test

@@ -18,6 +18,7 @@ class InquiryPurgeScheduler(
     private val inquiryService: InquiryService,
     private val properties: InquiryProperties,
 ) {
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** 매일 새벽에 보관 기간이 지난 처리 완료 문의를 지운다. */

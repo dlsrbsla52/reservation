@@ -27,6 +27,7 @@ enum class LoginSite(
     fun accepts(memberType: MemberType): Boolean = memberType.isAdmin == (this == ADMIN)
 
     companion object {
+
         const val HEADER = "X-Site"
 
         fun fromName(name: String): LoginSite? = BaseEnum.fromName<LoginSite>(name)

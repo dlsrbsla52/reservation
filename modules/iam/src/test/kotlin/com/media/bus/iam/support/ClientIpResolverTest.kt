@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.mock.web.MockHttpServletRequest
 
 class ClientIpResolverTest {
+
     @Test
     fun `전달 헤더를 위조해도 연결 IP만 사용한다`() {
         val request = MockHttpServletRequest().apply {

@@ -11,7 +11,9 @@ import java.time.OffsetDateTime
 import java.util.*
 
 /** 예약 Exposed DAO 엔티티 */
-class ReservationEntity(id: EntityID<UUID>) : DateBaseEntity(id, ReservationTable) {
+class ReservationEntity(
+    id: EntityID<UUID>,
+) : DateBaseEntity(id, ReservationTable) {
 
     companion object : UUIDEntityClass<ReservationEntity>(ReservationTable) {
 
@@ -56,7 +58,11 @@ class ReservationEntity(id: EntityID<UUID>) : DateBaseEntity(id, ReservationTabl
         status.holdsSlot && holdExpiresAt?.isBefore(now) == true
 
     /** 상태를 바꾼다. */
-    fun changeStatus(target: ReservationStatus, holdExpiresAt: OffsetDateTime?, now: OffsetDateTime) {
+    fun changeStatus(
+        target: ReservationStatus,
+        holdExpiresAt: OffsetDateTime?,
+        now: OffsetDateTime,
+    ) {
         this.status = target
         this.holdExpiresAt = if (target.holdsSlot) holdExpiresAt else null
         this.updatedAt = now

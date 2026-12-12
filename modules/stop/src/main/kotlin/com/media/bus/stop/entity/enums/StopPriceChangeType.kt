@@ -12,6 +12,7 @@ enum class StopPriceChangeType(
     ;
 
     companion object {
+
         fun fromName(name: String): StopPriceChangeType? = BaseEnum.fromName<StopPriceChangeType>(name)
     }
 }

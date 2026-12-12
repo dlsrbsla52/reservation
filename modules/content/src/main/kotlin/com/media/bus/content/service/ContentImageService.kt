@@ -12,7 +12,9 @@ import java.util.*
 
 /** 콘텐츠 이미지 업로드 URL 발급과 등록 전 키 검증 */
 @Service
-class ContentImageService(private val storage: ContentStorage) {
+class ContentImageService(
+    private val storage: ContentStorage,
+) {
 
     /** 용도·형식·크기를 검증하고 새 객체 키로 업로드 URL을 발급한다. */
     fun issueUpload(command: ImageUploadCommand): ImageUploadTicket {
@@ -24,6 +26,7 @@ class ContentImageService(private val storage: ContentStorage) {
         val suffix = if (command.thumbnail) "_thumb" else ""
         val key = "${purpose.prefix()}/${UUID.randomUUID()}$suffix.$extension"
         val presigned = storage.presignUpload(key, command.contentType, command.contentLength)
+
         return ImageUploadTicket(
             key = key,
             uploadUrl = presigned.url,
@@ -42,6 +45,7 @@ class ContentImageService(private val storage: ContentStorage) {
     }
 
     companion object {
+
         private val EXTENSIONS = mapOf("image/webp" to "webp", "image/jpeg" to "jpg", "image/png" to "png")
 
         private fun ImagePurpose.prefix() = name.lowercase(Locale.ROOT)

@@ -21,15 +21,13 @@ class MemberSearchService(
     private val log = LoggerFactory.getLogger(javaClass)
 
     companion object {
+
         private const val MAX_PAGE_SIZE = 100
     }
 
     /** 허용 카테고리 범위 내에서 조건에 맞는 회원을 페이지 조회한다. */
     @Transactional(readOnly = true)
-    fun search(
-        rawCondition: MemberSearchCondition,
-        allowedCategories: Set<MemberCategory>,
-    ): PageResult<MemberSearchResponse> {
+    fun search(rawCondition: MemberSearchCondition, allowedCategories: Set<MemberCategory>): PageResult<MemberSearchResponse> {
         val condition = rawCondition.copy(
             page = rawCondition.page.coerceAtLeast(0),
             size = rawCondition.size.coerceIn(1, MAX_PAGE_SIZE),

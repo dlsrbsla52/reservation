@@ -82,8 +82,14 @@ class AuditOutsideTransactionTest {
         inTransaction {
             TransactionManager.current().exec("CREATE SCHEMA IF NOT EXISTS auth")
             SchemaUtils.create(
-                MemberTable, RoleTable, PermissionTable, MemberRoleTable, RolePermissionTable, MemberStatusHistoryTable,
-                ManagerCommissionTable, CommissionRateHistoryTable,
+                MemberTable,
+                RoleTable,
+                PermissionTable,
+                MemberRoleTable,
+                RolePermissionTable,
+                MemberStatusHistoryTable,
+                ManagerCommissionTable,
+                CommissionRateHistoryTable,
             )
             MemberType.entries.forEach(::role)
         }
@@ -106,7 +112,9 @@ class AuditOutsideTransactionTest {
         assertStatus(
             201,
             send(
-                "POST", "/admin/members", session,
+                "POST",
+                "/admin/members",
+                session,
                 """{"loginId":"$newAdmin","password":"InitialPass123!","email":"$newAdmin@example.com",
                 "phoneNumber":"01012345678","memberType":"ADMIN_USER","memberName":"새관리자"}""",
             ),
@@ -165,17 +173,26 @@ class AuditOutsideTransactionTest {
     private fun assertStatus(expected: Int, response: HttpResponse<String>) =
         assertThat(response.statusCode()).describedAs(response.body()).isEqualTo(expected)
 
-    private fun send(method: String, path: String, headers: Map<String, String>, body: String? = null): HttpResponse<String> {
+    private fun send(
+        method: String,
+        path: String,
+        headers: Map<String, String>,
+        body: String? = null,
+    ): HttpResponse<String> {
         val publisher = body?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody()
         val request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port/api/v1$path"))
             .header("Content-Type", "application/json")
             .method(method, publisher)
         headers.forEach { (name, value) -> request.header(name, value) }
+
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString())
     }
 
     private fun <T : Any> inTransaction(block: () -> T): T = TransactionTemplate(transactionManager).execute { block() }
 
     /** 감사 기록을 요청한 작업과, 그때 트랜잭션이 열려 있었는지 */
-    private data class AuditRequest(val action: String, val inTransaction: Boolean)
+    private data class AuditRequest(
+        val action: String,
+        val inTransaction: Boolean,
+    )
 }

@@ -12,6 +12,7 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 
 /** content 스키마를 만든 H2 메모리 DB */
 object ContentTestDatabase {
+
     private val tables = arrayOf(PortfolioTable, NoticeTable, NoticeImageTable, FaqTable, InquiryTable)
 
     fun connect(name: String): Database {
@@ -20,6 +21,7 @@ object ContentTestDatabase {
             exec("CREATE SCHEMA IF NOT EXISTS content")
             SchemaUtils.create(*tables)
         }
+
         return database
     }
 

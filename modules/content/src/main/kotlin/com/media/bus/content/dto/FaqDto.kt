@@ -39,7 +39,9 @@ data class FaqResponse(
     val question: String,
     val answer: String,
 ) {
+
     companion object {
+
         fun of(view: FaqView) = FaqResponse(view.id, view.category.name, view.question, view.answer)
     }
 }

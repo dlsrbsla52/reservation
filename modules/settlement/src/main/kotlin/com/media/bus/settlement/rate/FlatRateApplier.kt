@@ -7,6 +7,7 @@ object FlatRateApplier {
     fun apply(items: List<SaleItem>, rule: IncentiveRule): List<AppliedRate> {
         val baseRate = validRate(rule.baseRate)
         val premiumRate = validRate(rule.premiumRate)
+
         return applyEach(items) { item ->
             if (item.premiumDistrict) {
                 AppliedRate(item.contractId, premiumRate, RateBasis.PREMIUM, null)
@@ -19,12 +20,14 @@ object FlatRateApplier {
     /** 자치구와 관계없이 대행사 고정 요율, 무상 정류장은 0% */
     fun apply(items: List<SaleItem>, rule: AgencyRule): List<AppliedRate> {
         val rate = validRate(rule.rate)
+
         return applyEach(items) { item -> AppliedRate(item.contractId, rate, RateBasis.AGENCY, null) }
     }
 
     private fun applyEach(items: List<SaleItem>, paidRate: (SaleItem) -> AppliedRate): List<AppliedRate> {
         ensureUniqueContracts(items)
         val (free, paid) = items.partition { it.free }
+
         return paid.sortedWith(SaleOrder).map(paidRate) + free.sortedWith(SaleOrder).map(::freeRate)
     }
 }

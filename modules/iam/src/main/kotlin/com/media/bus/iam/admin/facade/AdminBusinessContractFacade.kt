@@ -28,6 +28,7 @@ class AdminBusinessContractFacade(
     private val memberService: MemberService,
     private val auditLogService: AuditLogService,
 ) {
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** 전체 계약 검색 결과를 IAM 공개 응답으로 변환한다. */
@@ -42,9 +43,17 @@ class AdminBusinessContractFacade(
         size: Int,
     ): PageResult<AdminBusinessContractResponse> {
         val raw = reservationAdminPort.searchContracts(
-            memberId, stopId, status, keyword, contractStartFrom, contractStartTo, page, size,
+            memberId,
+            stopId,
+            status,
+            keyword,
+            contractStartFrom,
+            contractStartTo,
+            page,
+            size,
         )
         val items = raw.items.orEmpty().map(AdminBusinessContractResponse::from)
+
         return PageResult(
             items = items,
             totalCnt = raw.totalCnt ?: items.size.toLong(),
@@ -56,29 +65,44 @@ class AdminBusinessContractFacade(
     /** `ReservationAdminPort`로 관리자 계약을 생성한다. */
     fun createContract(principal: MemberPrincipal, request: CreateAdminContractRequest): AdminContractResponse {
         val managerId = request.managerId ?: principal.id
+
         if (managerId != principal.id) {
             if (principal.memberType != MemberType.ADMIN_MASTER) {
                 throw NoAuthorizationException()
             }
+
             val manager = memberService.findByMemberId(managerId.toString())
+
             if (!manager.memberType.isAdmin || manager.status != MemberStatus.ACTIVE) {
                 throw BusinessException(AuthResult.INVALID_CONTRACT_MANAGER)
             }
         }
+
         val contract = reservationAdminPort.createContract(CreateContractRequest.from(request, managerId))
         auditLogService.adminAction(
-            principal.id, AuditAction.CONTRACT_CREATE, AuditTargetType.CONTRACT, contract.id,
+            principal.id,
+            AuditAction.CONTRACT_CREATE,
+            AuditTargetType.CONTRACT,
+            contract.id,
             "stopId" to contract.stopId,
             "memberId" to contract.memberId,
             "managerId" to managerId,
             "totalAmount" to request.totalAmount?.toPlainString(),
         )
+
         return AdminContractResponse.from(contract)
     }
 
-    fun updateContractStatus(principal: MemberPrincipal, contractId: UUID, request: UpdateContractStatusRequest) {
+    fun updateContractStatus(
+        principal: MemberPrincipal,
+        contractId: UUID,
+        request: UpdateContractStatusRequest,
+    ) {
         val change = reservationAdminPort.updateContractStatus(
-            contractId, requiredManagerId(principal), request.status, request.cancelReason,
+            contractId,
+            requiredManagerId(principal),
+            request.status,
+            request.cancelReason,
         )
         record(principal, AuditAction.CONTRACT_STATUS_CHANGE, contractId, change)
     }
@@ -89,12 +113,21 @@ class AdminBusinessContractFacade(
         request: UpdateContractPaymentStatusRequest,
     ) {
         val change = reservationAdminPort.updateContractPaymentStatus(
-            contractId, requiredManagerId(principal), request.paymentStatus, request.paidAmount, request.paidAt,
+            contractId,
+            requiredManagerId(principal),
+            request.paymentStatus,
+            request.paidAmount,
+            request.paidAt,
         )
         record(principal, AuditAction.CONTRACT_PAYMENT_CHANGE, contractId, change)
     }
 
-    private fun record(principal: MemberPrincipal, action: String, contractId: UUID, change: AdminValueChange) =
+    private fun record(
+        principal: MemberPrincipal,
+        action: String,
+        contractId: UUID,
+        change: AdminValueChange,
+    ) =
         auditLogService.adminChange(principal.id, action, AuditTargetType.CONTRACT, contractId, change.before, change.after)
 
     private fun requiredManagerId(principal: MemberPrincipal): UUID? =
@@ -105,7 +138,12 @@ class AdminBusinessContractFacade(
         AdminBusinessContractResponse.from(reservationAdminPort.getContractDetail(contractId))
 
     /** 특정 매니저의 계약 목록을 매니저 정보와 함께 페이지 단위로 조회한다. */
-    fun getContractByMemberId(requesterId: UUID, memberId: UUID, page: Int, size: Int): AdminMemberContractListResponse {
+    fun getContractByMemberId(
+        requesterId: UUID,
+        memberId: UUID,
+        page: Int,
+        size: Int,
+    ): AdminMemberContractListResponse {
         val member = memberService.findByMemberId(memberId.toString())
         auditLogService.adminAction(requesterId, AuditAction.MEMBER_VIEW, AuditTargetType.MEMBER, memberId)
 
@@ -120,8 +158,13 @@ class AdminBusinessContractFacade(
         )
         log.debug(
             "[AdminBusinessContractFacade] 매니저 계약 결합 완료: memberId={}, page={}, size={}, count={}, total={}",
-            memberId, page, size, items.size, contracts.totalCnt,
+            memberId,
+            page,
+            size,
+            items.size,
+            contracts.totalCnt,
         )
+
         return AdminMemberContractListResponse.of(member, contracts)
     }
 }

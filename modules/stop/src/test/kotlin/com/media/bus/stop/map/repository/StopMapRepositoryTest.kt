@@ -162,6 +162,7 @@ class StopMapRepositoryTest {
         stopsType: String = "중앙차로",
     ): StopEntity {
         val stopId = UUID.randomUUID().toString().take(8)
+
         return StopEntity.createFromPublicApi(
             SeoulBusStopRow(stopId, name, xCrd, yCrd, "NODE-$stopId", stopsType),
         )

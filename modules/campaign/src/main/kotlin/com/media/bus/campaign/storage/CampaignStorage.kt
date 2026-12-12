@@ -31,7 +31,9 @@ import java.time.ZoneId
 /** 보고서·소재 비공개 버킷 접근. 공개 URL은 만들지 않고 짧은 presigned URL로만 내보낸다 */
 @Component
 @EnableConfigurationProperties(CampaignStorageProperties::class)
-class CampaignStorage(private val properties: CampaignStorageProperties) {
+class CampaignStorage(
+    private val properties: CampaignStorageProperties,
+) {
 
     private val log = LoggerFactory.getLogger(CampaignStorage::class.java)
 
@@ -42,12 +44,18 @@ class CampaignStorage(private val properties: CampaignStorageProperties) {
     private val presigner: S3Presigner by lazy { ObjectStorageClientFactory.createPresigner(properties, credentials) }
 
     /** 정해진 형식·크기로만 올릴 수 있는 PUT URL을 발급한다. 키는 업로드 접두사 아래만, 크기는 1바이트~`max-upload-bytes`만 받는다. */
-    fun presignUpload(key: String, contentType: String, contentLength: Long): PresignedUrl {
+    fun presignUpload(
+        key: String,
+        contentType: String,
+        contentLength: Long,
+    ): PresignedUrl {
         requireConfigured()
+
         if (!isUploadKey(key)) {
             log.warn("[CampaignStorage] 업로드 접두사 밖 키: key={}", key)
             throw ServiceException(CampaignResult.STORAGE_INVALID_KEY)
         }
+
         if (contentLength !in 1..properties.maxUploadBytes) throw BusinessException(CampaignResult.UPLOAD_SIZE_OUT_OF_RANGE)
         val put = PutObjectRequest.builder()
             .bucket(properties.bucket)
@@ -63,6 +71,7 @@ class CampaignStorage(private val properties: CampaignStorageProperties) {
                     .build(),
             )
         }
+
         return PresignedUrl(
             url = presigned.url().toString(),
             headers = mapOf("Content-Type" to contentType),
@@ -74,11 +83,13 @@ class CampaignStorage(private val properties: CampaignStorageProperties) {
     fun presignDownload(key: String, downloadFileName: String?): PresignedUrl {
         requireConfigured()
         val get = GetObjectRequest.builder().bucket(properties.bucket).key(key)
+
         if (downloadFileName != null) {
             get.responseContentDisposition(
                 ContentDisposition.attachment().filename(downloadFileName, StandardCharsets.UTF_8).build().toString(),
             )
         }
+
         val presigned = storageCall {
             presigner.presignGetObject(
                 GetObjectPresignRequest.builder()
@@ -87,6 +98,7 @@ class CampaignStorage(private val properties: CampaignStorageProperties) {
                     .build(),
             )
         }
+
         return PresignedUrl(
             url = presigned.url().toString(),
             headers = emptyMap(),
@@ -97,6 +109,7 @@ class CampaignStorage(private val properties: CampaignStorageProperties) {
     /** 객체 크기와 형식을 확인한다. 없으면 null */
     fun head(key: String): StoredObject? {
         requireConfigured()
+
         return try {
             val response = client.headObject(HeadObjectRequest.builder().bucket(properties.bucket).key(key).build())
             StoredObject(contentLength = response.contentLength(), contentType = response.contentType())
@@ -110,7 +123,11 @@ class CampaignStorage(private val properties: CampaignStorageProperties) {
     }
 
     /** 객체 앞부분 등 일부 바이트를 읽는다(최대 1MB). 객체가 없으면 null, 시작 위치가 객체 끝을 넘으면 빈 배열 */
-    fun readRange(key: String, offset: Long, length: Int): ByteArray? {
+    fun readRange(
+        key: String,
+        offset: Long,
+        length: Int,
+    ): ByteArray? {
         requireConfigured()
         if (offset < 0 || length < 1 || length > MAX_RANGE_BYTES) throw ServiceException(CampaignResult.STORAGE_INVALID_RANGE)
         val request = GetObjectRequest.builder()
@@ -118,6 +135,7 @@ class CampaignStorage(private val properties: CampaignStorageProperties) {
             .key(key)
             .range("bytes=$offset-${offset + length - 1}")
             .build()
+
         return try {
             client.getObjectAsBytes(request).asByteArray()
         } catch (_: NoSuchKeyException) {
@@ -137,6 +155,7 @@ class CampaignStorage(private val properties: CampaignStorageProperties) {
     fun deleteAfterCommit(keys: Collection<String>) {
         val targets = keys.filter { it.isNotBlank() }.distinct()
         if (targets.isEmpty()) return
+
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(
                 object : TransactionSynchronization {
@@ -154,6 +173,7 @@ class CampaignStorage(private val properties: CampaignStorageProperties) {
     /** 실제로 쓰는 GET URL 만료 시간 */
     internal fun downloadExpiry(): Duration {
         val configured = properties.downloadExpiry.takeIf { it.isPositive } ?: MAX_DOWNLOAD_EXPIRY
+
         return minOf(configured, MAX_DOWNLOAD_EXPIRY)
     }
 
@@ -167,6 +187,7 @@ class CampaignStorage(private val properties: CampaignStorageProperties) {
 
     internal open fun deleteNow(keys: List<String>) {
         if (!properties.configured) return
+
         try {
             val response = client.deleteObjects(
                 DeleteObjectsRequest.builder()
@@ -193,6 +214,7 @@ class CampaignStorage(private val properties: CampaignStorageProperties) {
     }
 
     companion object {
+
         val MAX_DOWNLOAD_EXPIRY: Duration = Duration.ofMinutes(5)
         const val MAX_RANGE_BYTES: Int = 1024 * 1024
         val UPLOAD_KEY_PREFIXES: List<String> = listOf("creative/")

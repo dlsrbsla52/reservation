@@ -30,6 +30,7 @@ class NoticeWriter(
     @Transactional(readOnly = true)
     fun currentImageKeys(id: UUID): Set<String> {
         find(id)
+
         return noticeRepository.findImages(id).map { it.imageKey }.toSet()
     }
 
@@ -39,12 +40,17 @@ class NoticeWriter(
         val entity = NoticeEntity.create(command)
         entity.flush()
         keys.forEachIndexed { index, key -> NoticeImageEntity.create(entity.id.value, key, index) }
+
         return entity.toView(noticeRepository.findImages(entity.id.value), storage)
     }
 
     /** 내용과 이미지 목록을 바꾸고 빠진 이미지는 커밋 후 삭제 대상으로 넘긴다. */
     @Transactional
-    fun apply(id: UUID, command: NoticeCommand, keys: List<String>): NoticeView {
+    fun apply(
+        id: UUID,
+        command: NoticeCommand,
+        keys: List<String>,
+    ): NoticeView {
         val entity = find(id)
         requireKeysFree(keys, id)
         val previous = noticeRepository.findImages(id).map { it.imageKey }
@@ -52,6 +58,7 @@ class NoticeWriter(
         noticeRepository.deleteImages(id)
         keys.forEachIndexed { index, key -> NoticeImageEntity.create(id, key, index) }
         storage.deleteAfterCommit(previous - keys.toSet())
+
         return entity.toView(noticeRepository.findImages(id), storage)
     }
 

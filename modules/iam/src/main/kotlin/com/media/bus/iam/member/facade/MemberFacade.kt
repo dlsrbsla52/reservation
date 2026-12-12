@@ -32,7 +32,11 @@ class MemberFacade(
         record(memberId, AuditAction.MEMBER_DEACTIVATE, auditDetail("reason" to reason.ifBlank { null }))
     }
 
-    private fun record(memberId: String, action: String, detail: String? = null) = auditLogService.success(
+    private fun record(
+        memberId: String,
+        action: String,
+        detail: String? = null,
+    ) = auditLogService.success(
         actorId = UUID.fromString(memberId),
         actorType = AuditActorType.MEMBER,
         action = action,

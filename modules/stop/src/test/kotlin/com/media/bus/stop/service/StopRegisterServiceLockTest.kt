@@ -43,7 +43,9 @@ class StopRegisterServiceLockTest {
         val result = service.registerAllFromPublicApi()
 
         assertThat(result.totalCount).isZero()
-        verify { redisTemplate.execute(any<org.springframework.data.redis.core.script.RedisScript<Long>>(), listOf("stop:bulk-register:lock"), any()) }
+        verify {
+            redisTemplate.execute(any<org.springframework.data.redis.core.script.RedisScript<Long>>(), listOf("stop:bulk-register:lock"), any())
+        }
     }
 
     @Test
@@ -52,6 +54,8 @@ class StopRegisterServiceLockTest {
         every { seoulBusApiClient.fetchTotalCount() } throws IllegalStateException("공공 API 장애")
 
         assertThatThrownBy { service.registerAllFromPublicApi() }.isInstanceOf(IllegalStateException::class.java)
-        verify { redisTemplate.execute(any<org.springframework.data.redis.core.script.RedisScript<Long>>(), listOf("stop:bulk-register:lock"), any()) }
+        verify {
+            redisTemplate.execute(any<org.springframework.data.redis.core.script.RedisScript<Long>>(), listOf("stop:bulk-register:lock"), any())
+        }
     }
 }

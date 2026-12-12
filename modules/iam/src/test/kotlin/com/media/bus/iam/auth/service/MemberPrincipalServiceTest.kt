@@ -47,7 +47,12 @@ class MemberPrincipalServiceTest {
         assertThat(service.findLoginable(memberId, LoginSite.ADMIN))
             .isEqualTo(
                 MemberPrincipal(
-                    memberId, MemberType.ADMIN_USER, true, setOf(Permission.READ), LoginSite.ADMIN, passwordChangeRequired = true,
+                    memberId,
+                    MemberType.ADMIN_USER,
+                    true,
+                    setOf(Permission.READ),
+                    LoginSite.ADMIN,
+                    passwordChangeRequired = true,
                 ),
             )
     }

@@ -27,6 +27,7 @@ import java.util.*
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class NoticeServiceTest {
+
     private lateinit var database: Database
     private val storage = mockk<ContentStorage>()
     private val noticeRepository = NoticeRepository()

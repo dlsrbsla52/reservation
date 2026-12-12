@@ -61,7 +61,11 @@ class TestDataCleanupPostgresIT {
     }
 
     /** V004 이전 상태에 정류소마다 하나씩 예약(상담 이력 포함)과 계약(상세 포함)을 넣는다. */
-    private fun prepare(name: String, reservations: Int, contracts: Int): String {
+    private fun prepare(
+        name: String,
+        reservations: Int,
+        contracts: Int,
+    ): String {
         val url = freshDatabase(name)
         migrate(url, BEFORE_V004)
         connect(url).use {
@@ -69,7 +73,9 @@ class TestDataCleanupPostgresIT {
                 "INSERT INTO reservation.reservation (id, member_id, stop_id, consultation_requested_at, desired_contract_start_date, status) " +
                     "SELECT gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), now(), current_date, 'PENDING' FROM generate_series(1, $reservations)",
             )
-            it.update("INSERT INTO reservation.reservation_consultation (id, reservation_id, status) SELECT gen_random_uuid(), id, 'PENDING' FROM reservation.reservation")
+            it.update(
+                "INSERT INTO reservation.reservation_consultation (id, reservation_id, status) SELECT gen_random_uuid(), id, 'PENDING' FROM reservation.reservation",
+            )
             it.update(
                 "INSERT INTO reservation.contract (id, stop_id, contract_name, status, contract_start_date, contract_end_date) " +
                     "SELECT gen_random_uuid(), gen_random_uuid(), '테스트 계약', 'ACTIVE', now(), now() + interval '30 days' FROM generate_series(1, $contracts)",
@@ -79,6 +85,7 @@ class TestDataCleanupPostgresIT {
                     "SELECT gen_random_uuid(), id, 1234, 'MONTHLY', 'BANK_TRANSFER' FROM reservation.contract",
             )
         }
+
         return url
     }
 
@@ -91,6 +98,7 @@ class TestDataCleanupPostgresIT {
             it.update("DROP DATABASE IF EXISTS $name WITH (FORCE)")
             it.update("CREATE DATABASE $name")
         }
+
         return adminUrl.substringBeforeLast('/') + "/" + name
     }
 
@@ -114,6 +122,7 @@ class TestDataCleanupPostgresIT {
         generateSequence(ex) { it.cause }.mapNotNull { it.message }.joinToString(" | ")
 
     companion object {
+
         private const val BEFORE_V004 = "db/changelog-it/reservation-before-v004.xml"
         private const val FULL = "db/changelog/reservation/db.changelog-master.xml"
         private const val RESERVATION_LIMIT = 100

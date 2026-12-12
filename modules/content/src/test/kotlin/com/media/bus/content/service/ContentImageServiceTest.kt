@@ -15,6 +15,7 @@ import org.junit.jupiter.api.assertThrows
 import java.time.OffsetDateTime
 
 class ContentImageServiceTest {
+
     private val storage = mockk<ContentStorage>()
     private val service = ContentImageService(storage)
 

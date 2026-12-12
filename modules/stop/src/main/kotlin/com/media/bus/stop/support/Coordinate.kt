@@ -43,10 +43,15 @@ object Coordinate {
         else -> left.compareTo(right) == 0
     }
 
-    private fun parseInRange(raw: String?, min: BigDecimal, max: BigDecimal): BigDecimal? {
+    private fun parseInRange(
+        raw: String?,
+        min: BigDecimal,
+        max: BigDecimal,
+    ): BigDecimal? {
         val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val parsed = trimmed.toBigDecimalOrNull() ?: return null
         if (parsed < min || parsed > max) return null
+
         return normalize(parsed)
     }
 }

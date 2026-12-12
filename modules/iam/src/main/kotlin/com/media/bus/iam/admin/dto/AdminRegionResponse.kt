@@ -15,7 +15,9 @@ data class AdminRegionResponse(
     @param:Schema(description = "상위 시도 코드. 시도는 null")
     val parentCode: String?,
 ) {
+
     companion object {
+
         fun of(region: RegionInfo) = AdminRegionResponse(
             code = region.code,
             name = region.name,

@@ -12,6 +12,7 @@ import java.time.Duration
 import java.time.OffsetDateTime
 
 class InquiryPurgeSchedulerTest {
+
     private val service = mockk<InquiryService>()
     private val scheduler = InquiryPurgeScheduler(service, InquiryProperties(retention = Duration.ofDays(90)))
 

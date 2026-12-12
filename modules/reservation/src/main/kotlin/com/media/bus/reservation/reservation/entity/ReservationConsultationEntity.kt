@@ -8,7 +8,9 @@ import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
 import java.util.*
 
 /** 예약 상담 Exposed DAO 엔티티 */
-class ReservationConsultationEntity(id: EntityID<UUID>) : DateBaseEntity(id, ReservationConsultationTable) {
+class ReservationConsultationEntity(
+    id: EntityID<UUID>,
+) : DateBaseEntity(id, ReservationConsultationTable) {
 
     companion object : UUIDEntityClass<ReservationConsultationEntity>(ReservationConsultationTable) {
 

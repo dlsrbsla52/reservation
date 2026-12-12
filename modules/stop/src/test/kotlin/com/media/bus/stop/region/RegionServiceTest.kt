@@ -25,7 +25,11 @@ class RegionServiceTest {
 
     @BeforeAll
     fun setUp() {
-        database = Database.connect("jdbc:h2:mem:region_${UUID.randomUUID().toString().take(8)};MODE=PostgreSQL;DB_CLOSE_DELAY=-1", driver = "org.h2.Driver")
+        database =
+            Database.connect(
+                "jdbc:h2:mem:region_${UUID.randomUUID().toString().take(8)};MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
+                driver = "org.h2.Driver",
+            )
         transaction(database) {
             exec("CREATE SCHEMA IF NOT EXISTS stop")
             SchemaUtils.create(RegionTable)
@@ -56,7 +60,11 @@ class RegionServiceTest {
 
     @Test
     fun `코드로 하나를 찾고 없으면 404 형식이 다르면 400이다`() {
-        assertThat(tx { service.find("41110") }.let { Triple(it.name, it.level, it.parentCode) }).isEqualTo(Triple("수원시", RegionLevel.SIGUNGU, "41"))
+        assertThat(
+            tx {
+                service.find("41110")
+            }.let { Triple(it.name, it.level, it.parentCode) },
+        ).isEqualTo(Triple("수원시", RegionLevel.SIGUNGU, "41"))
         assertThat(tx { service.find("11990") }.active).isFalse()
         assertRejected(StopResult.REGION_NOT_FOUND) { service.find("99") }
         assertRejected(StopResult.INVALID_REGION_CODE) { service.find("SIDO-A") }

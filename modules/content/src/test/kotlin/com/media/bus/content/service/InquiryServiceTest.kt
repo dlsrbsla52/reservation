@@ -30,6 +30,7 @@ import java.util.*
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class InquiryServiceTest {
+
     private lateinit var database: Database
     private val rateLimiter = mockk<InquiryRateLimiter>()
     private val service = InquiryService(InquiryRepository(), rateLimiter)

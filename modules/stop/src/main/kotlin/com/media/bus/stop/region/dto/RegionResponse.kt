@@ -11,7 +11,9 @@ data class RegionResponse(
     val parentCode: String?,
     val active: Boolean,
 ) {
+
     companion object {
+
         fun from(entity: RegionEntity) = RegionResponse(
             code = entity.code,
             name = entity.name,

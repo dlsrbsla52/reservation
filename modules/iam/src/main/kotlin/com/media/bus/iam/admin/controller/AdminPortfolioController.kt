@@ -18,7 +18,9 @@ import java.util.*
 @RestController
 @Authorize(types = [MemberType.ADMIN_MASTER, MemberType.ADMIN_DEVELOPER], permissions = [Permission.MANAGE])
 @RequestMapping("/api/v1/admin/content/portfolio")
-class AdminPortfolioController(private val contentAdminPort: ContentAdminPort) {
+class AdminPortfolioController(
+    private val contentAdminPort: ContentAdminPort,
+) {
 
     @Operation(summary = "포트폴리오 목록", description = "숨긴 항목을 포함해 정렬 순서대로 조회한다.")
     @GetMapping

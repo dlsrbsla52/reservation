@@ -23,6 +23,7 @@ class CommissionPolicyQueryService(
     private val sellerTypePeriodRepository: SellerTypePeriodRepository,
     private val overrideRepository: ContractCommissionOverrideRepository,
 ) {
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** 기준일에 적용되는 유형별 요율표와 할증 자치구 목록을 돌려준다 */
@@ -30,6 +31,7 @@ class CommissionPolicyQueryService(
     fun rateTablesOn(date: LocalDate): CommissionRateTablesOn {
         val premiumVersion = premiumDistrictRepository.findEffectiveVersion(date)
         val districts = premiumVersion?.let { premiumDistrictRepository.findDistricts(listOf(it.id.value))[it.id.value] }.orEmpty()
+
         return CommissionRateTablesOn(
             date = date,
             incentive = rateTableRepository.findEffective(SellerType.INCENTIVE, date)?.toIncentiveView(),
@@ -60,6 +62,7 @@ class CommissionPolicyQueryService(
                 if (periods.size > 1) {
                     log.error("[CommissionPolicyQueryService] 판매자 유형 기간이 겹침. memberId={}, date={}, count={}", memberId, date, periods.size)
                 }
+
                 val period = periods.last()
                 SellerTypeView(period.id.value, memberId, period.sellerType, period.effectiveFrom, period.effectiveTo)
             }
@@ -81,10 +84,13 @@ class CommissionPolicyQueryService(
         val count = lowTierCount
         val lowRate = lowTierRate
         val countsTowardTier = premiumCountsTowardTier
+
         if (count == null || lowRate == null || countsTowardTier == null) {
             log.error("[CommissionPolicyQueryService] 급여형 요율표에 필수 칸이 비어 있음. rateTableId={}", id.value)
+
             return null
         }
+
         return SalariedRateTableView(
             id = id.value,
             effectiveFrom = effectiveFrom,
