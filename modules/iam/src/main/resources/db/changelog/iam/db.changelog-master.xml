@@ -27,4 +27,5 @@
   <!-- V010: 관리자가 만든 계정의 첫 로그인 비밀번호 변경 강제 -->
   <include file="/db/changelog/iam/V010__member_password_change_required.xml"/>
 
+  <include file="/db/changelog/iam/V011__member_password_revision.xml"/>
 </databaseChangeLog>

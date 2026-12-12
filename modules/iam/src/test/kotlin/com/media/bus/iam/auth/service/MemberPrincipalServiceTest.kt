@@ -33,6 +33,7 @@ class MemberPrincipalServiceTest {
         every { member.id.value } returns memberId
         every { member.status } returns status
         every { member.emailVerified } returns true
+        every { member.passwordRevision } returns UUID(0, 0)
         every { member.passwordChangeRequired } returns true
         every { memberRepository.findById(memberId) } returns member
         every { roleResolutionService.resolveMemberType(memberId) } returns memberType

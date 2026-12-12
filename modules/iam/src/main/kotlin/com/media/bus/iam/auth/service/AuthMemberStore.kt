@@ -16,7 +16,6 @@ import com.media.bus.iam.auth.entity.MemberRoleEntity
 import com.media.bus.iam.auth.guard.RegisterRequestValidator
 import com.media.bus.iam.auth.repository.RoleRepository
 import com.media.bus.iam.auth.result.AuthResult
-import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.iam.member.repository.MemberRepository
@@ -35,7 +34,6 @@ class AuthMemberStore(
     private val registerRequestValidator: RegisterRequestValidator,
     private val roleResolutionService: RoleResolutionService,
     private val memberPrincipalService: MemberPrincipalService,
-    private val loginSessionService: LoginSessionService,
 ) {
 
     @Transactional(readOnly = true)
@@ -81,20 +79,18 @@ class AuthMemberStore(
         return principal
     }
 
-    /** 현재 비밀번호를 확인한 회원의 비밀번호를 바꾸고 모든 기기에서 로그아웃시킨다. */
+    /** 현재 비밀번호를 확인한 회원의 비밀번호를 바꾸고 인증 버전을 갱신한다. */
     @Transactional
     fun changePassword(credential: MemberCredential, encodedPassword: String) {
         val member = reload(credential, AuthResult.CURRENT_PASSWORD_MISMATCH)
         member.changePassword(encodedPassword)
-        loginSessionService.endAll(credential.memberId)
     }
 
-    /** 재설정 토큰으로 확인한 회원의 비밀번호를 바꾸고 모든 기기에서 로그아웃시킨다. */
+    /** 재설정 토큰으로 확인한 회원의 비밀번호를 바꾸고 인증 버전을 갱신한다. */
     @Transactional
     fun resetPassword(memberId: UUID, encodedPassword: String) {
         val member = memberRepository.findById(memberId) ?: throw BaseException(AuthResult.MEMBER_NOT_FOUND)
         member.changePassword(encodedPassword)
-        loginSessionService.endAll(memberId)
     }
 
     @Transactional(readOnly = true)

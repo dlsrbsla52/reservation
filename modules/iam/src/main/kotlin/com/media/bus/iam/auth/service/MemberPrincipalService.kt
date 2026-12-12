@@ -32,6 +32,7 @@ class MemberPrincipalService(
             .toSet(),
         site = site,
         passwordChangeRequired = member.passwordChangeRequired,
+        passwordRevision = member.passwordRevision,
     )
 
     /** 로그인을 유지해도 되는 회원이면 최신 인증 정보를 돌려준다. 활성 상태가 아니거나 사이트 규칙에 어긋나면 null이다. */

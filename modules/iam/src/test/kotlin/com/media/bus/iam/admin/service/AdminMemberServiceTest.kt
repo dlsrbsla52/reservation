@@ -31,7 +31,6 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.springframework.security.crypto.password.PasswordEncoder
 import java.time.OffsetDateTime
 import java.util.*
 import java.util.function.Consumer
@@ -42,7 +41,7 @@ class AdminMemberServiceTest {
 
     @MockK private lateinit var roleRepository: RoleRepository
 
-    @MockK private lateinit var passwordEncoder: PasswordEncoder
+    @MockK private lateinit var commissionService: AdminCommissionService
 
     @MockK private lateinit var adminRegisterRequestValidator: AdminRegisterRequestValidator
 

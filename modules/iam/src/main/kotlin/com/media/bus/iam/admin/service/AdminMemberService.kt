@@ -24,7 +24,6 @@ import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.iam.member.repository.MemberRepository
 import org.slf4j.LoggerFactory
-import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.*
@@ -33,7 +32,7 @@ import java.util.*
 @Service
 class AdminMemberService(
     private val roleRepository: RoleRepository,
-    private val passwordEncoder: PasswordEncoder,
+    private val commissionService: AdminCommissionService,
     private val adminRegisterRequestValidator: AdminRegisterRequestValidator,
     private val memberRepository: MemberRepository,
     private val roleResolutionService: RoleResolutionService,
@@ -47,12 +46,12 @@ class AdminMemberService(
 
     /** 어드민 멤버를 생성한다. */
     @Transactional
-    fun createAdminMember(requesterId: UUID, request: CreateAdminMemberRequest): AdminMemberResponse {
+    fun createAdminMember(requesterId: UUID, request: CreateAdminMemberRequest, encodedPassword: String): AdminMemberResponse {
         adminRegisterRequestValidator.validate(request)
 
         val member = MemberEntity.createAdmin(
             loginId = request.loginId,
-            encodedPassword = passwordEncoder.encode(request.password)!!,
+            encodedPassword = encodedPassword,
             email = request.email,
             phoneNumber = request.phoneNumber,
             memberName = request.memberName,
@@ -61,6 +60,7 @@ class AdminMemberService(
         val role = roleRepository.findByName(request.memberType.name)
             ?: throw BaseException(AuthResult.ROLE_NOT_FOUND)
         MemberRoleEntity.create(member, role)
+        commissionService.initManagerCommission(member.id.value)
 
         log.info(
             "[AdminMemberService.createAdminMember] 어드민 멤버 생성 완료. memberId={}, memberType={}",

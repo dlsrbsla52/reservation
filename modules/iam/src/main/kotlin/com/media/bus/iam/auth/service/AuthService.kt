@@ -16,6 +16,7 @@ import com.media.bus.iam.auth.dto.*
 import com.media.bus.iam.auth.guard.AuthRateLimiter
 import com.media.bus.iam.auth.guard.PasswordResetValidator
 import com.media.bus.iam.auth.result.AuthResult
+import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.repository.MemberRepository
 import org.slf4j.LoggerFactory
 import org.springframework.data.redis.core.StringRedisTemplate
@@ -30,6 +31,7 @@ import java.util.*
 class AuthService(
     private val memberRepository: MemberRepository,
     private val authMemberStore: AuthMemberStore,
+    private val loginSessionService: LoginSessionService,
     private val passwordVerifier: PasswordVerifier,
     private val authRateLimiter: AuthRateLimiter,
     private val redisTemplate: StringRedisTemplate,
@@ -201,6 +203,7 @@ class AuthService(
         }
 
         authMemberStore.changePassword(credential, passwordVerifier.encode(request.newPassword))
+        loginSessionService.endAll(id)
         authRateLimiter.clearPassword(id)
 
         log.info("[AuthService.changePassword] 비밀번호 변경 완료. memberId={}", memberId)
@@ -231,6 +234,7 @@ class AuthService(
 
         authMemberStore.resetPassword(memberId, passwordVerifier.encode(request.newPassword))
         redisTemplate.delete(tokenKey)
+        loginSessionService.endAll(memberId)
 
         log.info("[AuthService.confirmPasswordReset] 비밀번호 초기화 완료. memberId={}", memberId)
         auditLogService.success(

@@ -29,6 +29,7 @@ data class MemberPrincipal(
     val site: LoginSite,
     /** 비밀번호를 바꾸기 전까지 다른 기능을 쓸 수 없는지. 최고 관리자가 만들어 준 계정의 첫 로그인이 해당한다. */
     val passwordChangeRequired: Boolean = false,
+    val passwordRevision: UUID = UUID(0, 0),
 ) {
     companion object {
 

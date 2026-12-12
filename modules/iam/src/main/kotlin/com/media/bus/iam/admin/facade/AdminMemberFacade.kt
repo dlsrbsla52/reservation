@@ -2,29 +2,26 @@ package com.media.bus.iam.admin.facade
 
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.iam.admin.dto.*
-import com.media.bus.iam.admin.service.AdminCommissionService
 import com.media.bus.iam.admin.service.AdminMemberService
 import com.media.bus.iam.audit.AuditAction
 import com.media.bus.iam.audit.AuditTargetType
 import com.media.bus.iam.audit.service.AuditLogService
+import com.media.bus.iam.auth.service.PasswordVerifier
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
 import java.util.*
 
 /** 어드민 멤버 관리 Facade */
 @Service
 class AdminMemberFacade(
     private val adminMemberService: AdminMemberService,
-    private val commissionService: AdminCommissionService,
+    private val passwordVerifier: PasswordVerifier,
     private val auditLogService: AuditLogService,
 ) {
 
     /** 어드민 멤버를 생성하고 기본 커미션(10%)을 초기화한다. */
-    @Transactional
     fun createAdminMember(requesterId: UUID, request: CreateAdminMemberRequest): AdminMemberResponse {
-        val response = adminMemberService.createAdminMember(requesterId, request)
-        commissionService.initManagerCommission(response.memberId)
-        return response
+        val encodedPassword = passwordVerifier.encode(request.password)
+        return adminMemberService.createAdminMember(requesterId, request, encodedPassword)
     }
 
     fun findAllMembers(requesterId: UUID, page: Int, size: Int): PageResult<AdminMemberListResponse> =

@@ -2,6 +2,8 @@ package com.media.bus.iam.member.entity
 
 import com.media.bus.common.entity.common.DateBaseTable
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
+import org.jetbrains.exposed.v1.core.java.javaUUID
+import java.util.*
 
 /** 회원 인증 정보 테이블 정의 */
 object MemberTable : DateBaseTable("auth.member") {
@@ -15,5 +17,6 @@ object MemberTable : DateBaseTable("auth.member") {
 
     val businessNumber = varchar("business_number", 20).nullable()
 
+    val passwordRevision = javaUUID("password_revision").default(UUID(0, 0))
     val passwordChangeRequired = bool("password_change_required").default(false)
 }

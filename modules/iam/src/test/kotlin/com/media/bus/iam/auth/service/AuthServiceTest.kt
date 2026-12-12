@@ -33,6 +33,8 @@ import java.util.function.Consumer
 @DisplayName("AuthService 단위 테스트")
 class AuthServiceTest {
 
+    @MockK(relaxed = true) private lateinit var loginSessionService: com.media.bus.iam.auth.session.LoginSessionService
+
     @MockK private lateinit var memberRepository: MemberRepository
 
     @MockK private lateinit var authMemberStore: AuthMemberStore
@@ -349,6 +351,7 @@ class AuthServiceTest {
             verifyOrder {
                 authMemberStore.resetPassword(testMemberId, "newEncodedPassword")
                 redisTemplate.delete("password-reset:reset-token")
+                loginSessionService.endAll(testMemberId)
             }
         }
 
@@ -386,7 +389,10 @@ class AuthServiceTest {
 
             authService.changePassword(testMemberIdStr, request)
 
-            verify(exactly = 1) { authMemberStore.changePassword(credential, "encodedNew") }
+            verifyOrder {
+                authMemberStore.changePassword(credential, "encodedNew")
+                loginSessionService.endAll(testMemberId)
+            }
         }
 
         @Test

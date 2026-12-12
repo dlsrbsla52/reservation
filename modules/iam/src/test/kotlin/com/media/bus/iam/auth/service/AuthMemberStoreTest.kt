@@ -7,7 +7,6 @@ import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.iam.auth.dto.PasswordResetRequest
 import com.media.bus.iam.auth.result.AuthResult
-import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.iam.member.repository.MemberRepository
@@ -26,9 +25,8 @@ class AuthMemberStoreTest {
     private val memberRepository = mockk<MemberRepository>()
     private val roleResolutionService = mockk<RoleResolutionService>()
     private val memberPrincipalService = mockk<MemberPrincipalService>()
-    private val loginSessionService = mockk<LoginSessionService>(relaxed = true)
     private val store = AuthMemberStore(
-        memberRepository, mockk(), mockk(), roleResolutionService, memberPrincipalService, loginSessionService,
+        memberRepository, mockk(), mockk(), roleResolutionService, memberPrincipalService,
     )
 
     private val memberId = UUID.randomUUID()
@@ -100,7 +98,7 @@ class AuthMemberStoreTest {
     }
 
     @Test
-    fun `비밀번호를 바꾸면 모든 기기에서 로그아웃시킨다`() {
+    fun `변경과 재설정 모두 회원의 비밀번호를 갱신한다`() {
         val member = givenMember()
 
         store.changePassword(credential, "new1")
@@ -110,7 +108,6 @@ class AuthMemberStoreTest {
             member.changePassword("new1")
             member.changePassword("new2")
         }
-        verify(exactly = 2) { loginSessionService.endAll(memberId) }
     }
 
     @Test

@@ -59,6 +59,8 @@ class MemberEntity(id: EntityID<UUID>) : DateBaseEntity(id, MemberTable) {
     var status by MemberTable.status
     var businessNumber by MemberTable.businessNumber
     var memberName by MemberTable.memberName
+    var passwordRevision by MemberTable.passwordRevision
+        private set
     var passwordChangeRequired by MemberTable.passwordChangeRequired
 
     fun verifyEmail() {
@@ -80,6 +82,7 @@ class MemberEntity(id: EntityID<UUID>) : DateBaseEntity(id, MemberTable) {
     /** 비밀번호 변경 — 이미 암호화된 비밀번호를 전달받는다 */
     fun changePassword(encodedPassword: String) {
         password = encodedPassword
+        passwordRevision = UUID.randomUUID()
         passwordChangeRequired = false
     }
 
