@@ -8,7 +8,6 @@ import com.media.bus.stop.support.Coordinate
 import org.jetbrains.exposed.v1.core.inList
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 
 /** 페이지 단위 정류소 배치 저장 전담 서비스 */
@@ -17,8 +16,8 @@ class StopBulkPersistService {
 
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 페이지 단위 행(row) 목록을 독립 트랜잭션에서 조회·저장·갱신한다. */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    /** 페이지 단위 행(row) 목록을 조회·저장·갱신한다. 부르는 쪽이 트랜잭션 없이 페이지를 돌므로 페이지마다 따로 커밋된다. */
+    @Transactional
     fun persistPage(rows: List<SeoulBusStopRow>): StopPagePersistResult {
         val stopIds = rows.map { it.stopsNo }
         val existingMap = StopEntity.find { StopTable.stopId inList stopIds }

@@ -57,8 +57,6 @@ class AdminMemberServiceTest {
 
     @MockK private lateinit var memberStatusHistoryRepository: MemberStatusHistoryRepository
 
-    @MockK(relaxed = true) private lateinit var auditLogService: com.media.bus.iam.audit.service.AuditLogService
-
     @InjectMockKs private lateinit var adminMemberService: AdminMemberService
 
     private val requesterId = UUID.randomUUID()

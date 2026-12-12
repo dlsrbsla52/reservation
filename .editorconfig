@@ -58,6 +58,7 @@ ktlint_bus_comment-policy = disabled
 ktlint_bus_test-method-name = disabled
 ktlint_bus_no-method-display-name = disabled
 ktlint_bus_no-hardcoded-exception-message = disabled
+ktlint_bus_no-requires-new = disabled
 
 # 주석 정책: common·auth-contract는 공유 라이브러리라 설명 주석을 유지한다
 [modules/{app,iam,stop,reservation,content}/src/**.kt]
@@ -69,3 +70,4 @@ ktlint_bus_no-method-display-name = enabled
 
 [modules/*/src/main/**.kt]
 ktlint_bus_no-hardcoded-exception-message = enabled
+ktlint_bus_no-requires-new = enabled

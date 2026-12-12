@@ -10,7 +10,7 @@ import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.admin.dto.*
 import com.media.bus.iam.admin.facade.AdminMemberFacade
-import com.media.bus.iam.admin.service.MemberSearchService
+import com.media.bus.iam.admin.facade.MemberSearchFacade
 import com.media.bus.iam.member.dto.MemberSearchCondition
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import io.swagger.v3.oas.annotations.Operation
@@ -29,7 +29,7 @@ import java.util.*
 @Authorize(types = [MemberType.ADMIN_MASTER], permissions = [Permission.MANAGE])
 class AdminMemberController(
     private val adminMemberFacade: AdminMemberFacade,
-    private val memberSearchService: MemberSearchService,
+    private val memberSearchFacade: MemberSearchFacade,
 ) {
     /** 어드민 멤버 생성. */
     @Operation(
@@ -88,7 +88,7 @@ class AdminMemberController(
             page = page,
             size = size,
         )
-        return ApiResponse.success(memberSearchService.search(condition, setOf(MemberCategory.ADMIN), requester.id))
+        return ApiResponse.success(memberSearchFacade.search(requester.id, condition, setOf(MemberCategory.ADMIN)))
     }
 
     /** 회원 상세 정보를 조회한다 (역할 및 권한 포함). */

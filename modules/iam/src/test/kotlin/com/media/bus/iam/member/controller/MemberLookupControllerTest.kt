@@ -20,7 +20,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders
 class MemberLookupControllerTest {
     private val service = mockk<MemberService>()
     private val limiter = mockk<LoginIdLookupRateLimiter>()
-    private val mvc = MockMvcBuilders.standaloneSetup(MemberController(service, limiter))
+    private val mvc = MockMvcBuilders.standaloneSetup(MemberController(service, mockk(), limiter))
         .setControllerAdvice(ExceptionAdvisor()).build()
     private val body = """{"memberName":"홍길동","phoneNumber":"01000000000"}"""
 

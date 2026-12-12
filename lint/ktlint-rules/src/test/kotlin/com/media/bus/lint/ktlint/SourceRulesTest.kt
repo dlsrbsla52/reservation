@@ -7,6 +7,7 @@ class SourceRulesTest {
 
     private val factoryRule = assertThatRule { EntityFactoryNameRule() }
     private val exceptionRule = assertThatRule { NoHardcodedExceptionMessageRule() }
+    private val requiresNewRule = assertThatRule { NoRequiresNewRule() }
 
     @Test
     fun `Entity companion의 of 팩토리는 위반이다`() {
@@ -34,6 +35,31 @@ class SourceRulesTest {
     fun `require 람다가 문자열을 돌려주면 위반이다`() {
         exceptionRule("fun a(x: Int) {\n    require(x > 0) { \"양수\" }\n}\n")
             .hasLintViolationWithoutAutoCorrect(2, 5, NoHardcodedExceptionMessageRule.MESSAGE)
+    }
+
+    @Test
+    fun `REQUIRES_NEW 전파를 쓰면 위반이다`() {
+        requiresNewRule("@Transactional(propagation = Propagation.REQUIRES_NEW)\nfun save() {}\n")
+            .hasLintViolationWithoutAutoCorrect(1, 42, NoRequiresNewRule.MESSAGE)
+    }
+
+    @Test
+    fun `TransactionTemplate의 PROPAGATION_REQUIRES_NEW도 위반이다`() {
+        requiresNewRule("fun a(t: TransactionTemplate) {\n    t.propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW\n}\n")
+            .hasLintViolationWithoutAutoCorrect(2, 51, NoRequiresNewRule.MESSAGE)
+    }
+
+    @Test
+    fun `REQUIRES_NEW를 import해 쓰면 import가 아니라 쓴 곳 한 번만 알린다`() {
+        val code = "import org.springframework.transaction.annotation.Propagation.REQUIRES_NEW\n\n" +
+            "@Transactional(propagation = REQUIRES_NEW)\nfun save() {}\n"
+        requiresNewRule(code).hasLintViolationWithoutAutoCorrect(3, 30, NoRequiresNewRule.MESSAGE)
+    }
+
+    @Test
+    fun `다른 전파는 통과한다`() {
+        requiresNewRule("@Transactional(propagation = Propagation.MANDATORY)\nfun lock() {}\n\n@Transactional\nfun save() {}\n")
+            .hasNoLintViolations()
     }
 
     @Test

@@ -2,7 +2,6 @@ package com.media.bus.iam.admin.service
 
 import com.media.bus.contract.entity.member.MemberCategory
 import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.member.dto.MemberSearchCondition
 import com.media.bus.iam.member.dto.MemberWithRole
 import com.media.bus.iam.member.entity.MemberEntity
@@ -32,14 +31,10 @@ class MemberSearchServiceTest {
     @MockK
     private lateinit var memberRepository: MemberRepository
 
-    @MockK(relaxed = true)
-    private lateinit var auditLogService: AuditLogService
-
     @InjectMockKs
     private lateinit var memberSearchService: MemberSearchService
 
     private val memberId = UUID.randomUUID()
-    private val requesterId = UUID.randomUUID()
 
     /** 검색 결과 매핑에 필요한 getter만 stub 한 회원 목 객체 */
     private fun mockMember(): MemberEntity {
@@ -71,7 +66,6 @@ class MemberSearchServiceTest {
             val result = memberSearchService.search(
                 MemberSearchCondition(),
                 setOf(MemberCategory.USER, MemberCategory.BUSINESS),
-                requesterId,
             )
 
             assertThat(roleNamesSlot.captured).containsExactlyInAnyOrder("MEMBER", "BUSINESS")
@@ -90,7 +84,6 @@ class MemberSearchServiceTest {
             memberSearchService.search(
                 MemberSearchCondition(type = MemberType.BUSINESS),
                 setOf(MemberCategory.USER, MemberCategory.BUSINESS),
-                requesterId,
             )
 
             assertThat(roleNamesSlot.captured).containsExactly("BUSINESS")
@@ -101,7 +94,6 @@ class MemberSearchServiceTest {
             val result = memberSearchService.search(
                 MemberSearchCondition(type = MemberType.ADMIN_MASTER),
                 setOf(MemberCategory.USER, MemberCategory.BUSINESS),
-                requesterId,
             )
 
             assertThat(result.items).isEmpty()
@@ -125,7 +117,6 @@ class MemberSearchServiceTest {
             val result = memberSearchService.search(
                 MemberSearchCondition(),
                 setOf(MemberCategory.ADMIN),
-                requesterId,
             )
 
             assertThat(roleNamesSlot.captured)
@@ -142,7 +133,6 @@ class MemberSearchServiceTest {
             memberSearchService.search(
                 MemberSearchCondition(type = MemberType.ADMIN_MASTER),
                 setOf(MemberCategory.ADMIN),
-                requesterId,
             )
 
             assertThat(roleNamesSlot.captured).containsExactly("ADMIN_MASTER")
@@ -153,7 +143,6 @@ class MemberSearchServiceTest {
             val result = memberSearchService.search(
                 MemberSearchCondition(type = MemberType.MEMBER),
                 setOf(MemberCategory.ADMIN),
-                requesterId,
             )
 
             assertThat(result.items).isEmpty()
@@ -175,7 +164,6 @@ class MemberSearchServiceTest {
             val result = memberSearchService.search(
                 MemberSearchCondition(page = -5, size = 100_000),
                 setOf(MemberCategory.USER, MemberCategory.BUSINESS),
-                requesterId,
             )
 
             assertThat(result.pageNum).isEqualTo(0)

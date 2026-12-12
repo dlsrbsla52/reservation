@@ -10,7 +10,7 @@ import com.media.bus.iam.auth.service.PasswordVerifier
 import org.springframework.stereotype.Service
 import java.util.*
 
-/** 어드민 멤버 관리 Facade */
+/** 어드민 멤버 관리 Facade. 감사 로그는 서비스의 트랜잭션이 끝나 DB 연결을 돌려준 뒤에 기록한다. */
 @Service
 class AdminMemberFacade(
     private val adminMemberService: AdminMemberService,
@@ -21,7 +21,12 @@ class AdminMemberFacade(
     /** 어드민 멤버를 생성하고 기본 커미션(10%)을 초기화한다. */
     fun createAdminMember(requesterId: UUID, request: CreateAdminMemberRequest): AdminMemberResponse {
         val encodedPassword = passwordVerifier.encode(request.password)
-        return adminMemberService.createAdminMember(requesterId, request, encodedPassword)
+        return adminMemberService.createAdminMember(request, encodedPassword).also {
+            auditLogService.adminAction(
+                requesterId, AuditAction.ADMIN_CREATE, AuditTargetType.MEMBER, it.memberId,
+                "memberType" to request.memberType.name,
+            )
+        }
     }
 
     fun findAllMembers(requesterId: UUID, page: Int, size: Int): PageResult<AdminMemberListResponse> =
@@ -32,14 +37,20 @@ class AdminMemberFacade(
             auditLogService.adminAction(requesterId, AuditAction.MEMBER_VIEW, AuditTargetType.MEMBER, memberId)
         }
 
-    fun suspendMember(requesterId: UUID, targetMemberId: UUID, reason: String) =
+    fun suspendMember(requesterId: UUID, targetMemberId: UUID, reason: String) {
         adminMemberService.suspendMember(requesterId, targetMemberId, reason)
+        auditLogService.adminAction(requesterId, AuditAction.MEMBER_SUSPEND, AuditTargetType.MEMBER, targetMemberId, "reason" to reason)
+    }
 
-    fun unsuspendMember(requesterId: UUID, targetMemberId: UUID, reason: String) =
+    fun unsuspendMember(requesterId: UUID, targetMemberId: UUID, reason: String) {
         adminMemberService.unsuspendMember(requesterId, targetMemberId, reason)
+        auditLogService.adminAction(requesterId, AuditAction.MEMBER_UNSUSPEND, AuditTargetType.MEMBER, targetMemberId, "reason" to reason)
+    }
 
-    fun forceLogout(requesterId: UUID, targetMemberId: UUID) =
-        adminMemberService.forceLogout(requesterId, targetMemberId)
+    fun forceLogout(requesterId: UUID, targetMemberId: UUID) {
+        adminMemberService.forceLogout(targetMemberId)
+        auditLogService.adminAction(requesterId, AuditAction.MEMBER_FORCE_LOGOUT, AuditTargetType.MEMBER, targetMemberId)
+    }
 
     fun findMemberStatusHistory(memberId: UUID): List<MemberStatusHistoryResponse> =
         adminMemberService.findMemberStatusHistory(memberId)

@@ -7,6 +7,7 @@ import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.admin.dto.*
+import com.media.bus.iam.admin.facade.AdminAuthorizationFacade
 import com.media.bus.iam.admin.service.AdminAuthorizationService
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
@@ -22,6 +23,7 @@ import java.util.*
 @Authorize(types = [MemberType.ADMIN_MASTER], permissions = [Permission.MANAGE])
 class AdminAuthorizationController(
     private val adminAuthorizationService: AdminAuthorizationService,
+    private val adminAuthorizationFacade: AdminAuthorizationFacade,
 ) {
 
     @Operation(summary = "전체 역할 목록 조회", description = "시스템에 등록된 모든 역할을 조회합니다.")
@@ -52,7 +54,7 @@ class AdminAuthorizationController(
         @PathVariable roleId: UUID,
         @RequestBody @Valid request: AssignPermissionRequest,
     ): ApiResponse<Unit?> = ApiResponse.successWith {
-        adminAuthorizationService.assignPermissionToRole(requester.id, roleId, request)
+        adminAuthorizationFacade.assignPermissionToRole(requester.id, roleId, request)
     }
 
     @Operation(summary = "역할에서 권한 해제", description = "지정된 역할에서 권한을 해제합니다.")
@@ -62,7 +64,7 @@ class AdminAuthorizationController(
         @PathVariable roleId: UUID,
         @PathVariable permissionName: String,
     ): ApiResponse<Unit?> = ApiResponse.successWith {
-        adminAuthorizationService.revokePermissionFromRole(requester.id, roleId, permissionName)
+        adminAuthorizationFacade.revokePermissionFromRole(requester.id, roleId, permissionName)
     }
 
     @Operation(summary = "회원 역할/권한 조회", description = "지정된 회원의 역할과 권한 정보를 조회합니다.")
@@ -77,6 +79,6 @@ class AdminAuthorizationController(
         @PathVariable memberId: UUID,
         @RequestBody @Valid request: ChangeMemberRoleRequest,
     ): ApiResponse<Unit?> = ApiResponse.successWith {
-        adminAuthorizationService.changeMemberRole(requester.id, memberId, request)
+        adminAuthorizationFacade.changeMemberRole(requester.id, memberId, request)
     }
 }

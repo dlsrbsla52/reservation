@@ -89,7 +89,8 @@ modules/iam/src/main/kotlin/com/media/bus/iam/
 ## 감사 로그
 
 - 관리자가 **값을 바꾸거나 회원·문의의 개인정보를 조회하는 API를 만들면** `AuditLogService`로 기록한다. 조회·작업은 `adminAction()`, 전후 값이 있으면 `adminChange()`를 쓴다. 동작은 `AdminAuditLogTest`가 확인한다.
-- `success()`·`adminAction()`은 트랜잭션 안에서 부르면 커밋된 뒤에 기록하고 롤백되면 남기지 않는다. `failure()`는 바로 기록한다.
+- **감사 기록은 `@Transactional` 서비스 안이 아니라, 서비스가 끝난 뒤 트랜잭션 밖(Facade)에서 부른다.** 업무 트랜잭션이 커밋하고 DB 연결을 돌려준 뒤, 감사 로그가 자기 트랜잭션으로 저장된다(트랜잭션을 겹치지 않고 순서대로 나눈다). 서비스가 예외 없이 돌아왔으면 이미 커밋된 것이라 롤백된 작업은 남지 않는다. 기록에 트랜잭션 안에서만 읽을 수 있는 값(역할 이름, 바꾸기 전 값 등)이 필요하면 서비스가 그 값을 돌려준다(`AdminAuthorizationFacade`). `AuditOutsideTransactionTest`가 확인한다.
+- **트랜잭션 안에서 부르면 기록하지 않고 ERROR만 남긴다.** 같은 트랜잭션에 넣으면 감사 저장 실패가 업무 커밋을 깨고, 따로 저장하려면 연결을 하나 더 써야 한다(`REQUIRES_NEW`는 `bus:no-requires-new`로 금지). 이 ERROR가 보이면 호출을 Facade로 옮긴다.
 - **검색어, 입력한 로그인 아이디, 상담 메모 같은 원문을 남기지 않는다.** 검색은 조건 이름과 건수만, 없는 아이디는 해시만 남긴다. 입력값을 `detail`에 넣을 때는 문자열을 이어 붙이지 말고 `auditDetail()`로 JSON을 만든다.
 - 예약·계약의 변경 전 값은 따로 조회하지 않고, 행을 잠근 reservation 모듈이 돌려준 값(`AdminValueChange`)을 쓴다.
 - 429로 막힌 로그인 시도는 기록하지 않는다. 공격 중에 테이블이 불어난다.

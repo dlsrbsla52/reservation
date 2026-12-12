@@ -26,6 +26,7 @@ AGENTS.md의 규칙 중 기계가 판정할 수 있는 것을 빌드와 hook으�
 | `bus:test-method-name` | `@Test` 계열 메서드 이름이 백틱 + 한글 | 전 모듈 test | ktlint | 없음 |
 | `bus:no-method-display-name` | 메서드의 `@DisplayName`(클래스는 허용) | 전 모듈 test | ktlint | 어노테이션 삭제 |
 | `bus:entity-factory-name` | `*EntityClass` companion의 `of`·`from`·`newInstance` | 전 모듈 | ktlint | 없음 |
+| `bus:no-requires-new` | `REQUIRES_NEW`·`PROPAGATION_REQUIRES_NEW` 참조(import 줄은 제외하고 쓴 곳만) | 전 모듈 main | ktlint | 없음 |
 | ktlint 표준 | IntelliJ 스타일(`intellij_idea`). 끈 규칙과 이유는 `.editorconfig`에 있다 | 전 모듈 | ktlint | 있음 |
 
 예외 메시지는 모듈 Result enum에 둔다: `CommonResult`(00000–00299), `AuthResult`(A), `StopResult`(S), `ReservationResult`(R), `ContractResult`(C), `ContentResult`(W). 디버깅에 필요한 값은 예외가 아니라 log로 남긴다.
@@ -35,6 +36,7 @@ AGENTS.md의 규칙 중 기계가 판정할 수 있는 것을 빌드와 hook으�
 - `BaseEnum` 대상에서 `Result` 구현 enum(결과 코드)은 뺀다. (2026-11-21)
 - `app` 어댑터는 제공 모듈의 `entity.enums` import를 허용한다. 금지 대상은 `..repository..` 패키지와 Exposed `Table`·`Entity` 하위 타입이다. (2026-11-21)
 - 포맷 기준은 지금 코드의 다수 스타일이고, 이는 IntelliJ 기본 Kotlin 스타일과 같다. IntelliJ Reformat이 재현하지 못하는 ktlint 규칙(줄 길이 기준 줄바꿈·합치기, trailing comma 강제 등)은 끈다. import 와일드카드는 IntelliJ Optimize Imports(같은 패키지 5개 이상, `java.util.*`)가 정한다.
+- `REQUIRES_NEW`를 금지한다. 바깥 트랜잭션의 DB 연결을 쥔 채 연결을 하나 더 꺼내는데, `TransactionalBulkheadAspect`는 재진입으로 보고 퍼밋을 더 받지 않아 DB 동시 처리 제한(퍼밋 19, 풀 20)이 지키는 연결 수를 넘는다. 감사 로그가 이 방식으로 연결을 하나 더 썼다. 따로 커밋해야 하는 작업은 바깥 트랜잭션이 끝난 뒤 순서대로 부른다. (2026-12-12)
 - 주석 정책 도입 시(2026-11-21) 지운 주석은 git 이력에 있다. 운영 절차였던 내용(`StopHoldPostgresIT` 실행 방법)은 `modules/reservation/AGENTS.md`로 옮겼다.
 
 ## AI 우회 방지

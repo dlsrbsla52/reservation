@@ -8,11 +8,6 @@ import com.media.bus.iam.admin.dto.*
 import com.media.bus.iam.admin.entity.MemberStatusHistoryEntity
 import com.media.bus.iam.admin.guard.AdminRegisterRequestValidator
 import com.media.bus.iam.admin.repository.MemberStatusHistoryRepository
-import com.media.bus.iam.audit.AuditAction
-import com.media.bus.iam.audit.AuditTargetType
-import com.media.bus.iam.audit.auditDetail
-import com.media.bus.iam.audit.entity.enumerated.AuditActorType
-import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.auth.entity.MemberRoleEntity
 import com.media.bus.iam.auth.repository.MemberRoleRepository
 import com.media.bus.iam.auth.repository.RolePermissionRepository
@@ -40,13 +35,12 @@ class AdminMemberService(
     private val memberRoleRepository: MemberRoleRepository,
     private val rolePermissionRepository: RolePermissionRepository,
     private val memberStatusHistoryRepository: MemberStatusHistoryRepository,
-    private val auditLogService: AuditLogService,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** 어드민 멤버를 생성한다. */
     @Transactional
-    fun createAdminMember(requesterId: UUID, request: CreateAdminMemberRequest, encodedPassword: String): AdminMemberResponse {
+    fun createAdminMember(request: CreateAdminMemberRequest, encodedPassword: String): AdminMemberResponse {
         adminRegisterRequestValidator.validate(request)
 
         val member = MemberEntity.createAdmin(
@@ -65,10 +59,6 @@ class AdminMemberService(
         log.info(
             "[AdminMemberService.createAdminMember] 어드민 멤버 생성 완료. memberId={}, memberType={}",
             member.id.value, request.memberType,
-        )
-        auditLogService.adminAction(
-            requesterId, AuditAction.ADMIN_CREATE, AuditTargetType.MEMBER, member.id.value,
-            "memberType" to request.memberType.name,
         )
 
         return AdminMemberResponse.of(member, request.memberType)
@@ -114,13 +104,12 @@ class AdminMemberService(
 
     /** 회원을 모든 기기에서 로그아웃시킨다. 비밀번호가 샜으면 다시 로그인할 수 있으므로 정지와 함께 쓴다. */
     @Transactional(readOnly = true)
-    fun forceLogout(requesterId: UUID, targetMemberId: UUID) {
+    fun forceLogout(targetMemberId: UUID) {
         memberRepository.findById(targetMemberId) ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
 
         loginSessionService.endAll(targetMemberId)
 
         log.info("[AdminMemberService.forceLogout] 강제 로그아웃 완료. targetMemberId={}", targetMemberId)
-        auditLogService.adminAction(requesterId, AuditAction.MEMBER_FORCE_LOGOUT, AuditTargetType.MEMBER, targetMemberId)
     }
 
     /** 회원 계정을 정지한다. 최고 관리자도 다른 최고 관리자가 정지할 수 있다. */
@@ -154,14 +143,6 @@ class AdminMemberService(
         loginSessionService.endAll(targetMemberId)
 
         log.info("[AdminMemberService.suspendMember] 회원 정지 완료. targetMemberId={}", targetMemberId)
-        auditLogService.success(
-            actorId = requesterId,
-            actorType = AuditActorType.ADMIN,
-            action = AuditAction.MEMBER_SUSPEND,
-            targetType = AuditTargetType.MEMBER,
-            targetId = targetMemberId.toString(),
-            detail = auditDetail("reason" to reason),
-        )
     }
 
     /** 정지된 회원의 계정을 해제한다. */
@@ -189,14 +170,6 @@ class AdminMemberService(
         )
 
         log.info("[AdminMemberService.unsuspendMember] 회원 정지 해제 완료. targetMemberId={}", targetMemberId)
-        auditLogService.success(
-            actorId = requesterId,
-            actorType = AuditActorType.ADMIN,
-            action = AuditAction.MEMBER_UNSUSPEND,
-            targetType = AuditTargetType.MEMBER,
-            targetId = targetMemberId.toString(),
-            detail = auditDetail("reason" to reason),
-        )
     }
 
     /** 특정 회원의 상태 변경 이력을 조회한다. */

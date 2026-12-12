@@ -23,7 +23,6 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.session.FindByIndexNameSessionRepository
 import org.springframework.session.MapSession
 import org.springframework.transaction.PlatformTransactionManager
-import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 import java.net.URI
 import java.net.http.HttpClient
@@ -31,7 +30,7 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.util.*
 
-/** 감사 로그와 원래 작업의 트랜잭션이 서로 영향을 주지 않는지 실제 DB로 확인한다. 저장 실패는 대상 ID를 컬럼보다 길게 넣어 만든다 */
+/** 감사 로그는 트랜잭션 밖에서만 자기 트랜잭션으로 저장되고 원래 작업에 영향을 주지 않는지 실제 DB로 확인한다. 저장 실패는 대상 ID를 컬럼보다 길게 넣어 만든다 */
 @BusAppContextTest
 @DisplayName("감사 로그와 트랜잭션")
 class AuditLogTransactionTest {
@@ -71,71 +70,48 @@ class AuditLogTransactionTest {
     }
 
     @Test
-    fun `기록을 저장하지 못해도 원래 작업은 저장된다`() {
-        val memberId = inTransaction {
-            val loginId = "user_${UUID.randomUUID().toString().take(8)}"
-            val member = MemberEntity.create(loginId, "encoded", "$loginId@example.com", "01012345678", null, "홍길동")
-            auditLogService.success(actorId, AuditActorType.ADMIN, "TEST", targetId = TOO_LONG)
-            member.id.value
-        }
+    fun `기록을 저장하지 못해도 예외를 던지지 않는다`() {
+        auditLogService.success(actorId, AuditActorType.ADMIN, "TEST", targetId = TOO_LONG)
 
-        assertThat(inTransaction { MemberEntity[memberId].loginId }).startsWith("user_")
         assertThat(countAuditLogs()).isZero()
     }
 
     @Test
-    fun `트랜잭션 밖에서는 바로 기록한다`() {
-        auditLogService.success(actorId, AuditActorType.ADMIN, "TEST", targetId = "target")
+    fun `트랜잭션 밖에서는 성공과 실패를 모두 기록한다`() {
+        auditLogService.success(actorId, AuditActorType.ADMIN, "TEST", targetId = "succeeded")
+        auditLogService.failure(actorId, AuditActorType.MEMBER, "TEST", targetId = "failed")
 
-        assertThat(countAuditLogs()).isEqualTo(1)
+        assertThat(recordedTargets()).containsExactly("succeeded", "failed")
     }
 
     @Test
-    fun `성공은 커밋된 뒤에 기록하고 롤백되면 기록하지 않는다`() {
-        inTransaction {
-            auditLogService.success(actorId, AuditActorType.ADMIN, "TEST", targetId = "committed")
-            assertThat(recordedTargets()).isEmpty()
+    fun `트랜잭션 안에서 부르면 기록하지 않고 원래 작업은 그대로 커밋된다`() {
+        val memberId = inTransaction {
+            val loginId = "user_${UUID.randomUUID().toString().take(8)}"
+            val member = MemberEntity.create(loginId, "encoded", "$loginId@example.com", "01012345678", null, "홍길동")
+            auditLogService.success(actorId, AuditActorType.ADMIN, "TEST", targetId = "in-transaction")
+            auditLogService.failure(actorId, AuditActorType.MEMBER, "TEST", targetId = "in-transaction")
+            member.id.value
         }
-        assertThat(recordedTargets()).containsExactly("committed")
 
-        runCatching {
-            inTransaction<Unit> {
-                auditLogService.success(actorId, AuditActorType.ADMIN, "TEST", targetId = "rolled-back")
-                throw IllegalStateException()
-            }
-        }
-        assertThat(recordedTargets()).containsExactly("committed")
+        assertThat(inTransaction { MemberEntity[memberId].loginId }).startsWith("user_")
+        assertThat(recordedTargets()).isEmpty()
     }
 
     @Test
-    fun `읽기 전용 트랜잭션에서도 성공을 기록한다`() {
+    fun `읽기 전용 트랜잭션 안에서 불러도 기록하지 않는다`() {
         TransactionTemplate(transactionManager).apply { isReadOnly = true }.execute {
             MemberEntity.all().count()
             auditLogService.adminAction(actorId, "TEST", "MEMBER", "read-only", "count" to 1)
         }
 
-        assertThat(recordedTargets()).containsExactly("read-only")
+        assertThat(recordedTargets()).isEmpty()
     }
 
-    @Test
-    fun `실패는 롤백돼도 기록이 남는다`() {
-        runCatching {
-            inTransaction<Unit> {
-                auditLogService.failure(actorId, AuditActorType.MEMBER, "TEST", targetId = "failed")
-                throw IllegalStateException()
-            }
-        }
-
-        assertThat(recordedTargets()).containsExactly("failed")
+    private fun recordedTargets(): List<String?> = inTransaction {
+        AuditLogTable.selectAll().where { AuditLogTable.actorId eq actorId.toString() }
+            .orderBy(AuditLogTable.id).map { it[AuditLogTable.targetId] }
     }
-
-    private fun recordedTargets(): List<String?> = inNewTransaction {
-        AuditLogTable.selectAll().where { AuditLogTable.actorId eq actorId.toString() }.map { it[AuditLogTable.targetId] }
-    }
-
-    private fun <T : Any> inNewTransaction(block: () -> T): T =
-        TransactionTemplate(transactionManager).apply { propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW }
-            .execute { block() }
 
     private fun countAuditLogs(): Long = inTransaction {
         AuditLogTable.selectAll().where { AuditLogTable.actorId eq actorId.toString() }.count()
