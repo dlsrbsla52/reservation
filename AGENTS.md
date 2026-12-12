@@ -5,13 +5,13 @@
 ## 응답 규칙
 
 - 모든 설명, 주석, 커밋 메시지는 한국어로 작성한다.
-- 코드 주석은 `app`·`iam`·`stop`·`reservation`·`content`에서 쓰지 않는다(함수·클래스의 한 줄 KDoc만 허용, 진짜 예외 케이스는 `// 예외: <이유>`이고 사용자 승인이 필요하다). `common`·`auth-contract`는 설명 주석을 둔다. 근거·범위는 `docs/agents/rules.md`.
+- 코드 주석은 `app`·`iam`·`stop`·`reservation`·`content`·`campaign`에서 쓰지 않는다(함수·클래스의 한 줄 KDoc만 허용, 진짜 예외 케이스는 `// 예외: <이유>`이고 사용자 승인이 필요하다). `common`·`auth-contract`는 설명 주석을 둔다. 근거·범위는 `docs/agents/rules.md`.
 - 구현 배경, 설계 의도, 잠재적 사이드 이펙트는 코드 주석이 아니라 작업 보고와 커밋 메시지로 설명한다. 작업을 마치면 영향 범위와 검증 결과를 함께 보고한다.
 - AWS 환경(Aurora, Secrets Manager)과 CI/CD(GitLab, Docker) 파이프라인을 고려한 아키텍처 관점의 조언을 병행한다.
 
 ## 개요
 
-Spring Boot 4.1.2 모듈러 모놀리스 (root: `bus`), Kotlin 2.3.20, 7개 Gradle 모듈. ORM: Exposed 1.6.1. 실행 모듈: `modules/app`(JVM 1개, 포트 8080). 공통 인프라: `modules/common`, 인증 계약: `modules/auth-contract`.
+Spring Boot 4.1.2 모듈러 모놀리스 (root: `bus`), Kotlin 2.3.20, Gradle 멀티 모듈(목록은 아래 모듈 표). ORM: Exposed 1.6.1. 실행 모듈: `modules/app`(JVM 1개, 포트 8080). 공통 인프라: `modules/common`, 인증 계약: `modules/auth-contract`.
 
 - 2026-11 MSA(gateway + 서비스 3개)에서 전환했다. 배경과 단계는 `docs/modular-monolith-migration-plan.md`, 모듈 간 호출 대응표는 `docs/modular-monolith-s2s-mapping.md`.
 
@@ -44,7 +44,8 @@ docker compose -f docker-compose-local.yml up -d database valkey   # 앱은 IDE�
 | `iam` | 로그인 세션·회원 관리, 관리자 API | `modules/iam/AGENTS.md` |
 | `stop` | 버스 정류소 CRUD | `modules/stop/AGENTS.md` |
 | `reservation` | 예약 핵심 비즈니스 | `modules/reservation/AGENTS.md` |
-| `content` | 홈페이지 콘텐츠(포트폴리오·공지·FAQ·온라인 문의), 이미지 저장소(R2) | `modules/content/AGENTS.md` |
+| `content` | 홈페이지 콘텐츠(포트폴리오·공지·FAQ·온라인 문의), 이미지 저장소(S3) | `modules/content/AGENTS.md` |
+| `campaign` | 송출리포트(보고서)·게첨 일정·소재. 지금은 키트 설정 변환기와 비공개 저장소(S3)만 있다 | `modules/campaign/AGENTS.md` |
 | `auth-contract` | 인증 계약(회원 정보·권한·사이트) 공유 라이브러리 | `modules/auth-contract/AGENTS.md` |
 | `common` | 공통 인프라 라이브러리 | `modules/common/AGENTS.md` |
 
@@ -63,10 +64,10 @@ docker compose -f docker-compose-local.yml up -d database valkey   # 앱은 IDE�
 - **Virtual Threads 활성화** — `ThreadLocal` 금지, `ScopedValue` 사용. `synchronized` 대신 `ReentrantLock`
 - **Enum** — 모든 코드성 Enum은 `BaseEnum` 구현 (`displayName` 필드). companion object에 `fromName()` 정의
 - **Entity** — Exposed DAO 패턴. Table object + Entity class 분리. 정적 팩토리 메서드(`companion object`)로 생성 강제. 팩토리 이름은 `create`(또는 `createXxx`)
-- **모듈 경계** — 기존 아키텍처와 모듈 경계를 우선한다. `iam`/`stop`/`reservation`/`content`는 서로 Gradle 의존하지 않는다(`ModuleBoundaryTest`). 타 모듈 호출은 소비 모듈의 포트 → `app` 어댑터 경유
+- **모듈 경계** — 기존 아키텍처와 모듈 경계를 우선한다. `iam`/`stop`/`reservation`/`content`/`campaign`은 서로 Gradle 의존하지 않는다(`ModuleBoundaryTest`). 타 모듈 호출은 소비 모듈의 포트 → `app` 어댑터 경유
 - **응답** — `common`의 `ApiResponse<T>` 래퍼 필수
 - **예외** — Controller 내 try-catch 금지. `common` 글로벌 핸들러(`ExceptionAdvisor`)에 위임. 예외 클래스는 Kotlin 기본 인수 주생성자 사용
-- **예외 메시지** — 문자열로 쓰지 않는다. 모듈 Result enum(`CommonResult`·`AuthResult`·`StopResult`·`ReservationResult`·`ContractResult`·`ContentResult`)에 코드를 추가하고 `BusinessException(XxxResult.Y)`(4xx)나 `ServiceException(XxxResult.Y)`(5xx)를 던진다. 예외 클래스는 `message` 파라미터가 없다. `error()`·`require {}`·`check {}`도 쓰지 않는다. 디버깅용 값은 log로 남긴다
+- **예외 메시지** — 문자열로 쓰지 않는다. 모듈 Result enum(`CommonResult`·`AuthResult`·`StopResult`·`ReservationResult`·`ContractResult`·`ContentResult`·`CampaignResult`)에 코드를 추가하고 `BusinessException(XxxResult.Y)`(4xx)나 `ServiceException(XxxResult.Y)`(5xx)를 던진다. 예외 클래스는 `message` 파라미터가 없다. `error()`·`require {}`·`check {}`도 쓰지 않는다. 디버깅용 값은 log로 남긴다
 - **KDoc** — 함수·클래스에만 한 줄 요약(`/** 요약 */`)으로 쓴다. `common`·`auth-contract`는 여러 줄 마크다운 KDoc을 유지한다
 - **DB 마이그레이션** — Liquibase changelog만 사용, 수동 DDL 금지. 모듈별 `db/changelog/{iam,stop,reservation,content}/`에 두고 `app`의 루트 master가 include한다. 새 changelog 파일의 `logicalFilePath`는 모듈 경로(`db/changelog/{module}/<파일명>.xml`)로 지정한다(V001 등 전환 전 파일은 예전 이력 경로 `db/changelog/<파일명>.xml`을 유지한다)
 - **테스트** — Repository: `@Mock`, Guard/Validator: 익명 Stub. MockK 사용 권장. 테스트 메서드 이름은 백틱 한국어 문장이고 메서드에 `@DisplayName`을 달지 않는다(클래스는 허용)

@@ -28,7 +28,7 @@ Base package: `com.media.bus.content`
 | `service/PortfolioWriter`·`NoticeWriter` | 포트폴리오·공지 쓰기 **트랜잭션 경계**. Service가 외부 호출(S3 HEAD)을 끝낸 뒤 부른다 |
 | `scheduler/InquiryPurgeScheduler` | 처리 완료 문의의 보관 기간 파기(매일 03:30 KST) |
 | `service/ContentImageService` | 업로드 URL 발급(용도·형식·크기 검증, 키 생성)과 등록 전 키 형식·업로드 여부 확인 |
-| `storage/ContentStorage` | S3 호환 저장소(운영 R2) presigned PUT, HEAD, 커밋 후 삭제. 클라이언트는 처음 쓸 때 만든다(설정이 없어도 기동한다) |
+| `storage/ContentStorage` | S3 호환 저장소(운영 S3 이미지 버킷) presigned PUT, HEAD, 커밋 후 삭제. 클라이언트는 `common`의 `ObjectStorageClientFactory`로 처음 쓸 때 만든다(설정이 없어도 기동한다) |
 | `guard/InquiryRateLimiter` | 공개 문의 IP별 호출 제한(Redis, 기본 10분 5회) |
 | `result/ContentResult` | 결과 코드 `W` 접두사 |
 
@@ -60,8 +60,9 @@ content.storage 타임아웃: api-call-timeout(5s), api-call-attempt-timeout(2s)
 content.inquiry: rate-limit(5), rate-window(10m), retention(90d), purge-enabled(true)
 ```
 
-- 운영: Cloudflare R2. 버킷 한정 API 토큰, region `auto`, 공개 도메인 `img.mbus.co.kr`, 버킷 CORS에 사이트 origin의 PUT 허용
-- **로컬 확인용: RustFS**(`docker-compose-local.yml`의 `rustfs`·`rustfs-init`). 운영에는 배포되지 않는다. `application-local.yml`이 `localhost:9000`, path-style, 로컬 전용 더미 키를 쓴다. 운영 `CONTENT_STORAGE_*`는 읽지 않고 `LOCAL_CONTENT_STORAGE_*`만 읽는다(운영 R2 오접속 방지)
+- 운영: AWS S3 이미지 버킷(공개 접근 차단, CloudFront OAC로 `img.mbus.co.kr`에서 공개). region 기본값은 `ap-northeast-2`(R2 시절 `auto`로 S3에 서명하면 거절된다). `access-key`·`secret-key`를 둘 다 비우면 SDK 기본 자격 증명 체인(EC2 역할)을 쓴다. 둘 중 하나만 채우면 설정이 없는 것으로 본다(`W0016`). 역할에는 객체 권한과 함께 `s3:ListBucket`(접두사 조건)을 줘야 없는 이미지가 403·500이 아니라 404·`W0008`이 된다. presigned PUT 서명 기간은 역할 자격 증명의 만료 앞까지로 줄인다(`ObjectStorageClientFactory.signatureDuration`). 버킷 CORS에 사이트 origin의 PUT 허용. 버킷·경로는 `docs/ci-cd/S3 버킷과 이미지 저장 경로.md`
+- 보고서·소재 같은 비공개 파일은 이 버킷에 두지 않는다. 이미지 버킷은 CloudFront로 통째로 공개된다(비공개 저장소는 `campaign`)
+- **로컬 확인용: RustFS**(`docker-compose-local.yml`의 `rustfs`·`rustfs-init`). 운영에는 배포되지 않는다. `application-local.yml`이 `localhost:9000`, path-style, 로컬 전용 더미 키를 쓴다. 운영 `CONTENT_STORAGE_*`는 읽지 않고 `LOCAL_CONTENT_STORAGE_*`만 읽는다(운영 저장소 오접속 방지). `allow-default-credentials: false`라 키를 빈 값으로 주면 `W0016`이다(개발자의 실제 AWS 키로 서명하지 않음)
 - `presign-endpoint`: 서버가 접속하는 주소와 브라우저가 업로드할 주소가 다를 때(로컬 compose의 app 컨테이너: `rustfs:9000` / `localhost:9000`)만 지정한다
 
 ## 테스트
@@ -71,6 +72,7 @@ content.inquiry: rate-limit(5), rate-window(10m), retention(90d), purge-enabled(
 | `*ServiceTest` (H2 + MockK 저장소) | 공개/관리자 목록 노출 규칙, 정렬(동률 `id DESC`), 검색, 이관 멱등성(동시 등록 충돌 포함), 이미지 검증·교체(맞바꾸기·같은 키)·삭제 대상·키 소유권, 조회수, 문의 동의·호출 제한·처리·메모 의미·삭제·파기 |
 | `ContentImageServiceTest` | 키 형식, 형식·용량·용도 검증 |
 | `ContentStorageTest` | presigned URL 서명 헤더(`content-type`·`content-length`), 커밋 후에만 삭제·롤백이면 삭제 안 함 |
+| `ContentStoragePropertiesTest` | 키를 비우면 기본 자격 증명 체인(로컬처럼 끄면 설정 없음), 공개 주소·한쪽 키만 있으면 설정 없음, region 기본값 |
 | `InquiryPurgeSchedulerTest` | 보관 기간 기준 시각, 예외 격리 |
 | `InquiryRateLimiterTest` | IP 해시 키, 429, Redis 장애 변환 |
 | app `IamContentAdminAdapterTest` | DTO 필드 변환, 생략 Boolean 기본값, 4xx 전달 |

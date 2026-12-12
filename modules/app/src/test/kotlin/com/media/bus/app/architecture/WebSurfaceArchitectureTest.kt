@@ -142,6 +142,6 @@ class WebSurfaceArchitectureTest {
     }
 
     private companion object {
-        val DOMAIN_PACKAGES = listOf("com.media.bus.iam", "com.media.bus.stop", "com.media.bus.reservation")
+        val DOMAIN_PACKAGES = listOf("com.media.bus.iam", "com.media.bus.stop", "com.media.bus.reservation", "com.media.bus.campaign")
     }
 }

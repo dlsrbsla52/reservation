@@ -82,14 +82,21 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD:?루트 .env에 POSTGRES_PASSWORD를 설정하세요}
       # 비밀값은 프로젝트 루트 .env 에서 읽는다(git 제외, .env.example 참고).
       SEOUL_API_KEY: ${SEOUL_API_KEY:-}
-      # 홈페이지 콘텐츠 이미지 저장소(Cloudflare R2). 비우면 관리자 이미지 업로드만 실패하고 나머지는 동작한다.
-      # 로컬 확인용 RustFS 는 docker-compose-local.yml 에만 있고 운영에는 없다.
+      # 홈페이지 콘텐츠 이미지 저장소(S3 이미지 버킷). 비우면 관리자 이미지 업로드만 실패하고 나머지는 동작한다.
+      # 키를 둘 다 비우면 SDK 기본 자격 증명 체인(EC2 역할)을 쓴다. 로컬 확인용 RustFS 는 docker-compose-local.yml 에만 있고 운영에는 없다.
       CONTENT_STORAGE_ENDPOINT: ${CONTENT_STORAGE_ENDPOINT:-}
-      CONTENT_STORAGE_REGION: ${CONTENT_STORAGE_REGION:-auto}
+      CONTENT_STORAGE_REGION: ${CONTENT_STORAGE_REGION:-ap-northeast-2}
       CONTENT_STORAGE_BUCKET: ${CONTENT_STORAGE_BUCKET:-}
       CONTENT_STORAGE_ACCESS_KEY: ${CONTENT_STORAGE_ACCESS_KEY:-}
       CONTENT_STORAGE_SECRET_KEY: ${CONTENT_STORAGE_SECRET_KEY:-}
       CONTENT_STORAGE_PUBLIC_BASE_URL: ${CONTENT_STORAGE_PUBLIC_BASE_URL:-}
+      # 보고서·소재 비공개 저장소(S3 비공개 버킷, CloudFront 미연결). 비우면 보고서·소재 파일을 쓰는 요청만 실패한다. 키를 둘 다 비우면 EC2 역할을 쓴다.
+      CAMPAIGN_STORAGE_ENDPOINT: ${CAMPAIGN_STORAGE_ENDPOINT:-}
+      CAMPAIGN_STORAGE_REGION: ${CAMPAIGN_STORAGE_REGION:-ap-northeast-2}
+      CAMPAIGN_STORAGE_BUCKET: ${CAMPAIGN_STORAGE_BUCKET:-}
+      CAMPAIGN_STORAGE_ACCESS_KEY: ${CAMPAIGN_STORAGE_ACCESS_KEY:-}
+      CAMPAIGN_STORAGE_SECRET_KEY: ${CAMPAIGN_STORAGE_SECRET_KEY:-}
+      CAMPAIGN_STORAGE_PATH_STYLE: ${CAMPAIGN_STORAGE_PATH_STYLE:-false}
       # X-Forwarded-For 를 믿을 프록시(정규식). 기본값은 루프백뿐이라 Cloudflare Tunnel 뒤에서는 모든 요청이 cloudflared IP 하나로 보인다.
       # 운영에서는 cloudflared 컨테이너 IP 하나로 좁혀 지정한다(예: 172\.18\.0\.5). 사설 대역 전체를 넣지 않는다.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127\.0\.0\.1|::1|0:0:0:0:0:0:0:1}
