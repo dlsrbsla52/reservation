@@ -1,0 +1,47 @@
+# generateOpenApiDocs 전용 프로필(bootJar 에서 제외). H2 메모리 DB 로 띄우고 루프백에만 바인딩한다.
+# 실행 중인 앱(8080/8081)과 겹치지 않는 포트를 쓴다.
+server:
+  address: 127.0.0.1
+  port: 8090
+
+management:
+  server:
+    port: 8091
+
+spring:
+  datasource:
+    url: jdbc:h2:mem:bus;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  liquibase:
+    enabled: false
+
+# H2 에는 스키마가 없으므로(liquibase 비활성) 선점 만료 스케줄러를 돌리지 않는다.
+# 켜져 있으면 기동 30초 뒤 만료 처리가 실행된다.
+reservation:
+  hold:
+    expiry-enabled: false
+
+# H2 에는 스키마가 없으므로 문의 파기 스케줄러도 돌리지 않는다.
+content:
+  inquiry:
+    purge-enabled: false
+
+cors:
+  allowed-origin: http://localhost:3000
+
+app:
+  security:
+    expose-api-docs: true
+  session:
+    in-memory: true # 문서를 만들 때는 Valkey 에 연결하지 않는다
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: false
+
+cookie:
+  secure: false
