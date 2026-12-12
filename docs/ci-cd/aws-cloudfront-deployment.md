@@ -32,7 +32,8 @@
 
 - 로고와 서비스 소개 사진 등 프론트 `public/images/` 파일은 `out/images/`에 포함된다. 프론트 배포와 함께 웹용 S3 버킷에 올라가며 `www.mbus.co.kr/images/…`에서 제공한다.
 - 관리자 업로드 이미지는 별도의 비공개 S3 버킷에 보관한다. Spring Boot가 S3 PUT 서명 URL을 발급하면 브라우저가 S3에 직접 업로드한다. S3 CORS에는 운영 프론트 origin과 PUT에 필요한 헤더를 허용한다. 조회는 `img.mbus.co.kr`의 CloudFront OAC로 제공한다. [S3 서명 URL 업로드](https://docs.aws.amazon.com/AmazonS3/latest/userguide/PresignedUrlUploadObject.html)
-- 현재 코드는 S3 호환 엔드포인트와 정적 키 쌍을 요구한다. 운영 설정에는 실제 S3 리전과 엔드포인트, 버킷, `CONTENT_STORAGE_PUBLIC_BASE_URL=https://img.mbus.co.kr`을 사용한다. 운영 EC2 역할로 접근하려면 SDK 기본 자격 증명 체인을 사용하도록 저장소 코드를 별도로 변경한다. 로컬 개발은 RustFS를 사용한다.
+- 운영 설정에는 실제 S3 리전과 엔드포인트(`https://s3.ap-northeast-2.amazonaws.com`), 버킷, `CONTENT_STORAGE_PUBLIC_BASE_URL=https://img.mbus.co.kr`을 사용한다. `CONTENT_STORAGE_ACCESS_KEY`·`SECRET_KEY`를 둘 다 비우면 SDK 기본 자격 증명 체인으로 EC2 역할을 쓴다. 역할에는 이미지 버킷의 `portfolio/*`·`notice/*`에 `s3:PutObject`·`s3:GetObject`(HEAD)·`s3:DeleteObject`를, 버킷 ARN에 같은 접두사로 조건을 건 `s3:ListBucket`을 준다. `s3:ListBucket`이 없으면 S3가 없는 객체에 404 대신 403을 줘서 "업로드하지 않은 이미지"가 400이 아니라 500이 된다. 정책 예시와 첫 배포 확인 절차는 [S3 버킷과 이미지 저장 경로](S3%20버킷과%20이미지%20저장%20경로.md#역할-권한-iam)에 있다. 로컬 개발은 RustFS를 사용한다.
+- 보고서·소재는 CloudFront에 연결하지 않는 별도 비공개 버킷에 둔다([S3 버킷과 이미지 저장 경로](S3%20버킷과%20이미지%20저장%20경로.md)). 앱은 presigned URL(내려받기 5분 이하)로만 내보낸다. 앱 역할에는 `creative/*`·`reports/*`·`results/*`·`jobs/*` 접두사별 객체 권한과 같은 접두사 조건의 `s3:ListBucket`을, 수집 배치의 작업 역할에는 `raw/*`·`normalized/*`·`reports/*`·`results/*`·`jobs/*` 객체 권한(삭제 없음)과 같은 조건의 `s3:ListBucket`을 준다. 버킷은 버전 관리와 함께 이전 버전 삭제 수명 주기(`creative/`·`jobs/`는 7일)를 둔다.
 - 가져올 로컬 업로드가 있다면 S3에 동일한 객체 키로 복사하고, 메타데이터가 참조하는 키로 CloudFront 조회가 가능한지 확인한다. 공개 이미지 버킷에는 공개가 승인된 콘텐츠만 둔다.
 
 ## 운영 데이터와 비밀값
@@ -68,7 +69,8 @@ docker run --rm -v "$PWD/app.tar:/app.tar:ro" aquasec/trivy:0.77.0 image --input
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | O | Valkey 접속 |
 | `CORS_ALLOWED_ORIGIN` | O | `https://www.mbus.co.kr` |
 | `TRUSTED_PROXIES` | O | 앱이 보는 리버스 프록시 IP 하나(정규식). 프록시가 같은 서버에 있고 앱이 컨테이너면 Docker 게이트웨이 IP(예: `172\.18\.0\.1`)다. 빠지면 모든 방문자가 같은 IP로 세어져 로그인이 1분 20회로 막힌다 |
-| `SEOUL_API_KEY`, `CONTENT_STORAGE_*` | | 정류소 일괄 등록, 이미지 저장소 |
+| `SEOUL_API_KEY`, `CONTENT_STORAGE_*` | | 정류소 일괄 등록, 이미지 저장소. 저장소 키를 비우면 EC2 역할을 쓴다 |
+| `CAMPAIGN_STORAGE_ENDPOINT`, `CAMPAIGN_STORAGE_REGION`, `CAMPAIGN_STORAGE_BUCKET` | | 보고서·소재 비공개 버킷. `CAMPAIGN_STORAGE_ACCESS_KEY`·`SECRET_KEY`는 넣지 않는다(EC2 역할) |
 | `iam.rate-limit.login-ip.count` 등 | | 호출 한도를 급히 풀 때만 `"0"` |
 
 환경변수가 Secrets Manager보다 우선한다. 같은 이름을 컨테이너 환경변수로 주면 그 값이 쓰인다. 현재 `docker-compose.yml`은 `DB_PASSWORD` 등을 환경변수로 주므로 운영에는 쓰지 않는다.

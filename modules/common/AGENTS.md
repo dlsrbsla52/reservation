@@ -123,6 +123,16 @@ self-invocation (`this.method()`)은 AOP 우회 → 비동기 메서드는 별�
 
 (예전 S2S HTTP 인프라 `S2SRestClientFactory`·`TokenProvider`·`internalRestClient`는 모듈러 모놀리스 전환 때 제거했다.)
 
+## 객체 저장소 (`storage`)
+
+S3 호환 저장소 클라이언트를 모듈마다 같은 방식으로 만든다. 빈이 아니라 함수 모음이다.
+
+- `ObjectStorageProperties` — 모듈의 `@ConfigurationProperties`(`content.storage`, `campaign.storage`)가 구현하는 인터페이스. 설정 키를 모듈별로 평평하게 유지한다.
+- `ObjectStorageClientFactory` — `credentialsProvider`(키가 둘 다 비면 `DefaultCredentialsProvider`, 있으면 정적 키), `createClient`(체크섬 `WHEN_REQUIRED`, 호출 타임아웃), `createPresigner`(`browserEndpoint`).
+- 키를 하나만 채우거나, 키가 비었는데 `allowDefaultCredentials`가 `false`(로컬 프로필)면 `configured`가 `false`다. 모듈은 호출 전에 자기 결과 코드로 거절한다(`W0016`, `G0010`).
+- `signatureDuration` — presigned URL 서명 기간을 역할 임시 자격 증명의 만료 앞(여유 30초)까지로 줄인다. 응답의 만료 시각이 실제와 어긋나지 않는다.
+- 버킷·접근 권한·공개 여부는 모듈이 정한다. 공개 이미지(`content`)와 비공개 보고서·소재(`campaign`)는 버킷을 나눈다.
+
 ## Exposed 기본 엔티티
 
 JPA 대신 Exposed DAO 패턴을 사용한다. Table object와 Entity class를 분리하여 정의한다.

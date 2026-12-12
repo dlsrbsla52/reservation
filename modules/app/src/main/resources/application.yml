@@ -94,13 +94,14 @@ resilience4j:
         maxConcurrentCalls: 1 # 2코어 서버 기준(코어 수 - 1). 초당 약 10건
         maxWaitDuration: 1s # 기다려도 차례가 오지 않으면 429
 
-# 홈페이지 콘텐츠(content 모듈). 이미지는 S3 호환 저장소(운영 R2, 로컬 MinIO)에 브라우저가 직접 올린다.
+# 홈페이지 콘텐츠(content 모듈). 이미지는 S3 호환 저장소(운영 S3, 로컬 RustFS)에 브라우저가 직접 올린다.
 # 값이 비어 있으면 업로드 URL 발급만 실패(500/W0016)하고 나머지 API는 동작한다. 비밀값은 루트 .env 에 둔다.
+# access-key·secret-key 를 둘 다 비우면 SDK 기본 자격 증명 체인(EC2 역할)을 쓴다.
 content:
   storage:
     endpoint: ${CONTENT_STORAGE_ENDPOINT:}
     presign-endpoint: ${CONTENT_STORAGE_PRESIGN_ENDPOINT:} # 브라우저가 업로드할 주소. 비우면 endpoint 와 같다
-    region: ${CONTENT_STORAGE_REGION:auto}
+    region: ${CONTENT_STORAGE_REGION:ap-northeast-2}
     bucket: ${CONTENT_STORAGE_BUCKET:}
     access-key: ${CONTENT_STORAGE_ACCESS_KEY:}
     secret-key: ${CONTENT_STORAGE_SECRET_KEY:}
@@ -115,6 +116,23 @@ content:
     rate-window: 10m
     retention: 90d # 처리 완료(DONE) 후 이 기간이 지난 문의는 매일 새벽 3시 30분(KST)에 삭제한다
     purge-enabled: true
+
+# 보고서·소재(campaign 모듈) 비공개 저장소. 공개 URL·CloudFront 없이 presigned URL 로만 내보낸다.
+# 값이 비어 있으면 저장소를 쓰는 요청만 실패(500/G0010)한다. 키를 둘 다 비우면 SDK 기본 자격 증명 체인(EC2 역할)을 쓴다.
+campaign:
+  storage:
+    endpoint: ${CAMPAIGN_STORAGE_ENDPOINT:}
+    presign-endpoint: ${CAMPAIGN_STORAGE_PRESIGN_ENDPOINT:} # 브라우저가 쓸 주소. 비우면 endpoint 와 같다
+    region: ${CAMPAIGN_STORAGE_REGION:ap-northeast-2}
+    bucket: ${CAMPAIGN_STORAGE_BUCKET:}
+    access-key: ${CAMPAIGN_STORAGE_ACCESS_KEY:}
+    secret-key: ${CAMPAIGN_STORAGE_SECRET_KEY:}
+    path-style: ${CAMPAIGN_STORAGE_PATH_STYLE:false}
+    upload-expiry: 10m
+    max-upload-bytes: 33554432 # 32MB. presigned PUT 크기 상한(저장소 쪽 안전장치). 소재 규격 상한은 소재 서비스가 따로 검사한다
+    download-expiry: 5m # presigned GET 만료. 5분보다 길게 적어도 5분으로 줄인다
+    api-call-timeout: 5s
+    api-call-attempt-timeout: 2s
 
 # 정류소 선점(hold) 정책. 값을 바꾸면 이후 생성·전이되는 예약부터 적용된다.
 reservation:

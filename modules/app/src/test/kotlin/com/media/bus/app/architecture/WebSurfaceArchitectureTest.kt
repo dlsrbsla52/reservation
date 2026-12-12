@@ -148,6 +148,7 @@ class WebSurfaceArchitectureTest {
             "com.media.bus.reservation",
             "com.media.bus.content",
             "com.media.bus.settlement",
+            "com.media.bus.campaign",
         )
     }
 }
