@@ -10,7 +10,7 @@ AGENTS.md의 규칙 중 기계가 판정할 수 있는 것을 빌드와 hook으�
 | 바이트코드 | forbiddenapis 3.11 + 내장 시그니처(main) | `lint/forbidden-apis*.txt` | `forbiddenApisMain`·`forbiddenApisTest` (`check`에 포함) |
 | 소스 | ktlint 1.8.0 + bus 규칙 | `lint/ktlint-rules`, `.editorconfig` | `ktlintCheck-<module>` (`check`에 포함), `ktlintFormat` |
 | 구조 | 아키텍처 테스트 | `modules/app/src/test/.../architecture`, `AdminControllerAuthorizeCoverageTest` | `test` |
-| hook | Stop·PreToolUse·PostToolUse | `.claude/hooks/` (Claude `.claude/settings.json`, Codex `.codex/hooks.json`) | Claude Code, Codex |
+| hook | SessionStart·PreToolUse·PostToolUse·Stop | `.claude/hooks/` (Claude `.claude/settings.json`, Codex `.codex/hooks.json`) | Claude Code, Codex |
 
 모듈 하나의 lint 묶음은 `./gradlew :modules:<module>:busLint`다. Stop hook(`compile-gate.sh`)이 바뀐 모듈마다 이 태스크를 부르므로, 도구를 늘릴 때는 루트 `build.gradle.kts`의 `busLint`에만 추가한다.
 
@@ -75,10 +75,17 @@ AGENTS.md의 규칙 중 기계가 판정할 수 있는 것을 빌드와 hook으�
 
 ## AI 우회 방지
 
-- `lint-guard.sh`(PreToolUse): `lint/**`·`.editorconfig`·루트 `build.gradle.kts`의 bus-lint 블록 수정, `// 예외:` 주석이나 `@Suppress` 추가 시 사용자 확인을 받는다. 셸로 lint 파일을 고치는 명령도 같다.
+lint 가드(`.claude/hooks/lint-guard.sh`)가 두 겹으로 막는다. 보호 대상은 lint 설정(`lint/**`·`.editorconfig`·루트 `build.gradle.kts`·`settings.gradle.kts`의 bus-lint 블록·`gradle/gradle-daemon-jvm.properties`), 가드 자신(`.claude/hooks/**`·`.claude/settings.json`·`.codex/hooks.json`), 예외 표시(`// 예외:` 주석·`@Suppress` 추가)다.
+
+- **미리 막기(PreToolUse)**: 편집 도구가 보호 대상을 고치거나, 셸 명령이 보호 대상을 언급하면서 쓰기 수단(`python`·`sed -i`·`>`·`mv` 등)을 쓰면 사용자 확인을 받는다. 명령 문자열을 보는 것이라 놓칠 수 있다.
   - Codex는 PreToolUse의 `ask`를 지원하지 않아 같은 경우를 거절(`deny`)하고 사용자에게 요청하라고 안내한다(`lint-guard.sh codex`). Codex 편집은 `apply_patch` 패치 텍스트에서 파일과 추가 줄을 읽는다.
+- **상태 비교(Stop)**: 턴이 끝날 때 보호 대상의 실제 내용을 세션 시작 때와 비교한다(`lint-guard.sh verify`). 어떤 도구로 바꿨든 잡는다. 승인되지 않은 변경이 있으면 한 번 막아 에이전트가 되돌리거나 사용자에게 보고하게 하고, 그 뒤에도 남아 있으면 턴이 끝날 때마다 사용자에게 알린다.
+- **승인으로 보는 것**: 사용자가 확인 창에서 승인한 변경(권한 모드가 `default`·`acceptEdits`·`plan`일 때), 또는 사용자가 프롬프트에서 직접 실행한 `! .claude/hooks/lint-guard.sh accept`. auto 모드처럼 사람이 확인하지 않는 모드에서 통과한 변경은 승인으로 보지 않는다. 승인 안 된 변경이 이미 있으면 다른 변경의 승인에 묻어가지 못한다.
+- 승인 기록은 `.git/bus-lint-guard/`에 세션별로 둔다. 에이전트가 `accept`를 실행하거나 이 폴더를 건드리는 셸 명령은 거절한다.
+- 컴파일·lint 게이트(`compile-gate.sh`)는 Edit·Write 기록과 함께 세션 시작 커밋 뒤로 git 기준으로 바뀐 파일도 검사한다. 셸이나 MCP 편집 도구로 고친 코드도 턴 종료 검사를 받는다.
 - forbiddenapis는 `suppressAnnotations`를 비워 `@SuppressForbidden`류 우회를 막는다.
 - Stop hook의 차단 메시지는 규칙·설정 파일을 고쳐 통과시키지 말라고 지시한다.
+- 한계: 문자열을 조립해 경로를 숨기는 식의 의도적 회피는 미리 막기를 통과할 수 있고, 승인 기록 폴더는 파일 시스템 권한으로 보호되지 않는다. 상태 비교가 뒤에서 잡는 것을 전제로 한다.
 
 ## IntelliJ
 

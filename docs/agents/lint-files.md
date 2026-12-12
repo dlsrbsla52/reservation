@@ -7,7 +7,8 @@
 ```
 코드를 저장한다 ─ IntelliJ ─────────────▶ .editorconfig + ktlint 플러그인(규칙 jar) → 저장 시 자동 정리
 Claude가 파일을 고친다 ─ PreToolUse ────▶ .claude/hooks/lint-guard.sh → lint 설정·예외 주석 변경이면 사용자 확인
-Claude가 턴을 끝낸다 ─ Stop ─────────────▶ compile-gate.sh → :modules:<m>:busLint → forbiddenapis + ktlint
+Claude가 턴을 끝낸다 ─ Stop ─────────────▶ lint-guard.sh verify → 승인 없이 바뀐 lint 설정·예외 표시가 있으면 막는다
+                                         compile-gate.sh → :modules:<m>:busLint → forbiddenapis + ktlint (셸로 고친 파일 포함)
 빌드·CI ─ ./gradlew check ──────────────▶ 같은 검사 + 테스트
 ```
 
