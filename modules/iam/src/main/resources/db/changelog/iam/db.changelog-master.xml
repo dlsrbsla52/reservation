@@ -28,4 +28,6 @@
   <include file="/db/changelog/iam/V010__member_password_change_required.xml"/>
 
   <include file="/db/changelog/iam/V011__member_password_revision.xml"/>
+  <include file="/db/changelog/iam/V013__create_sales_agency_and_seller_type.xml"/>
+  <include file="/db/changelog/iam/V014__create_commission_rate_tables.xml"/>
 </databaseChangeLog>

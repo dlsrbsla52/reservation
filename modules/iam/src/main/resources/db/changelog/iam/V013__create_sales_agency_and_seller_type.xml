@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<databaseChangeLog logicalFilePath="db/changelog/iam/V013__create_sales_agency_and_seller_type.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- V013: 판매자 표현. 대행사는 회원 유형이 아니라 로그인 없는 조직 데이터이고, 직원의 급여형·인센티브형은 권한과 따로 적용 기간 데이터로 둔다.
+       기간 겹침은 DB 제외 제약 대신 회원 행을 잠근 뒤 서비스가 검사한다(btree_gist는 reservation 스키마에 있고 iam changelog가 먼저 돈다).
+       잘못 넣은 마지막 기간은 취소(행 삭제)할 수 있고, 그 기간이 자동으로 끝낸 이전 기간(closed_period_id)은 다시 열린다. -->
+  <changeSet id="V013-1" author="bus">
+    <comment>대행사(파트너사) 조직 테이블</comment>
+    <createTable schemaName="auth" tableName="sales_agency" remarks="대행사(파트너사). 로그인 계정이 없고 내부 직원이 판매 채널로 고른다">
+      <column name="id" type="uuid" remarks="PK (UUID v7)">
+        <constraints primaryKey="true" nullable="false"/>
+      </column>
+      <column name="name" type="varchar(100)" remarks="대행사 이름. 관리자가 입력한다">
+        <constraints nullable="false" unique="true" uniqueConstraintName="uq_sales_agency_name"/>
+      </column>
+      <column name="status" type="varchar(20)" remarks="ACTIVE, INACTIVE">
+        <constraints nullable="false"/>
+      </column>
+      <column name="created_by" type="uuid" remarks="등록한 관리자 회원 ID">
+        <constraints nullable="false"/>
+      </column>
+      <column name="updated_by" type="uuid" remarks="마지막으로 바꾼 관리자 회원 ID">
+        <constraints nullable="false"/>
+      </column>
+      <column name="created_at" type="timestamptz" defaultValueComputed="now()" remarks="생성 시각">
+        <constraints nullable="false"/>
+      </column>
+      <column name="updated_at" type="timestamptz" defaultValueComputed="now()" remarks="최종 수정 시각">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <sql>
+      ALTER TABLE auth.sales_agency
+        ADD CONSTRAINT ck_sales_agency_status CHECK (status IN ('ACTIVE', 'INACTIVE'))
+    </sql>
+  </changeSet>
+
+  <changeSet id="V013-2" author="bus">
+    <comment>직원 판매자 유형 적용 기간 테이블</comment>
+    <createTable schemaName="auth" tableName="seller_type_period"
+                 remarks="직원 판매자 유형(급여형·인센티브형)의 적용 기간. 회원당 기간이 겹치지 않는다">
+      <column name="id" type="uuid" remarks="PK (UUID v7)">
+        <constraints primaryKey="true" nullable="false"/>
+      </column>
+      <column name="member_id" type="uuid" remarks="판매자(관리자 회원) ID">
+        <constraints nullable="false" foreignKeyName="fk_seller_type_period_member"
+                     referencedTableSchemaName="auth" referencedTableName="member" referencedColumnNames="id"/>
+      </column>
+      <column name="seller_type" type="varchar(20)" remarks="SALARIED(급여형), INCENTIVE(인센티브형)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="effective_from" type="date" remarks="적용 시작일(한국 날짜, 포함)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="effective_to" type="date" remarks="적용 종료일(포함). NULL이면 끝나지 않음. 다음 기간을 넣으면 그 전날로 채워진다"/>
+      <column name="closed_period_id" type="uuid"
+              remarks="이 기간을 넣으면서 종료일을 자동으로 채운 이전 기간 ID. 이 기간을 취소하면 그 기간의 종료일을 다시 비운다">
+        <constraints nullable="true" foreignKeyName="fk_seller_type_period_closed_period"
+                     referencedTableSchemaName="auth" referencedTableName="seller_type_period" referencedColumnNames="id"/>
+      </column>
+      <column name="reason" type="varchar(500)" remarks="등록 사유"/>
+      <column name="created_by" type="uuid" remarks="등록한 관리자 회원 ID">
+        <constraints nullable="false"/>
+      </column>
+      <column name="created_at" type="timestamptz" defaultValueComputed="now()" remarks="생성 시각">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <addUniqueConstraint schemaName="auth" tableName="seller_type_period" columnNames="member_id, effective_from"
+                         constraintName="uq_seller_type_period_member_from"/>
+    <sql>
+      ALTER TABLE auth.seller_type_period
+        ADD CONSTRAINT ck_seller_type_period_type CHECK (seller_type IN ('SALARIED', 'INCENTIVE')),
+        ADD CONSTRAINT ck_seller_type_period_range CHECK (effective_to IS NULL OR effective_to &gt;= effective_from)
+    </sql>
+  </changeSet>
+
+</databaseChangeLog>

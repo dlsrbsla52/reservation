@@ -47,6 +47,11 @@ modules/iam/src/main/kotlin/com/media/bus/iam/
     dto/                 # MemberResponse 등
   port/                  # StopAdminPort, ReservationAdminPort (구현은 app 어댑터)
     dto/{stop,reservation}/   # 포트 입출력 DTO
+  sales/                 # 판매자(대행사·직원 유형)와 수수료 요율 판
+    controller/          # AdminSalesController(/api/v1/admin/sales), AdminCommissionPolicyController(/api/v1/admin/commission)
+    service/             # SalesAgencyService, SellerTypeService, CommissionRateService, CommissionPolicyQueryService(정산용 공개 진입점)
+    facade/              # 감사 기록
+    query/               # CommissionPolicyQueryService 반환 DTO
 ```
 
 ## 주요 API
@@ -64,6 +69,7 @@ modules/iam/src/main/kotlin/com/media/bus/iam/
 
 **모듈 간 호출**
 - 다른 모듈에 제공: reservation의 `MemberLookupPort`를 `app`의 `ReservationMemberLookupAdapter`가 `MemberService.findByMemberId`로 구현한다. HTTP internal API는 두지 않는다.
+- 정산에 제공(예정): `sales.service.CommissionPolicyQueryService`(readOnly) — 기준일 요율표·할증 자치구(`rateTablesOn`), 대행사 요율(`agencyRatesOn`), 판매자 유형(`sellerTypesOn`), 계약 오버라이드(`overrides`). 판이 없으면 값이 빠지거나 null이고, 정산은 기본값으로 채우지 않고 보류한다.
 - 다른 모듈을 사용: 관리자 기능은 `iam.port.StopAdminPort`·`ReservationAdminPort`를 쓴다. 구현은 `app`의 어댑터다. 포트 DTO는 `iam.port.dto.{stop,reservation}`에 두고, stop·reservation 클래스를 참조하지 않는다(enum은 이름 문자열). 기본값을 두지 않는다 — 어댑터가 필드를 빠뜨리면 컴파일이 실패해야 한다.
 - 컨트롤러는 회원 정보를 `@CurrentMember MemberPrincipal`로만 받는다. `X-User-*` 헤더를 읽지 않는다.
 
@@ -85,6 +91,25 @@ modules/iam/src/main/kotlin/com/media/bus/iam/
 - 최고 관리자가 만든 계정은 비밀번호를 바꾸기 전까지 비밀번호 변경·로그아웃·내 정보 말고는 403 `A0034`다(`auth.member.password_change_required`, `ApiPathPolicy.isAllowedBeforePasswordChange`).
 - 로그인이 필요하거나 끝났으면 401 `A0031`이다. 프런트는 **이 코드일 때만** 로그아웃한다. 비밀번호 불일치 같은 다른 401에 이 코드를 쓰지 않는다.
 - `/api/v1/admin` 하위 컨트롤러는 `@Authorize`가 필수다. `AdminControllerAuthorizeCoverageTest`가 누락을 막는다.
+
+## 판매자·수수료 요율
+
+- 대행사는 회원 유형이 아니라 로그인 없는 조직 데이터(`auth.sales_agency`)다. 직원의 급여형·인센티브형은 권한과 따로 적용 기간 데이터(`auth.seller_type_period`)다.
+- 판매자 유형 기간은 활성 관리자 회원에게만 넣는다. 겹침은 DB 제외 제약이 아니라 **회원 행을 `FOR UPDATE`로 잠근 뒤 서비스가 검사한다**(btree_gist가 reservation 스키마에 있고 iam changelog가 먼저 돈다). 새 기간은 마지막 기간의 시작일보다 뒤에서 시작해야 하고, 끝나지 않은 이전 기간은 새 시작일 전날로 끝난다(그 기간 ID를 새 기간의 `closed_period_id`에 남긴다).
+- 잘못 넣은 기간은 **그 회원의 마지막 기간이고 시작일이 하한(아래) 이후일 때만** 취소한다(`DELETE .../seller/{memberId}/type/{periodId}`, 행 삭제). 같은 회원 행 잠금을 쓰고, 그 기간이 자동으로 끝냈던 이전 기간은 종료일을 다시 비운다. 전후 값은 감사 `SELLER_TYPE_CHANGE`에 남는다.
+- 요율표(`commission_rate_table`)·할증 자치구(`commission_premium_district_version`)·대행사 요율(`sales_agency_rate`)은 **쌓기만 하는 판**이다. 고치거나 지우지 않는다. 기준일의 판은 시작일이 기준일 이하인 것 중 가장 늦은 것이고, 같은 시작일이면 **등록 순번(`revision`)이 큰 판**이다(정정용). 순번은 등록을 직렬화한 뒤(요율표는 유형별·할증 자치구는 하나의 `pg_advisory_xact_lock`, 대행사 요율은 대행사 행 `FOR UPDATE`) 같은 시작일의 최대값 + 1로 매기고, 유니크 제약이 뒷받침한다. 앱 시계(`created_at`)나 UUID 순서로 판정하지 않는다.
+- 판매자 유형 기간·요율표·할증 자치구·대행사 요율의 시작일은 **이번 달 1일(한국 날짜) 이후**만 받는다(400 `A0040`). 그보다 앞서 시작한 판매자 유형 기간은 취소도 하지 않는다(409 `A0046`). 요율은 판매월이 끝난 뒤 정산 때 고정되므로, 막을 것은 정산한 달의 소급이지 이번 달 안의 늦은 입력이 아니다. 하한 계산은 `SalesCalendar.earliestEffectiveFrom()` 한 곳에 있고, 정산 모듈이 생기면 "마지막으로 확정한 달의 다음 달 1일"로 바꾼다.
+- 대행사 이름 중복은 검사 뒤 저장 전에 다른 요청이 먼저 저장해도 409 `A0036`이다(저장 직후 flush해서 유니크 위반 `23505`를 바꾼다).
+- H2 테스트는 `pg_advisory_xact_lock`을 아무 일도 하지 않는 함수로 대신한다(`SalesTestDatabase`, `BusAppContextTest`). 직렬화는 `SalesCommissionPostgresIT`로 확인한다.
+- 요율 값, 대행사 이름, 할증 자치구는 관리자가 넣는다. 코드·시드·테스트·`.http`에 실제 값을 넣지 않는다(테스트는 더미 요율).
+- 기존 기본율 10%(`manager_commission`)와 `contract_commission_override`는 아직 남아 있다. 정리는 CM-7에서 한다.
+- PostgreSQL 제약·행 잠금은 `SalesCommissionPostgresIT`(기본 비활성)로 확인한다. 일회용 DB만 가리킨다.
+
+```bash
+docker run -d --rm --name iam-it-pg -e POSTGRES_PASSWORD=it -p 25503:5432 postgres:18.3
+IAM_IT_JDBC_URL=jdbc:postgresql://localhost:25503/postgres ./gradlew :modules:iam:test --tests "*SalesCommissionPostgresIT"
+docker stop iam-it-pg
+```
 
 ## 감사 로그
 
