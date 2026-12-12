@@ -18,7 +18,7 @@ Content-Type: {{json}}
     "password" : "{{password}}"
 }
 
-### 단건 수기 등록 (관리자) — stopId 는 9자리 표준 정류소 ID(아니면 400 S0018), arsNo 는 5자리 정류장 번호이고 생략할 수 있다(형식이 다르면 400 S0019)
+### 단건 수기 등록 (관리자) — stopId 는 9자리 표준 정류소 ID(아니면 400 S0018), arsNo 는 5자리 정류장 번호이고 생략하거나 빈 문자열로 보낼 수 있다(형식이 다르면 400 S0019)
 POST {{domain-gateway}}/api/v1/admin/stop/simple
 Content-Type: {{json}}
 X-Site: admin

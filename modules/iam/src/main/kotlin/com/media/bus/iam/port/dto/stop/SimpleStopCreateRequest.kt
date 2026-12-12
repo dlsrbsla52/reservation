@@ -1,6 +1,6 @@
 package com.media.bus.iam.port.dto.stop
 
-/** 정류소 단건 등록 요청 (`StopAdminPort` 입력). `stopId`는 9자리 표준 정류소 ID, `arsNo`는 5자리 정류장 번호이거나 null */
+/** 정류소 단건 등록 요청 (`StopAdminPort` 입력). `stopId`·`arsNo`는 관리자가 보낸 값 그대로이고 정리·형식 검증은 stop 진입점이 한다 */
 data class SimpleStopCreateRequest(
     val stopId: String,
     val stopName: String,

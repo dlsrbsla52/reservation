@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog logicalFilePath="db/changelog/stop/V007_stop_ars_no_format.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- ============================================================
+       V007. ars_no 형식 제약
+       - ars_no 는 5자리 숫자이거나 비어 있다 (CHECK). V006 이 5자리가 아닌 값을 이미 비웠다
+       - 정규식은 stop master 의 changelog 속성 stop.arsNoPattern 을 쓴다
+       ============================================================ -->
+
+  <changeSet id="V007-1" author="bus">
+    <!-- 통과하면 'ok', 걸리면 사유와 건수를 돌려준다. 실패 메시지에 그대로 나온다 -->
+    <preConditions onFail="HALT">
+      <sqlCheck expectedResult="ok"><![CDATA[
+        SELECT CASE WHEN COUNT(*) = 0 THEN 'ok'
+                    ELSE 'V007 사전 검사 실패: stop.stop.ars_no 에 5자리 숫자가 아닌 값 ' || COUNT(*) || '건. 비우거나 고친 뒤 다시 배포하십시오' END
+          FROM stop.stop
+         WHERE ars_no !~ '${stop.arsNoPattern}'
+      ]]></sqlCheck>
+    </preConditions>
+
+    <sql><![CDATA[
+      ALTER TABLE stop.stop
+        ADD CONSTRAINT ck_stop_ars_no_format CHECK (ars_no IS NULL OR ars_no ~ '${stop.arsNoPattern}')
+    ]]></sql>
+
+    <rollback>
+      <sql>ALTER TABLE stop.stop DROP CONSTRAINT ck_stop_ars_no_format</sql>
+    </rollback>
+  </changeSet>
+
+</databaseChangeLog>

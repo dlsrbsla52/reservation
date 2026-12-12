@@ -4,10 +4,9 @@ import com.media.bus.stop.entity.enums.StopType
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Size
 
-/** 정류소 단건 수기 등록 요청 DTO */
+/** 정류소 단건 수기 등록 요청 DTO. `stopId`·`arsNo` 형식은 `StopIdentity`가 판별한다. */
 data class SimpleStopCreateRequest(
     @field:NotNull
-    @field:Size(max = 50)
     val stopId: String,
 
     @field:NotNull
@@ -22,7 +21,6 @@ data class SimpleStopCreateRequest(
     @field:Size(max = 50)
     val yCrd: String,
 
-    @field:Size(max = 50)
     val arsNo: String?,
 
     @field:NotNull
