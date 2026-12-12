@@ -17,6 +17,8 @@
 | [infra.md](./infra.md) | 전 모듈 | 스케줄러, 테스트, 모니터링, AWS 연동, API 문서화, 성능 |
 | [settlement.md](./settlement.md) | 신규 `settlement` (8184) | 정산 주기, 인센티브 산정·승인·지급, 영업사원 실적, 정산서 |
 
+판매 조건·정류장 등급·수수료·보고서 규칙은 [미디어버스 판매·정산·보고 정책](../policy/mediabus-business-policy.md)이 기준이다. 위 문서와 다르면 정책 문서를 따른다.
+
 ---
 
 ## 우선순위 요약
