@@ -50,9 +50,3 @@ data class SalesAgencyResponse(
         )
     }
 }
-
-/** 대행사 수정 전후 값. 감사 기록에 쓴다 */
-data class SalesAgencyChange(
-    val before: SalesAgencyResponse,
-    val after: SalesAgencyResponse,
-)

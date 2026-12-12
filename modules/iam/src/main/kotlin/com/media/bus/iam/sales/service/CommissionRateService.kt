@@ -45,7 +45,7 @@ class CommissionRateService(
 
     /** 유형별 필수 칸과 시작일을 검사하고, 유형의 등록을 잠근 뒤 요율표 판을 쌓는다. 시작일에 그때까지 적용되던 판을 함께 돌려준다 */
     @Transactional
-    fun createRateTable(request: CreateCommissionRateTableRequest, adminId: UUID): VersionChange<CommissionRateTableResponse> {
+    fun createRateTable(request: CreateCommissionRateTableRequest, adminId: UUID): Change<CommissionRateTableResponse> {
         salesCalendar.requireOpen(request.effectiveFrom)
         val tierFields = listOf(request.lowTierCount, request.lowTierRate, request.premiumCountsTowardTier)
         when (request.sellerType) {
@@ -71,7 +71,7 @@ class CommissionRateService(
             reason = request.reason,
             createdBy = adminId,
         )
-        return VersionChange(before = before, after = CommissionRateTableResponse.from(created))
+        return Change(before = before, after = CommissionRateTableResponse.from(created))
     }
 
     /** 할증 자치구 목록 판을 최신 적용 순으로 돌려준다 */
@@ -87,7 +87,7 @@ class CommissionRateService(
     fun createPremiumDistrictVersion(
         request: CreatePremiumDistrictVersionRequest,
         adminId: UUID,
-    ): VersionChange<PremiumDistrictVersionResponse> {
+    ): Change<PremiumDistrictVersionResponse> {
         salesCalendar.requireOpen(request.effectiveFrom)
         val districts = request.districts.map { it.sidoCode.trim() to it.sigunguCode.trim() }
         if (districts.toSet().size != districts.size) {
@@ -103,7 +103,7 @@ class CommissionRateService(
             createdBy = adminId,
         )
         val items = districts.map { (sido, sigungu) -> PremiumDistrictItem(sido, sigungu) }
-        return VersionChange(before = before, after = PremiumDistrictVersionResponse.of(created, items))
+        return Change(before = before, after = PremiumDistrictVersionResponse.of(created, items))
     }
 
     /** 대행사 요율 판을 최신 적용 순으로 돌려준다 */
@@ -119,7 +119,7 @@ class CommissionRateService(
         agencyId: UUID,
         request: CreateSalesAgencyRateRequest,
         adminId: UUID,
-    ): VersionChange<SalesAgencyRateResponse> {
+    ): Change<SalesAgencyRateResponse> {
         salesCalendar.requireOpen(request.effectiveFrom)
         val agency = agencyRepository.findByIdForUpdate(agencyId) ?: throw BusinessException(AuthResult.SALES_AGENCY_NOT_FOUND)
         val before = agencyRateRepository.findEffective(listOf(agencyId), request.effectiveFrom)[agencyId]
@@ -132,7 +132,7 @@ class CommissionRateService(
             reason = request.reason,
             createdBy = adminId,
         )
-        return VersionChange(before = before, after = SalesAgencyRateResponse.from(created))
+        return Change(before = before, after = SalesAgencyRateResponse.from(created))
     }
 
     private fun premiumVersionResponse(version: CommissionPremiumDistrictVersionEntity): PremiumDistrictVersionResponse =
