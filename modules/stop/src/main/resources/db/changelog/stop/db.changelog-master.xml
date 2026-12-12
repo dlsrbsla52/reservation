@@ -13,6 +13,9 @@
   -->
   <property name="stop.stopIdPattern" value="^[0-9]{9}$"/>
   <property name="stop.arsNoPattern" value="^[0-9]{5}$"/>
+  <!-- 지역 코드 정규식. 값은 RegionCodes 의 패턴에 ^·$ 를 붙인 것이고 StopChangelogPatternTest 가 일치를 확인한다 -->
+  <property name="stop.sidoCodePattern" value="^[0-9]{2}$"/>
+  <property name="stop.sigunguCodePattern" value="^[0-9]{5}$"/>
 
   <!-- V001: 정류소 테이블 생성 -->
   <include file="/db/changelog/stop/V001_stop_table.xml"/>
@@ -34,5 +37,8 @@
 
   <!-- V007: ars_no 5자리 CHECK -->
   <include file="/db/changelog/stop/V007_stop_ars_no_format.xml"/>
+
+  <!-- V008: 시도·시군구 지역 기준 테이블과 법정동코드 시드 -->
+  <include file="/db/changelog/stop/V008_region.xml"/>
 
 </databaseChangeLog>

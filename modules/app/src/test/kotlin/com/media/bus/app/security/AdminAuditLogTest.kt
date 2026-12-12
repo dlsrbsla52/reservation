@@ -2,6 +2,7 @@ package com.media.bus.app.security
 
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.app.web.logIn
+import com.media.bus.app.web.seedTestRegions
 import com.media.bus.app.web.siteHeader
 import com.media.bus.content.dto.InquiryCreateRequest
 import com.media.bus.content.entity.InquiryEntity
@@ -96,6 +97,7 @@ class AdminAuditLogTest {
                 ContractPricingPlanRuleTable, ContractPricingDiscountTierTable, SalesAgencyTable, SellerTypePeriodTable,
                 CommissionRateTableTable, CommissionPremiumDistrictVersionTable, CommissionPremiumDistrictTable, SalesAgencyRateTable,
             )
+            seedTestRegions()
             val member = MemberEntity.create(
                 loginId, passwordEncoder.encode(PASSWORD)!!, "$loginId@example.com", "01012345678", null, "홍길동",
             )
@@ -467,7 +469,7 @@ class AdminAuditLogTest {
             assertThat(admin("POST", "/commission/rate-table", """{"sellerType":"SALARIED","effectiveFrom":"$start","baseRate":1.11,"premiumRate":2.22}""").statusCode())
                 .isEqualTo(400)
             assertThat(
-                admin("POST", "/commission/premium-district", """{"effectiveFrom":"$start","districts":[{"sidoCode":"SIDO-A","sigunguCode":"GU-1"}]}""")
+                admin("POST", "/commission/premium-district", """{"effectiveFrom":"$start","districts":[{"sidoCode":"11","sigunguCode":"11110"}]}""")
                     .statusCode(),
             ).isEqualTo(201)
             assertThat(admin("POST", "/commission/agency/$agencyId/rate", """{"rate":1.11,"effectiveFrom":"$start"}""").statusCode()).isEqualTo(201)
@@ -495,10 +497,60 @@ class AdminAuditLogTest {
             assertThat(rows[1].value("baseRate") to rows[1].value("lowTierCount")).isEqualTo("3.33" to "2")
             assertThat(rows[1].value("premiumCountsTowardTier")).isEqualTo("false")
             val districts = rows[2].detail.path("districts").toList().map { "${it.path("sidoCode").asString()}/${it.path("sigunguCode").asString()}" }
-            assertThat(districts).containsExactly("SIDO-A/GU-1")
+            assertThat(districts).containsExactly("11/11110")
             assertThat(rows.takeLast(2)).allMatch { it.value("agencyId") == agencyId }
             assertThat(rows[3].value("rate") to rows[3].value("supersededId")).isEqualTo("1.11" to null)
             assertThat(rows[4].value("rate") to rows[4].value("supersededId")).isEqualTo("2.22" to rows[3].value("id"))
+        }
+
+        @Test
+        fun `요율 묶음을 등록하면 만들어진 판마다 단건 등록과 같은 형식으로 하나씩 남기고 거절된 묶음은 남기지 않는다`() {
+            val incentive = """{"baseRate":1.11,"premiumRate":2.22}"""
+            val salaried = """{"baseRate":1.11,"premiumRate":2.22,"lowTierCount":2,"lowTierRate":0.5,"premiumCountsTowardTier":false}"""
+            val all = admin(
+                "POST", "/commission/policy-versions",
+                """{"effectiveFrom":"$start","incentive":$incentive,"salaried":$salaried,"premiumDistricts":[{"sidoCode":"11","sigunguCode":"11110"}]}""",
+            )
+            val salariedOnly = admin("POST", "/commission/policy-versions", """{"effectiveFrom":"$start","salaried":$salaried}""")
+            val rejected = admin("POST", "/commission/policy-versions", """{"effectiveFrom":"$start","incentive":$incentive,"salaried":$incentive}""")
+            val empty = admin("POST", "/commission/policy-versions", """{"effectiveFrom":"$start"}""")
+
+            assertThat(listOf(all, salariedOnly).map { it.statusCode() }).containsOnly(201)
+            assertThat(listOf(rejected, empty).map { it.statusCode() }).containsOnly(400)
+            val data = jsonMapper.readTree(all.body()).path("data")
+            val rows = myRows()
+            assertThat(rows.map { it.action }).containsExactly(
+                "COMMISSION_RATE_TABLE_CREATE", "COMMISSION_RATE_TABLE_CREATE", "COMMISSION_PREMIUM_DISTRICT_CREATE", "COMMISSION_RATE_TABLE_CREATE",
+            )
+            assertThat(rows).allMatch { it.targetId != null && it.targetId == it.value("id") }
+            assertThat(rows.map { it.targetId }.take(3)).containsExactly(
+                data.path("incentive").path("id").asString(),
+                data.path("salaried").path("id").asString(),
+                data.path("premiumDistricts").path("id").asString(),
+            )
+            listOf(rows[0], rows[1], rows[3]).forEach {
+                assertThat(it.keys()).containsExactlyInAnyOrder(
+                    "id", "sellerType", "effectiveFrom", "revision", "baseRate", "premiumRate",
+                    "lowTierCount", "lowTierRate", "premiumCountsTowardTier", "supersededId",
+                )
+            }
+            assertThat(rows[2].keys()).containsExactlyInAnyOrder("id", "effectiveFrom", "revision", "districts", "supersededId")
+            assertThat(rows.take(2).map { it.value("sellerType") }).containsExactly("INCENTIVE", "SALARIED")
+            assertThat(rows[3].value("supersededId") to rows[3].value("revision")).isEqualTo(rows[1].value("id") to "2")
+        }
+
+        @Test
+        fun `판매자 목록을 조회하면 회원 검색과 같이 조건 이름과 건수만 남기고 검색어는 남기지 않는다`() {
+            val keyword = "sel_${UUID.randomUUID().toString().take(6)}"
+
+            assertOk(admin("GET", "/sales/sellers?keyword=$keyword&sellerType=NONE&size=1"))
+            assertOk(admin("GET", "/sales/sellers?date=$start"))
+
+            val rows = myRows()
+            assertThat(rows.map { it.action to it.targetId }).containsExactly("MEMBER_SEARCH" to null, "MEMBER_SEARCH" to null)
+            assertThat(rows[0].detail.toString()).isEqualTo("""{"conditions":["sellerType","keyword"],"count":0}""")
+            assertThat(rows[1].detail.path("conditions").toList().map { it.asString() }).containsExactly("date")
+            assertThat(rows.joinToString()).doesNotContain(keyword)
         }
 
         private fun saveSeller(): UUID = inTransaction {

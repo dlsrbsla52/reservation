@@ -54,6 +54,8 @@ enum class AuthResult(
     SELLER_TYPE_PERIOD_NOT_FOUND("A0044", "판매자 유형 기간을 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
     SELLER_TYPE_PERIOD_NOT_LAST("A0045", "마지막 판매자 유형 기간만 취소할 수 있습니다.", HttpStatus.CONFLICT),
     SELLER_TYPE_PERIOD_IN_CLOSED_MONTH("A0046", "이번 달 1일(한국 날짜) 전에 시작한 판매자 유형 기간은 취소할 수 없습니다.", HttpStatus.CONFLICT),
+    COMMISSION_POLICY_VERSIONS_EMPTY("A0047", "인센티브형 요율표, 급여형 요율표, 할증 자치구 목록 중 하나 이상을 보내주세요."),
+    PREMIUM_DISTRICT_REGION_INVALID("A0048", "할증 자치구는 사용 중인 시군구 코드(5자리)와 그 상위 시도 코드(2자리)로 보내주세요."),
     ;
 
     override fun httpStatus(): HttpStatus = httpStatus

@@ -1,0 +1,43 @@
+### 판매 정책 관리자 화면 — 판매자 목록·요율 묶음 등록·지역 선택
+### 관리자 로그인은 HTTP/reservation/계약.http 의 로그인 요청을 먼저 실행한다.
+### 요율은 더미 값이다. 실제 요율과 할증 자치구는 관리자가 화면에서 넣는다.
+### 지역 코드는 행정안전부 법정동코드 앞 2자리(시도)·5자리(시군구) 공개 값이다(예: 서울 11, 종로구 11110).
+
+### 시도 목록 (ADMIN_MASTER/ADMIN_DEVELOPER + MANAGE)
+GET {{domain-gateway}}/api/v1/admin/regions?level=SIDO
+X-Site: admin
+
+### 서울의 시군구 목록
+GET {{domain-gateway}}/api/v1/admin/regions?level=SIGUNGU&parentCode=11
+X-Site: admin
+
+### 판매자 목록 (기준일 생략 시 오늘, sellerType: SALARIED | INCENTIVE | NONE)
+GET {{domain-gateway}}/api/v1/admin/sales/sellers?sellerType=NONE&page=0&size=20
+X-Site: admin
+
+### 판매자 목록 (기준일과 검색어)
+GET {{domain-gateway}}/api/v1/admin/sales/sellers?date=2027-01-01&keyword=admin
+X-Site: admin
+
+### 요율 묶음 등록 (ADMIN_MASTER + MANAGE). 보낸 판만 같은 시작일로 모두 저장되거나 하나도 저장되지 않는다
+POST {{domain-gateway}}/api/v1/admin/commission/policy-versions
+Content-Type: {{json}}
+X-Site: admin
+
+{
+    "effectiveFrom": "2027-01-01",
+    "reason": "더미 등록",
+    "incentive": { "baseRate": 1.11, "premiumRate": 2.22 },
+    "salaried": { "baseRate": 1.11, "premiumRate": 2.22, "lowTierCount": 2, "lowTierRate": 0.50, "premiumCountsTowardTier": false },
+    "premiumDistricts": [{ "sidoCode": "11", "sigunguCode": "11110" }]
+}
+
+### 할증 자치구만 등록 (빈 목록이면 그날부터 할증 자치구 없음). 지역 기준 데이터에 없거나 상위 시도가 다르면 400 A0048
+POST {{domain-gateway}}/api/v1/admin/commission/policy-versions
+Content-Type: {{json}}
+X-Site: admin
+
+{
+    "effectiveFrom": "2027-01-01",
+    "premiumDistricts": []
+}

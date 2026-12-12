@@ -25,27 +25,27 @@ class AdminCommissionPolicyFacade(
     fun findEffective(date: LocalDate?): EffectiveCommissionPolicyResponse =
         commissionRateService.findEffective(date ?: salesCalendar.today())
 
-    fun createRateTable(adminId: UUID, request: CreateCommissionRateTableRequest): CommissionRateTableResponse {
-        val change = commissionRateService.createRateTable(request, adminId)
-        val created = change.after
-        auditLogService.adminAction(
-            adminId, AuditAction.COMMISSION_RATE_TABLE_CREATE, AuditTargetType.COMMISSION_RATE_TABLE, created.id,
-            *rateTableValues(created), SUPERSEDED_ID to change.before?.id?.toString(),
+    fun createRateTable(adminId: UUID, request: CreateCommissionRateTableRequest): CommissionRateTableResponse =
+        commissionRateService.createRateTable(request, adminId).also { auditRateTable(adminId, it) }.after
+
+    /** 판을 한 트랜잭션으로 모두 쌓은 뒤 만들어진 판마다 단건 등록과 같은 형식으로 감사 기록한다 */
+    fun createPolicyVersions(adminId: UUID, request: CreateCommissionPolicyVersionsRequest): CommissionPolicyVersionsResponse {
+        val change = commissionRateService.createPolicyVersions(request, adminId)
+        change.incentive?.let { auditRateTable(adminId, it) }
+        change.salaried?.let { auditRateTable(adminId, it) }
+        change.premiumDistricts?.let { auditPremiumDistrict(adminId, it) }
+        return CommissionPolicyVersionsResponse(
+            effectiveFrom = change.effectiveFrom,
+            incentive = change.incentive?.after,
+            salaried = change.salaried?.after,
+            premiumDistricts = change.premiumDistricts?.after,
         )
-        return created
     }
 
     fun findPremiumDistrictVersions(): List<PremiumDistrictVersionResponse> = commissionRateService.findPremiumDistrictVersions()
 
-    fun createPremiumDistrictVersion(adminId: UUID, request: CreatePremiumDistrictVersionRequest): PremiumDistrictVersionResponse {
-        val change = commissionRateService.createPremiumDistrictVersion(request, adminId)
-        val created = change.after
-        auditLogService.adminAction(
-            adminId, AuditAction.COMMISSION_PREMIUM_DISTRICT_CREATE, AuditTargetType.COMMISSION_PREMIUM_DISTRICT, created.id,
-            *premiumDistrictValues(created), SUPERSEDED_ID to change.before?.id?.toString(),
-        )
-        return created
-    }
+    fun createPremiumDistrictVersion(adminId: UUID, request: CreatePremiumDistrictVersionRequest): PremiumDistrictVersionResponse =
+        commissionRateService.createPremiumDistrictVersion(request, adminId).also { auditPremiumDistrict(adminId, it) }.after
 
     fun findAgencyRates(agencyId: UUID): List<SalesAgencyRateResponse> = commissionRateService.findAgencyRates(agencyId)
 
@@ -58,6 +58,16 @@ class AdminCommissionPolicyFacade(
         )
         return created
     }
+
+    private fun auditRateTable(adminId: UUID, change: Change<CommissionRateTableResponse>) = auditLogService.adminAction(
+        adminId, AuditAction.COMMISSION_RATE_TABLE_CREATE, AuditTargetType.COMMISSION_RATE_TABLE, change.after.id,
+        *rateTableValues(change.after), SUPERSEDED_ID to change.before?.id?.toString(),
+    )
+
+    private fun auditPremiumDistrict(adminId: UUID, change: Change<PremiumDistrictVersionResponse>) = auditLogService.adminAction(
+        adminId, AuditAction.COMMISSION_PREMIUM_DISTRICT_CREATE, AuditTargetType.COMMISSION_PREMIUM_DISTRICT, change.after.id,
+        *premiumDistrictValues(change.after), SUPERSEDED_ID to change.before?.id?.toString(),
+    )
 
     private fun rateTableValues(table: CommissionRateTableResponse): Array<Pair<String, Any?>> = arrayOf(
         "id" to table.id.toString(),

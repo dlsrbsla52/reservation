@@ -66,6 +66,7 @@ modules/iam/src/main/kotlin/com/media/bus/iam/
 | POST | `/api/v1/auth/admin/login` | 관리자 사이트 로그인. 관리자 계정만 허용, 관리자 전용 쿠키 |
 | POST | `/api/v1/auth/admin/logout` | 관리자 세션 로그아웃 |
 | POST | `/api/v1/auth/admin/reactivate` | INACTIVE 관리자 계정 재활성화 (일반 재활성화는 관리자 계정을 받지 않음) |
+| GET | `/api/v1/admin/regions` | 시도·시군구 지역 목록(`level`·`parentCode`). `StopAdminPort` → stop `RegionService` |
 
 **모듈 간 호출**
 - 다른 모듈에 제공: reservation의 `MemberLookupPort`를 `app`의 `ReservationMemberLookupAdapter`가 `MemberService.findByMemberId`로 구현한다. HTTP internal API는 두지 않는다.
@@ -109,6 +110,9 @@ docker stop iam-it-pg
 - 판매자 유형 기간·요율표·할증 자치구·대행사 요율의 시작일은 **이번 달 1일(한국 날짜) 이후**만 받는다(400 `A0040`). 그보다 앞서 시작한 판매자 유형 기간은 취소도 하지 않는다(409 `A0046`). 요율은 판매월이 끝난 뒤 정산 때 고정되므로, 막을 것은 정산한 달의 소급이지 이번 달 안의 늦은 입력이 아니다. 하한 계산은 `SalesCalendar.earliestEffectiveFrom()` 한 곳에 있고, 정산 모듈이 생기면 "마지막으로 확정한 달의 다음 달 1일"로 바꾼다.
 - 대행사 이름 중복은 검사 뒤 저장 전에 다른 요청이 먼저 저장해도 409 `A0036`이다(저장 직후 flush해서 유니크 위반 `23505`를 바꾼다).
 - H2 테스트는 `pg_advisory_xact_lock`을 아무 일도 하지 않는 함수로 대신한다(`SalesTestDatabase`, `BusAppContextTest`). 직렬화는 `SalesCommissionPostgresIT`로 확인한다.
+- **판매자 목록**(`GET /api/v1/admin/sales/sellers`)은 판매자 유형을 넣을 수 있는 회원(활성 관리자, `SellerTypeService`의 기준과 같은 상수)을 관리자 회원 검색과 같은 칸·정렬로 읽고, 그 회원들의 기간을 한 번에 읽어 기준일 유형(`sellerTypesOn`과 같은 판정)·다음 기간·취소할 수 있는 기간(취소와 같은 판정 `cancelRejection`)을 붙인다. 유형 조건(`SALARIED`·`INCENTIVE`·`NONE`)은 페이지 전에 회원 조회 조건으로 건다. 회원 개인정보를 주므로 `MEMBER_SEARCH`로 조건 이름과 건수만 남긴다.
+- **요율 묶음 등록**(`POST /api/v1/admin/commission/policy-versions`)은 같은 시작일의 인센티브형·급여형 요율표와 할증 자치구 판 중 하나 이상을 한 트랜잭션에 쌓는다(모두 저장 또는 모두 실패, 셋 다 없으면 400 `A0047`). 검증은 단건 등록과 같은 함수(`requireTierFields`·`normalizeDistricts`)와 같은 요청 칸 제약(`CommissionRateTableFields`)이고, 모두 검사한 뒤 **인센티브형 → 급여형 → 할증 자치구 순서로** 잠가 교착을 막는다. 감사는 만들어진 판마다 단건과 같은 형식(`*_CREATE` + `supersededId`)으로 남긴다.
+- **할증 자치구 코드는 stop 지역 기준 데이터(법정동코드 시도 2자리·시군구 5자리)로 검증한다.** 단건·묶음 모두 `normalizeDistricts`에서 `StopAdminPort.getRegionsByCodes`로 각 시군구가 있고 사용 중이며 상위가 함께 보낸 사용 중인 시도인지 확인하고, 아니면 400 `A0048`이다. 지금 정책(6.2·6.3, 강남·서초·송파)은 자치구 단위라 시도 전체 할증은 받지 않는다(`sigunguCode` 필수).
 - 요율 값, 대행사 이름, 할증 자치구는 관리자가 넣는다. 코드·시드·테스트·`.http`에 실제 값을 넣지 않는다(테스트는 더미 요율).
 - 기존 기본율 10%(`manager_commission`)와 `contract_commission_override`는 아직 남아 있다. 정리는 CM-7에서 한다.
 - PostgreSQL 제약·행 잠금은 `SalesCommissionPostgresIT`(기본 비활성)로 확인한다. 일회용 DB만 가리킨다.

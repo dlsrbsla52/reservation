@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog logicalFilePath="db/changelog/stop/V008_region.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- ============================================================
+       V008. 시도·시군구 지역 기준 테이블과 시드
+       - 코드는 행정안전부 법정동코드의 앞 2자리(시도)·앞 5자리(시군구: 시·군·자치구)다. 일반구는 넣지 않는다
+       - 코드 형식은 stop master 의 changelog 속성 stop.sidoCodePattern·stop.sigunguCodePattern 을 쓴다
+       - 행정구역이 바뀌면 이 파일을 고치지 않고 새 changeSet 으로 행을 더하거나 active 를 false 로 바꾼다
+       ============================================================ -->
+
+  <changeSet id="V008-1" author="bus">
+    <comment>시도·시군구 지역 기준 테이블. 시군구의 상위 코드는 시도 코드이고 시군구 코드의 앞 2자리와 같다</comment>
+    <createTable schemaName="stop" tableName="region" remarks="시도·시군구 지역 기준(법정동코드 앞 2자리·5자리)">
+      <column name="code" type="varchar(5)" remarks="시도 2자리 또는 시군구 5자리 법정동코드">
+        <constraints primaryKey="true" primaryKeyName="pk_region" nullable="false"/>
+      </column>
+      <column name="name" type="varchar(50)" remarks="이름. 시도는 전체 이름, 시군구는 시도 이름을 뺀 이름">
+        <constraints nullable="false"/>
+      </column>
+      <column name="level" type="varchar(10)" remarks="단계 (SIDO | SIGUNGU)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="parent_code" type="varchar(5)" remarks="상위 시도 코드. 시도는 비운다">
+        <constraints nullable="true" foreignKeyName="fk_region_parent"
+                     referencedTableSchemaName="stop" referencedTableName="region" referencedColumnNames="code"/>
+      </column>
+      <column name="active" type="boolean" defaultValueBoolean="true" remarks="사용 여부. 폐지된 코드는 false">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <addUniqueConstraint schemaName="stop" tableName="region" columnNames="parent_code, name" constraintName="uq_region_parent_name"/>
+    <sql><![CDATA[
+      ALTER TABLE stop.region
+        ADD CONSTRAINT ck_region_code_level CHECK (
+          (level = 'SIDO' AND code ~ '${stop.sidoCodePattern}' AND parent_code IS NULL)
+          OR (level = 'SIGUNGU' AND code ~ '${stop.sigunguCodePattern}' AND parent_code IS NOT NULL AND left(code, 2) = parent_code)
+        )
+    ]]></sql>
+    <rollback>
+      <dropTable schemaName="stop" tableName="region"/>
+    </rollback>
+  </changeSet>
+
+  <changeSet id="V008-2" author="bus">
+    <comment>출처: 행정안전부 행정표준코드관리시스템(code.go.kr) 법정동코드 전체자료, 2026-11-25 생성 파일(2026-12-12 내려받음). 폐지여부가 존재인 행만 넣었다. 시도 16(세종특별자치시는 자료에 시도 행이 없어 시군구 행 36110의 이름으로 시도 36을 둔다), 시군구 230(시·군·자치구, 제주시·서귀포시 포함, 일반구 39 제외). 생성 스크립트: docs/feature/stop/build_region_seed.py</comment>
+    <loadData schemaName="stop" tableName="region" file="db/changelog/stop/data/V008_region.csv" encoding="UTF-8" separator=",">
+      <column name="code" header="code" type="STRING"/>
+      <column name="name" header="name" type="STRING"/>
+      <column name="level" header="level" type="STRING"/>
+      <column name="parent_code" header="parent_code" type="STRING"/>
+      <column name="active" header="active" type="BOOLEAN"/>
+    </loadData>
+    <rollback>
+      <delete schemaName="stop" tableName="region"/>
+    </rollback>
+  </changeSet>
+
+</databaseChangeLog>

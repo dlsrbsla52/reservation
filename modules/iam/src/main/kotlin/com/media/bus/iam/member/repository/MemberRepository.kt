@@ -80,17 +80,18 @@ class MemberRepository {
             .map { MemberWithRole(MemberEntity.wrapRow(it), it[RoleTable.name]) }
     }
 
-    /** 조건 + 역할 필터로 회원을 페이지 조회한다. */
+    /** 조건 + 역할 필터로 회원을 페이지 조회한다. extra는 호출한 기능이 더하는 회원 조건이다. */
     fun searchByCondition(
         condition: MemberSearchCondition,
         roleNames: Set<String>,
+        extra: Op<Boolean>? = null,
     ): List<MemberWithRole> {
         if (roleNames.isEmpty()) return emptyList()
 
         return (MemberTable innerJoin MemberRoleTable innerJoin RoleTable)
             .selectAll()
-            .where { buildSearchPredicate(condition, roleNames) }
-            .orderBy(MemberTable.createdAt to SortOrder.DESC)
+            .where { buildSearchPredicate(condition, roleNames, extra) }
+            .orderBy(MemberTable.createdAt to SortOrder.DESC, MemberTable.id to SortOrder.DESC)
             .limit(condition.size)
             .offset((condition.page.toLong() * condition.size))
             .map { MemberWithRole(MemberEntity.wrapRow(it), it[RoleTable.name]) }
@@ -100,12 +101,13 @@ class MemberRepository {
     fun countByCondition(
         condition: MemberSearchCondition,
         roleNames: Set<String>,
+        extra: Op<Boolean>? = null,
     ): Long {
         if (roleNames.isEmpty()) return 0L
 
         return (MemberTable innerJoin MemberRoleTable innerJoin RoleTable)
             .selectAll()
-            .where { buildSearchPredicate(condition, roleNames) }
+            .where { buildSearchPredicate(condition, roleNames, extra) }
             .count()
     }
 
@@ -113,6 +115,7 @@ class MemberRepository {
     private fun buildSearchPredicate(
         condition: MemberSearchCondition,
         roleNames: Set<String>,
+        extra: Op<Boolean>?,
     ): Op<Boolean> {
         var predicate: Op<Boolean> = RoleTable.name inList roleNames
 
@@ -128,6 +131,7 @@ class MemberRepository {
         condition.businessNumber?.let { predicate = predicate and (MemberTable.businessNumber eq it) }
         condition.createdFrom?.let { predicate = predicate and (MemberTable.createdAt greaterEq it) }
         condition.createdTo?.let { predicate = predicate and (MemberTable.createdAt lessEq it) }
+        extra?.let { predicate = predicate and it }
 
         return predicate
     }

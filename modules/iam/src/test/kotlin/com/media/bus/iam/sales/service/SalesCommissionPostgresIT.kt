@@ -2,20 +2,21 @@ package com.media.bus.iam.sales.service
 
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.iam.admin.repository.ContractCommissionOverrideRepository
 import com.media.bus.iam.auth.entity.MemberRoleEntity
 import com.media.bus.iam.auth.entity.RoleEntity
 import com.media.bus.iam.auth.entity.RoleTable
-import com.media.bus.iam.auth.repository.MemberRoleRepository
 import com.media.bus.iam.auth.result.AuthResult
-import com.media.bus.iam.auth.service.RoleResolutionService
 import com.media.bus.iam.member.entity.MemberEntity
-import com.media.bus.iam.sales.dto.CreateCommissionRateTableRequest
-import com.media.bus.iam.sales.dto.CreateSellerTypePeriodRequest
+import com.media.bus.iam.port.dto.stop.RegionInfo
+import com.media.bus.iam.sales.commissionPolicyQueryService
+import com.media.bus.iam.sales.commissionRateService
+import com.media.bus.iam.sales.dto.*
 import com.media.bus.iam.sales.entity.SalesAgencyEntity
 import com.media.bus.iam.sales.entity.enums.SalesAgencyStatus
 import com.media.bus.iam.sales.entity.enums.SellerType
+import com.media.bus.iam.sales.regionPortOf
 import com.media.bus.iam.sales.repository.*
+import com.media.bus.iam.sales.sellerTypeService
 import liquibase.Liquibase
 import liquibase.database.DatabaseFactory
 import liquibase.database.jvm.JdbcConnection
@@ -23,8 +24,12 @@ import liquibase.resource.ClassLoaderResourceAccessor
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.jetbrains.exposed.v1.core.DatabaseConfig
+import org.jetbrains.exposed.v1.core.SqlLogger
+import org.jetbrains.exposed.v1.core.Transaction
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.statements.StatementContext
 import org.jetbrains.exposed.v1.dao.flushCache
+import org.jetbrains.exposed.v1.exceptions.ExposedSQLException
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.jupiter.api.BeforeAll
@@ -41,6 +46,7 @@ import java.util.*
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
 /** iam changelog와 판매자·요율 제약·잠금을 실제 PostgreSQL로 확인한다(기본 비활성). 실패를 재시도로 가리지 않도록 트랜잭션을 한 번만 시도한다 */
@@ -57,15 +63,10 @@ class SalesCommissionPostgresIT {
     private val calendar = SalesCalendar()
     private val today = calendar.today()
 
-    private val sellerTypeService = SellerTypeService(SellerTypePeriodRepository(), RoleResolutionService(MemberRoleRepository()), calendar)
-    private val rateService = CommissionRateService(
-        CommissionRateTableRepository(), CommissionPremiumDistrictRepository(), SalesAgencyRepository(), SalesAgencyRateRepository(), calendar,
-    )
+    private val sellerTypeService = sellerTypeService(calendar)
+    private val rateService = commissionRateService(calendar)
     private val agencyService = SalesAgencyService(SalesAgencyRepository())
-    private val queryService = CommissionPolicyQueryService(
-        CommissionRateTableRepository(), CommissionPremiumDistrictRepository(), SalesAgencyRateRepository(),
-        SellerTypePeriodRepository(), ContractCommissionOverrideRepository(),
-    )
+    private val queryService = commissionPolicyQueryService()
 
     @BeforeAll
     fun setUp() {
@@ -213,6 +214,95 @@ class SalesCommissionPostgresIT {
 
         assertThat(transaction(db) { queryService.rateTablesOn(date) }.incentive?.id).isEqualTo(smaller)
     }
+
+    @Test
+    fun `묶음 등록 중 급여형 요율표가 DB 제약에 걸리면 먼저 들어간 인센티브형 요율표와 할증 자치구 판도 남지 않는다`() {
+        val date = today.plusDays(90_000L + Random.nextLong(10_000))
+        val outOfRange = salariedValues().copy(baseRate = BigDecimal("100.01"))
+        val insertedRateTables = mutableListOf<String>()
+
+        val failure = runCatching {
+            transaction(db) {
+                addLogger(
+                    object : SqlLogger {
+                        override fun log(context: StatementContext, transaction: Transaction) {
+                            val sql = context.sql(transaction)
+                            if (sql.startsWith("INSERT") && sql.contains("commission_rate_table")) insertedRateTables += sql
+                        }
+                    },
+                )
+                rateService.createPolicyVersions(
+                    CreateCommissionPolicyVersionsRequest(date, null, incentiveValues(), outOfRange, listOf(PremiumDistrictItem("SIDO-A", "GU-1"))),
+                    adminId,
+                )
+            }
+        }.exceptionOrNull()
+
+        assertThat(failure).isInstanceOf(ExposedSQLException::class.java).hasMessageContaining("ck_commission_rate_table")
+        assertThat(insertedRateTables).describedAs("실패 전에 DB에 들어간 요율표").isNotEmpty()
+        assertThat(query("SELECT id FROM auth.commission_rate_table WHERE effective_from = DATE '$date'")).isEmpty()
+        assertThat(query("SELECT id FROM auth.commission_premium_district_version WHERE effective_from = DATE '$date'")).isEmpty()
+    }
+
+    @Test
+    fun `같은 시작일 묶음 두 건을 동시에 등록하면 한 건씩 차례로 쌓여 교착 없이 판마다 등록 순번이 1과 2가 된다`() {
+        val date = today.plusDays(100_000L + Random.nextLong(10_000))
+        val ready = CountDownLatch(2)
+        val request = CreateCommissionPolicyVersionsRequest(date, null, incentiveValues(), salariedValues(), listOf(PremiumDistrictItem("SIDO-A", "GU-1")))
+
+        val (first, second) = Executors.newVirtualThreadPerTaskExecutor().use { pool ->
+            (1..2).map {
+                pool.submit(
+                    Callable {
+                        ready.countDown()
+                        ready.await()
+                        transaction(db) { rateService.createPolicyVersions(request, adminId) }
+                    },
+                )
+            }.map { it.get(30, TimeUnit.SECONDS) }
+        }.sortedBy { it.incentive?.after?.revision }
+
+        assertThat(revisions(first)).containsExactly(1, 1, 1)
+        assertThat(revisions(second)).containsExactly(2, 2, 2)
+        assertThat(listOf(second.incentive?.before?.id, second.salaried?.before?.id, second.premiumDistricts?.before?.id))
+            .containsExactly(first.incentive?.after?.id, first.salaried?.after?.id, first.premiumDistricts?.after?.id)
+        val effective = transaction(db) { queryService.rateTablesOn(date) }
+        assertThat(listOf(effective.incentive?.id, effective.salaried?.id, effective.premiumDistricts?.id))
+            .containsExactly(second.incentive?.after?.id, second.salaried?.after?.id, second.premiumDistricts?.after?.id)
+    }
+
+    @Test
+    fun `할증 자치구가 지역 기준 데이터와 맞지 않으면 A0048로 거절하고 묶음의 요율표도 남기지 않는다`() {
+        val date = today.plusDays(110_000L + Random.nextLong(10_000))
+        val regions = listOf(
+            RegionInfo("11", "서울특별시", RegionInfo.SIDO, null, true),
+            RegionInfo("41", "경기도", RegionInfo.SIDO, null, true),
+            RegionInfo("11110", "종로구", RegionInfo.SIGUNGU, "11", true),
+        )
+        val service = commissionRateService(calendar, regionPortOf(regions))
+
+        listOf(PremiumDistrictItem("11", "11999"), PremiumDistrictItem("41", "11110")).forEach { district ->
+            val failure = runCatching {
+                transaction(db) {
+                    service.createPolicyVersions(CreateCommissionPolicyVersionsRequest(date, null, incentiveValues(), salariedValues(), listOf(district)), adminId)
+                }
+            }.exceptionOrNull()
+            assertThat((failure as? BusinessException)?.result).isEqualTo(AuthResult.PREMIUM_DISTRICT_REGION_INVALID)
+        }
+        assertThat(query("SELECT id FROM auth.commission_rate_table WHERE effective_from = DATE '$date'")).isEmpty()
+        assertThat(query("SELECT id FROM auth.commission_premium_district_version WHERE effective_from = DATE '$date'")).isEmpty()
+        val accepted = transaction(db) {
+            service.createPremiumDistrictVersion(CreatePremiumDistrictVersionRequest(date, listOf(PremiumDistrictItem("11", "11110")), null), adminId)
+        }
+        assertThat(accepted.after.districts).containsExactly(PremiumDistrictItem("11", "11110"))
+    }
+
+    private fun revisions(change: CommissionPolicyVersionsChange): List<Int?> =
+        listOf(change.incentive?.after?.revision, change.salaried?.after?.revision, change.premiumDistricts?.after?.revision)
+
+    private fun incentiveValues() = CommissionRateTableValues(BigDecimal("1.11"), BigDecimal("2.22"), null, null, null)
+
+    private fun salariedValues() = CommissionRateTableValues(BigDecimal("1.11"), BigDecimal("2.22"), 2, BigDecimal("0.50"), false)
 
     /** 다른 트랜잭션이 같은 이름의 대행사를 넣고 커밋하지 않은 동안 action을 실행한다. action의 예외와, 먼저 저장한 쪽이 action의 대기를 본 뒤 커밋했는지를 돌려준다 */
     private fun raceWithUncommittedAgency(action: (String) -> Any): Pair<Throwable?, Boolean> {
