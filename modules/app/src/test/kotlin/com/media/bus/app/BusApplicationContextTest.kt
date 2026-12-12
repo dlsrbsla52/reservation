@@ -38,6 +38,7 @@ import java.util.*
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = [
         "management.server.port=0",
+        "server.address=127.0.0.1",
         "spring.datasource.url=jdbc:h2:mem:bus-context-test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
         "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.datasource.username=sa",
