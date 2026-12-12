@@ -11,6 +11,7 @@ import org.springframework.boot.runApplication
         "com.media.bus.stop",
         "com.media.bus.reservation",
         "com.media.bus.content",
+        "com.media.bus.settlement",
     ],
 )
 class BusApplication

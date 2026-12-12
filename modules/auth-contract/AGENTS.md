@@ -3,7 +3,7 @@
 <!-- 이 모듈 지침의 원본. CLAUDE.md는 @AGENTS.md로 가져오고 GEMINI.md는 심볼릭 링크다. -->
 
 `modules/auth-contract`는 인증 계약을 정의하는 공유 라이브러리 모듈이다.
-다른 모듈(app, iam, stop, reservation, content)이 이 모듈에 의존하여 인증된 회원 정보와 인가 규칙을 공유한다.
+다른 모듈(app, iam, stop, reservation, content, settlement)이 이 모듈에 의존하여 인증된 회원 정보와 인가 규칙을 공유한다.
 로그인 세션을 만들고 확인하는 일은 여기 두지 않는다(`iam`의 `LoginSessionService`, `app`의 인증 필터).
 
 ## 주요 클래스

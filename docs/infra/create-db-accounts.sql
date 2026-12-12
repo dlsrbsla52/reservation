@@ -1,4 +1,8 @@
 -- 운영 DB 계정을 나눈다. 앱을 처음 띄우기 전, 빈 DB에서 DB 관리자 계정으로 한 번만 실행한다.
+-- 이미 이 스크립트를 실행한 DB에 모듈 스키마가 늘면 스크립트 전체를 다시 돌리지 않는다(CREATE ROLE에서 멈춘다).
+-- 새 모듈을 배포하기 전에 그 스키마의 CREATE SCHEMA·GRANT USAGE·ALTER DEFAULT PRIVILEGES 세 줄만 DB 관리자 계정으로 따로 실행한다.
+-- 배포가 먼저 돼 Liquibase가 스키마·테이블을 만들었으면 CREATE SCHEMA는 빼고, 이미 있는 테이블은
+-- GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA <스키마> TO bus_app 으로 따로 준다.
 --
 --   bus_owner : 테이블을 만드는 계정. 앱이 시작할 때 Liquibase만 쓴다
 --   bus_app   : 앱이 평소에 쓰는 계정. 데이터만 읽고 쓴다. 감사 로그는 고치거나 지울 수 없다
@@ -30,11 +34,12 @@ CREATE SCHEMA audit AUTHORIZATION bus_owner;
 CREATE SCHEMA stop AUTHORIZATION bus_owner;
 CREATE SCHEMA reservation AUTHORIZATION bus_owner;
 CREATE SCHEMA content AUTHORIZATION bus_owner;
+CREATE SCHEMA settlement AUTHORIZATION bus_owner;
 
-GRANT USAGE ON SCHEMA auth, audit, stop, reservation, content TO bus_app;
+GRANT USAGE ON SCHEMA auth, audit, stop, reservation, content, settlement TO bus_app;
 
 -- bus_owner(Liquibase)가 앞으로 만들 테이블에 자동으로 적용된다
-ALTER DEFAULT PRIVILEGES FOR ROLE bus_owner IN SCHEMA auth, stop, reservation, content
+ALTER DEFAULT PRIVILEGES FOR ROLE bus_owner IN SCHEMA auth, stop, reservation, content, settlement
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO bus_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE bus_owner IN SCHEMA audit
     GRANT SELECT, INSERT ON TABLES TO bus_app;

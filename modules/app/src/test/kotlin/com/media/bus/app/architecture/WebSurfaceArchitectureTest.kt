@@ -44,7 +44,7 @@ class WebSurfaceArchitectureTest {
     @Test
     fun `컨트롤러를 실제로 찾았다(스캔 범위 확인)`() {
         assertThat(handlers.map { it.controller.simpleName }.toSet())
-            .contains("AuthController", "StopController", "ReservationController", "AdminStopPriceController")
+            .contains("AuthController", "StopController", "ReservationController", "AdminStopPriceController", "ContentNoticeController")
     }
 
     @Test
@@ -142,6 +142,12 @@ class WebSurfaceArchitectureTest {
     }
 
     private companion object {
-        val DOMAIN_PACKAGES = listOf("com.media.bus.iam", "com.media.bus.stop", "com.media.bus.reservation")
+        val DOMAIN_PACKAGES = listOf(
+            "com.media.bus.iam",
+            "com.media.bus.stop",
+            "com.media.bus.reservation",
+            "com.media.bus.content",
+            "com.media.bus.settlement",
+        )
     }
 }
