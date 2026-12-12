@@ -48,7 +48,7 @@ class MemberRepositoryTest {
 
             val found = memberRepository.findById(member.id.value)
             assertThat(found).isNotNull
-            assertThat(found!!.loginId).isEqualTo("manual_user")
+            assertThat(checkNotNull(found).loginId).isEqualTo("manual_user")
             assertThat(found.id.value).isEqualTo(specificId)
         }
     }

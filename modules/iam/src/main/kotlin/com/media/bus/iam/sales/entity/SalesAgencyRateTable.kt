@@ -10,6 +10,7 @@ import java.time.ZoneId
 
 /** 대행사별 고정 수수료율 판 테이블(append-only) */
 object SalesAgencyRateTable : BaseTable("auth.sales_agency_rate") {
+
     val agencyId = reference("agency_id", SalesAgencyTable, onDelete = ReferenceOption.RESTRICT)
     val rate = decimal("rate", 5, 2)
     val effectiveFrom = date("effective_from")

@@ -6,6 +6,7 @@ import org.jetbrains.exposed.v1.javatime.date
 
 /** 계약 판매 조건 판 테이블 정의 */
 object ContractPricingPolicyTable : DateBaseTable("reservation.contract_pricing_policy") {
+
     val effectiveFrom = date("effective_from").uniqueIndex("uq_contract_pricing_policy_effective_from")
     val shortTermSurchargeMonthly = decimal("short_term_surcharge_monthly", 15, 2)
     val shortTermMaxMonths = integer("short_term_max_months")

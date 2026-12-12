@@ -8,11 +8,18 @@ import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
 import java.util.*
 
 /** 판매 조건의 납부 방식별 기간 보너스 Exposed DAO 엔티티 */
-class ContractPricingPlanRuleEntity(id: EntityID<UUID>) : BaseEntity(id) {
+class ContractPricingPlanRuleEntity(
+    id: EntityID<UUID>,
+) : BaseEntity(id) {
+
     companion object : UUIDEntityClass<ContractPricingPlanRuleEntity>(ContractPricingPlanRuleTable) {
 
         /** 판의 납부 방식 하나에 보너스 개월을 저장한다. */
-        fun create(policy: ContractPricingPolicyEntity, paymentPlan: PaymentPlan, bonusMonths: Int): ContractPricingPlanRuleEntity =
+        fun create(
+            policy: ContractPricingPolicyEntity,
+            paymentPlan: PaymentPlan,
+            bonusMonths: Int,
+        ): ContractPricingPlanRuleEntity =
             new(UuidV7.generate()) {
                 policyId = policy.id
                 this.paymentPlan = paymentPlan

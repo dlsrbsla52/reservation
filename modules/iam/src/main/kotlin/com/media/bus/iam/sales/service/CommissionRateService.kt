@@ -29,6 +29,7 @@ class CommissionRateService(
     private val salesCalendar: SalesCalendar,
     private val stopAdminPort: StopAdminPort,
 ) {
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** 요율표 판을 최신 적용 순으로 돌려준다 */
@@ -40,6 +41,7 @@ class CommissionRateService(
     @Transactional(readOnly = true)
     fun findEffective(date: LocalDate): EffectiveCommissionPolicyResponse {
         val premium = premiumDistrictRepository.findEffectiveVersion(date)
+
         return EffectiveCommissionPolicyResponse(
             date = date,
             incentive = rateTableRepository.findEffective(SellerType.INCENTIVE, date)?.let(CommissionRateTableResponse::from),
@@ -53,6 +55,7 @@ class CommissionRateService(
     fun createRateTable(request: CreateCommissionRateTableRequest, adminId: UUID): Change<CommissionRateTableResponse> {
         salesCalendar.requireOpen(request.effectiveFrom)
         requireTierFields(request.sellerType, request)
+
         return appendRateTable(request.sellerType, request.effectiveFrom, request, request.reason, adminId)
     }
 
@@ -62,6 +65,7 @@ class CommissionRateService(
         if (request.incentive == null && request.salaried == null && request.premiumDistricts == null) {
             throw BusinessException(AuthResult.COMMISSION_POLICY_VERSIONS_EMPTY)
         }
+
         salesCalendar.requireOpen(request.effectiveFrom)
         request.incentive?.let { requireTierFields(SellerType.INCENTIVE, it) }
         request.salaried?.let { requireTierFields(SellerType.SALARIED, it) }
@@ -70,6 +74,7 @@ class CommissionRateService(
         val incentive = request.incentive?.let { appendRateTable(SellerType.INCENTIVE, request.effectiveFrom, it, request.reason, adminId) }
         val salaried = request.salaried?.let { appendRateTable(SellerType.SALARIED, request.effectiveFrom, it, request.reason, adminId) }
         val premiumDistricts = districts?.let { appendPremiumDistrictVersion(request.effectiveFrom, it, request.reason, adminId) }
+
         return CommissionPolicyVersionsChange(request.effectiveFrom, incentive, salaried, premiumDistricts)
     }
 
@@ -78,17 +83,16 @@ class CommissionRateService(
     fun findPremiumDistrictVersions(): List<PremiumDistrictVersionResponse> {
         val versions = premiumDistrictRepository.findAllVersions()
         val districts = premiumDistrictRepository.findDistricts(versions.map { it.id.value })
+
         return versions.map { PremiumDistrictVersionResponse.from(it, districts[it.id.value].orEmpty()) }
     }
 
     /** 판 등록을 잠근 뒤 할증 자치구 목록 판을 쌓는다. 시작일에 그때까지 적용되던 판을 함께 돌려준다 */
     @Transactional
-    fun createPremiumDistrictVersion(
-        request: CreatePremiumDistrictVersionRequest,
-        adminId: UUID,
-    ): Change<PremiumDistrictVersionResponse> {
+    fun createPremiumDistrictVersion(request: CreatePremiumDistrictVersionRequest, adminId: UUID): Change<PremiumDistrictVersionResponse> {
         salesCalendar.requireOpen(request.effectiveFrom)
         val districts = normalizeDistricts(request.districts)
+
         return appendPremiumDistrictVersion(request.effectiveFrom, districts, request.reason, adminId)
     }
 
@@ -96,6 +100,7 @@ class CommissionRateService(
     @Transactional(readOnly = true)
     fun findAgencyRates(agencyId: UUID): List<SalesAgencyRateResponse> {
         agencyRepository.findById(agencyId) ?: throw BusinessException(AuthResult.SALES_AGENCY_NOT_FOUND)
+
         return agencyRateRepository.findAllByAgencyId(agencyId).map(SalesAgencyRateResponse::from)
     }
 
@@ -118,11 +123,13 @@ class CommissionRateService(
             reason = request.reason,
             createdBy = adminId,
         )
+
         return Change(before = before, after = SalesAgencyRateResponse.from(created))
     }
 
     private fun requireTierFields(sellerType: SellerType, fields: CommissionRateTableFields) {
         val tierFields = listOf(fields.lowTierCount, fields.lowTierRate, fields.premiumCountsTowardTier)
+
         when (sellerType) {
             SellerType.SALARIED -> if (tierFields.any { it == null }) {
                 throw BusinessException(AuthResult.COMMISSION_RATE_TABLE_FIELD_REQUIRED)
@@ -135,10 +142,13 @@ class CommissionRateService(
 
     private fun normalizeDistricts(items: List<PremiumDistrictItem>): List<Pair<String, String>> {
         val districts = items.map { it.sidoCode.trim() to it.sigunguCode.trim() }
+
         if (districts.toSet().size != districts.size) {
             throw BusinessException(AuthResult.PREMIUM_DISTRICT_DUPLICATED)
         }
+
         requireKnownDistricts(districts)
+
         return districts
     }
 
@@ -152,6 +162,7 @@ class CommissionRateService(
             sido != null && sido.active && sido.level == RegionInfo.SIDO &&
                 sigungu != null && sigungu.active && sigungu.level == RegionInfo.SIGUNGU && sigungu.parentCode == sidoCode
         }
+
         if (unknown.isNotEmpty()) {
             log.warn("[CommissionRateService] 지역 기준 데이터와 맞지 않는 할증 자치구. districts={}", unknown)
             throw BusinessException(AuthResult.PREMIUM_DISTRICT_REGION_INVALID)
@@ -179,6 +190,7 @@ class CommissionRateService(
             reason = reason,
             createdBy = adminId,
         )
+
         return Change(before = before, after = CommissionRateTableResponse.from(created))
     }
 
@@ -198,9 +210,13 @@ class CommissionRateService(
             createdBy = adminId,
         )
         val items = districts.map { (sido, sigungu) -> PremiumDistrictItem(sido, sigungu) }
+
         return Change(before = before, after = PremiumDistrictVersionResponse.of(created, items))
     }
 
     private fun premiumVersionResponse(version: CommissionPremiumDistrictVersionEntity): PremiumDistrictVersionResponse =
-        PremiumDistrictVersionResponse.from(version, premiumDistrictRepository.findDistricts(listOf(version.id.value))[version.id.value].orEmpty())
+        PremiumDistrictVersionResponse.from(
+            version,
+            premiumDistrictRepository.findDistricts(listOf(version.id.value))[version.id.value].orEmpty(),
+        )
 }

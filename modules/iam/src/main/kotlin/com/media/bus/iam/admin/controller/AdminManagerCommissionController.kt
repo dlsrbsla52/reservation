@@ -29,9 +29,7 @@ class AdminManagerCommissionController(
     /** 영업사원의 기본 정산 비율을 조회한다. */
     @Operation(summary = "영업사원 기본 정산 비율 조회", description = "특정 영업사원의 현재 기본 정산 비율을 조회합니다.")
     @GetMapping("/{memberId}")
-    fun getManagerCommission(
-        @PathVariable memberId: UUID,
-    ): ApiResponse<ManagerCommissionResponse> =
+    fun getManagerCommission(@PathVariable memberId: UUID): ApiResponse<ManagerCommissionResponse> =
         ApiResponse.success(ManagerCommissionResponse.of(commissionFacade.getManagerCommission(memberId)))
 
     /** 영업사원의 기본 정산 비율을 수정한다. */
@@ -48,24 +46,22 @@ class AdminManagerCommissionController(
             changedBy = requester.id,
             reason = request.reason,
         )
+
         return ApiResponse.success(ManagerCommissionResponse.of(updated))
     }
 
     /** 영업사원의 정산 비율 변경 이력을 최신순으로 조회한다. */
     @Operation(summary = "영업사원 정산 비율 변경 이력 조회", description = "특정 영업사원의 정산 비율 변경 이력 전체(기본율+오버라이드)를 최신순으로 조회합니다.")
     @GetMapping("/{memberId}/history")
-    fun getCommissionHistory(
-        @PathVariable memberId: UUID,
-    ): ApiResponse<List<CommissionRateHistoryResponse>> =
+    fun getCommissionHistory(@PathVariable memberId: UUID): ApiResponse<List<CommissionRateHistoryResponse>> =
         ApiResponse.success(commissionFacade.getCommissionHistory(memberId).map { CommissionRateHistoryResponse.of(it) })
 
     /** 계약의 정산 비율 오버라이드를 조회한다. 오버라이드가 없으면 null을 반환한다. */
     @Operation(summary = "계약별 정산 비율 오버라이드 조회", description = "특정 계약의 정산 비율 오버라이드를 조회합니다. 없으면 data가 null입니다.")
     @GetMapping("/contract/{contractId}/override")
-    fun getContractCommissionOverride(
-        @PathVariable contractId: UUID,
-    ): ApiResponse<ContractCommissionOverrideResponse?> {
+    fun getContractCommissionOverride(@PathVariable contractId: UUID): ApiResponse<ContractCommissionOverrideResponse?> {
         val override = commissionFacade.getContractCommissionOverride(contractId)
+
         return ApiResponse.success(override?.let { ContractCommissionOverrideResponse.of(it) })
     }
 
@@ -84,14 +80,13 @@ class AdminManagerCommissionController(
             changedBy = requester.id,
             reason = request.reason,
         )
+
         return ApiResponse.success(ContractCommissionOverrideResponse.of(override))
     }
 
     /** 특정 계약의 정산 비율 변경 이력을 최신순으로 조회한다. */
     @Operation(summary = "계약별 정산 비율 변경 이력 조회", description = "특정 계약의 정산 비율 오버라이드 이력을 최신순으로 조회합니다.")
     @GetMapping("/contract/{contractId}/history")
-    fun getContractCommissionHistory(
-        @PathVariable contractId: UUID,
-    ): ApiResponse<List<CommissionRateHistoryResponse>> =
+    fun getContractCommissionHistory(@PathVariable contractId: UUID): ApiResponse<List<CommissionRateHistoryResponse>> =
         ApiResponse.success(commissionFacade.getContractCommissionHistory(contractId).map { CommissionRateHistoryResponse.of(it) })
 }

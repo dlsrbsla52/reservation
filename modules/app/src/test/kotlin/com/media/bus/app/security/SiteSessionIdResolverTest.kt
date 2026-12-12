@@ -38,6 +38,7 @@ class SiteSessionIdResolverTest {
     private fun setCookie(site: String): String {
         val response = MockHttpServletResponse()
         resolver.setSessionId(request(site), response, UUID.randomUUID().toString())
+
         return response.getHeader("Set-Cookie").orEmpty()
     }
 

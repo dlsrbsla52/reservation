@@ -116,7 +116,9 @@ class SalesCommissionPostgresIT {
             "'INCENTIVE', $from, 1, 100.01, 2.22, NULL, NULL, NULL, gen_random_uuid())",
             "'INCENTIVE', $from, 0, 1.11, 2.22, NULL, NULL, NULL, gen_random_uuid())",
         ).forEach { values ->
-            assertThatThrownBy { execute(insert + values) }.isInstanceOf(SQLException::class.java).hasMessageContaining("ck_commission_rate_table")
+            assertThatThrownBy {
+                execute(insert + values)
+            }.isInstanceOf(SQLException::class.java).hasMessageContaining("ck_commission_rate_table")
         }
         execute(insert + "'SALARIED', $from, 1, 1.11, 2.22, 2, 0.5, false, gen_random_uuid())")
         assertThatThrownBy { execute(insert + "'SALARIED', $from, 1, 1.11, 2.22, 2, 0.5, false, gen_random_uuid())") }
@@ -138,7 +140,11 @@ class SalesCommissionPostgresIT {
                         ready.await()
                         runCatching {
                             transaction(db) {
-                                sellerTypeService.addPeriod(memberId, CreateSellerTypePeriodRequest(SellerType.INCENTIVE, from, null, null), adminId)
+                                sellerTypeService.addPeriod(
+                                    memberId,
+                                    CreateSellerTypePeriodRequest(SellerType.INCENTIVE, from, null, null),
+                                    adminId,
+                                )
                             }
                         }.exceptionOrNull()
                     },
@@ -207,7 +213,8 @@ class SalesCommissionPostgresIT {
         val (smaller, larger) = listOf(UUID.randomUUID(), UUID.randomUUID()).sortedWith { a, b -> a.toString().compareTo(b.toString()) }
         listOf(smaller to 2, larger to 1).forEach { (id, revision) ->
             execute(
-                "INSERT INTO auth.commission_rate_table (id, seller_type, effective_from, revision, base_rate, premium_rate, created_by, created_at) " +
+                "INSERT INTO auth.commission_rate_table " +
+                    "(id, seller_type, effective_from, revision, base_rate, premium_rate, created_by, created_at) " +
                     "VALUES ('$id', 'INCENTIVE', DATE '$date', $revision, 1.11, 2.22, gen_random_uuid(), TIMESTAMPTZ '2030-01-01 00:00:00+09')",
             )
         }
@@ -232,7 +239,13 @@ class SalesCommissionPostgresIT {
                     },
                 )
                 rateService.createPolicyVersions(
-                    CreateCommissionPolicyVersionsRequest(date, null, incentiveValues(), outOfRange, listOf(PremiumDistrictItem("SIDO-A", "GU-1"))),
+                    CreateCommissionPolicyVersionsRequest(
+                        date,
+                        null,
+                        incentiveValues(),
+                        outOfRange,
+                        listOf(PremiumDistrictItem("SIDO-A", "GU-1")),
+                    ),
                     adminId,
                 )
             }
@@ -248,7 +261,8 @@ class SalesCommissionPostgresIT {
     fun `같은 시작일 묶음 두 건을 동시에 등록하면 한 건씩 차례로 쌓여 교착 없이 판마다 등록 순번이 1과 2가 된다`() {
         val date = today.plusDays(100_000L + Random.nextLong(10_000))
         val ready = CountDownLatch(2)
-        val request = CreateCommissionPolicyVersionsRequest(date, null, incentiveValues(), salariedValues(), listOf(PremiumDistrictItem("SIDO-A", "GU-1")))
+        val request =
+            CreateCommissionPolicyVersionsRequest(date, null, incentiveValues(), salariedValues(), listOf(PremiumDistrictItem("SIDO-A", "GU-1")))
 
         val (first, second) = Executors.newVirtualThreadPerTaskExecutor().use { pool ->
             (1..2).map {
@@ -284,7 +298,10 @@ class SalesCommissionPostgresIT {
         listOf(PremiumDistrictItem("11", "11999"), PremiumDistrictItem("41", "11110")).forEach { district ->
             val failure = runCatching {
                 transaction(db) {
-                    service.createPolicyVersions(CreateCommissionPolicyVersionsRequest(date, null, incentiveValues(), salariedValues(), listOf(district)), adminId)
+                    service.createPolicyVersions(
+                        CreateCommissionPolicyVersionsRequest(date, null, incentiveValues(), salariedValues(), listOf(district)),
+                        adminId,
+                    )
                 }
             }.exceptionOrNull()
             assertThat((failure as? BusinessException)?.result).isEqualTo(AuthResult.PREMIUM_DISTRICT_REGION_INVALID)
@@ -292,7 +309,10 @@ class SalesCommissionPostgresIT {
         assertThat(query("SELECT id FROM auth.commission_rate_table WHERE effective_from = DATE '$date'")).isEmpty()
         assertThat(query("SELECT id FROM auth.commission_premium_district_version WHERE effective_from = DATE '$date'")).isEmpty()
         val accepted = transaction(db) {
-            service.createPremiumDistrictVersion(CreatePremiumDistrictVersionRequest(date, listOf(PremiumDistrictItem("11", "11110")), null), adminId)
+            service.createPremiumDistrictVersion(
+                CreatePremiumDistrictVersionRequest(date, listOf(PremiumDistrictItem("11", "11110")), null),
+                adminId,
+            )
         }
         assertThat(accepted.after.districts).containsExactly(PremiumDistrictItem("11", "11110"))
     }
@@ -308,6 +328,7 @@ class SalesCommissionPostgresIT {
     private fun raceWithUncommittedAgency(action: (String) -> Any): Pair<Throwable?, Boolean> {
         val name = "대행사-${UUID.randomUUID()}"
         val inserted = CountDownLatch(1)
+
         return Executors.newVirtualThreadPerTaskExecutor().use { pool ->
             val holder = pool.submit(
                 Callable {
@@ -327,16 +348,25 @@ class SalesCommissionPostgresIT {
 
     private fun awaitLockWaiter(table: String): Boolean {
         val deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos()
+
         while (System.nanoTime() < deadline) {
             val waiting = query("SELECT pid FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%$table%'")
             if (waiting.isNotEmpty()) return true
             Thread.sleep(20)
         }
+
         return false
     }
 
     private fun incentive(from: LocalDate, baseRate: String) = CreateCommissionRateTableRequest(
-        SellerType.INCENTIVE, from, BigDecimal(baseRate), BigDecimal("2.22"), null, null, null, null,
+        SellerType.INCENTIVE,
+        from,
+        BigDecimal(baseRate),
+        BigDecimal("2.22"),
+        null,
+        null,
+        null,
+        null,
     )
 
     private fun saveAdmin(): UUID = transaction(db) {

@@ -28,7 +28,10 @@ class InternalContractFacadeTest {
     private val stopResolutionService = mockk<StopResolutionService>()
     private val contractService = mockk<ContractService>()
     private val facade = InternalContractFacade(
-        internalContractService, memberVerificationService, stopResolutionService, contractService,
+        internalContractService,
+        memberVerificationService,
+        stopResolutionService,
+        contractService,
     )
 
     private fun emptyCondition(

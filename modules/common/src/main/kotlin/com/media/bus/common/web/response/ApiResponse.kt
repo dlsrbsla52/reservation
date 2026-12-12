@@ -21,6 +21,7 @@ data class ApiResponse<T>(
     val message: String,
     val data: T?,
 ) {
+
     companion object {
 
         /** 데이터가 있는 성공 응답 */
@@ -34,6 +35,7 @@ data class ApiResponse<T>(
         /** Unit 반환 함수를 실행하고 데이터 없는 성공 응답을 반환한다. */
         fun successWith(action: () -> Unit): ApiResponse<Unit?> {
             action()
+
             return success()
         }
 

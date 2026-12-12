@@ -21,23 +21,27 @@ import java.util.concurrent.TimeUnit
  * Spring Boot 4에서 @Nested 클래스 컨텍스트가 외부 클래스의 @TestConfiguration을 로드하지 않는
  * Breaking Change로 인해 @Nested 구조를 제거하고 평탄화함.
  */
-@SpringBootTest(properties = [
-    // Exposed 0.61.0 starter가 Spring Boot 3.x 구 패키지를 참조 → Spring Boot 4.x에서 ClassNotFoundException
-    "spring.autoconfigure.exclude=org.jetbrains.exposed.v1.spring.boot4.autoconfigure.ExposedAutoConfiguration",
-])
-@TestPropertySource(properties = [
-    "hig.bulkhead.database-name=orderDatabase",
-    "resilience4j.bulkhead.instances.orderDatabase.maxConcurrentCalls=5",
-    "resilience4j.bulkhead.instances.orderDatabase.maxWaitDuration=100ms",
-    "spring.datasource.url=jdbc:h2:mem:asyncmdctest;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
-    "spring.datasource.driver-class-name=org.h2.Driver",
-    "spring.datasource.username=sa",
-    "spring.datasource.password=",
-    "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
-    "spring.liquibase.enabled=false",
-    "jwt.secret=test-secret-key-for-unit-test-minimum-256bits-padding-here",
-    "jwt.claim-encryption-key=dGVzdC1vbmx5LWR1bW15LWNsYWltLWtleS0zMmJ5dGU=",
-])
+@SpringBootTest(
+    properties = [
+        // Exposed 0.61.0 starter가 Spring Boot 3.x 구 패키지를 참조 → Spring Boot 4.x에서 ClassNotFoundException
+        "spring.autoconfigure.exclude=org.jetbrains.exposed.v1.spring.boot4.autoconfigure.ExposedAutoConfiguration",
+    ],
+)
+@TestPropertySource(
+    properties = [
+        "hig.bulkhead.database-name=orderDatabase",
+        "resilience4j.bulkhead.instances.orderDatabase.maxConcurrentCalls=5",
+        "resilience4j.bulkhead.instances.orderDatabase.maxWaitDuration=100ms",
+        "spring.datasource.url=jdbc:h2:mem:asyncmdctest;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
+        "spring.liquibase.enabled=false",
+        "jwt.secret=test-secret-key-for-unit-test-minimum-256bits-padding-here",
+        "jwt.claim-encryption-key=dGVzdC1vbmx5LWR1bW15LWNsYWltLWtleS0zMmJ5dGU=",
+    ],
+)
 @DisplayName("AsyncMdcAspect")
 class AsyncMdcAspectTest {
 
@@ -84,12 +88,14 @@ class AsyncMdcAspectTest {
     @TestConfiguration
     @EnableAspectJAutoProxy
     class TestConfig {
+
         @Bean
         fun asyncTestService(): AsyncTestService = AsyncTestService()
     }
 
     /** @Async 실행 스레드에서 MDC를 캡처하여 반환하는 테스트용 서비스. */
     open class AsyncTestService {
+
         @Async
         open fun captureMdc(): CompletableFuture<Map<String, String>> =
             CompletableFuture.completedFuture(MdcContextUtil.capture())

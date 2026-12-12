@@ -27,7 +27,12 @@ class NoticeService(
 
     /** 공개 목록. 상단 고정 글이 먼저, 그다음 게시일 역순이다. */
     @Transactional(readOnly = true)
-    fun getPublicPage(keyword: String?, searchType: String?, page: Int, size: Int): PageResult<NoticeSummaryView> =
+    fun getPublicPage(
+        keyword: String?,
+        searchType: String?,
+        page: Int,
+        size: Int,
+    ): PageResult<NoticeSummaryView> =
         page(keyword, searchType, visibleOnly = true, page, size)
 
     /** 공개 상세. 조회할 때마다 조회수를 1 올린다. */
@@ -36,11 +41,17 @@ class NoticeService(
         val entity = noticeRepository.findById(id)?.takeIf { it.visible }
             ?: throw BusinessException(ContentResult.NOTICE_NOT_FOUND)
         noticeRepository.incrementViewCount(id)
+
         return toView(entity).let { it.copy(viewCount = it.viewCount + 1) }
     }
 
     @Transactional(readOnly = true)
-    fun getAdminPage(keyword: String?, searchType: String?, page: Int, size: Int): PageResult<NoticeSummaryView> =
+    fun getAdminPage(
+        keyword: String?,
+        searchType: String?,
+        page: Int,
+        size: Int,
+    ): PageResult<NoticeSummaryView> =
         page(keyword, searchType, visibleOnly = false, page, size)
 
     @Transactional(readOnly = true)
@@ -52,6 +63,7 @@ class NoticeService(
         command.legacyIdx?.let { idx -> noticeWriter.findByLegacyIdx(idx)?.let { return it } }
         val keys = distinctKeys(command)
         contentImageService.verifyUploaded(ImagePurpose.NOTICE, keys)
+
         return try {
             noticeWriter.insert(command, keys)
         } catch (e: Exception) {
@@ -65,6 +77,7 @@ class NoticeService(
         val previous = noticeWriter.currentImageKeys(id)
         val keys = distinctKeys(command)
         contentImageService.verifyUploaded(ImagePurpose.NOTICE, keys - previous)
+
         return noticeWriter.apply(id, command, keys)
     }
 
@@ -77,11 +90,18 @@ class NoticeService(
         storage.deleteAfterCommit(keys)
     }
 
-    private fun page(keyword: String?, searchType: String?, visibleOnly: Boolean, page: Int, size: Int): PageResult<NoticeSummaryView> {
+    private fun page(
+        keyword: String?,
+        searchType: String?,
+        visibleOnly: Boolean,
+        page: Int,
+        size: Int,
+    ): PageResult<NoticeSummaryView> {
         val kw = ContentPaging.normalize(page, size, keyword)
         val type = searchType?.takeIf { it.isNotBlank() }
             ?.let { value -> NoticeSearchType.fromName(value) ?: throw BusinessException(ContentResult.INVALID_SEARCH_TYPE) }
             ?: NoticeSearchType.TITLE
+
         return PageResult(
             items = noticeRepository.findPage(kw, type, visibleOnly, page, size).map(::toSummary),
             totalCnt = noticeRepository.count(kw, type, visibleOnly),
@@ -93,6 +113,7 @@ class NoticeService(
     private fun distinctKeys(command: NoticeCommand): List<String> {
         val keys = command.imageKeys.distinct()
         if (keys.size > MAX_IMAGES) throw BusinessException(ContentResult.TOO_MANY_NOTICE_IMAGES)
+
         return keys
     }
 
@@ -111,6 +132,7 @@ class NoticeService(
     private fun toView(entity: NoticeEntity) = entity.toView(noticeRepository.findImages(entity.id.value), storage)
 
     companion object {
+
         private const val MAX_IMAGES = 10
     }
 }

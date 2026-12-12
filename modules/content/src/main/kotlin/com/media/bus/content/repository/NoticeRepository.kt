@@ -22,7 +22,13 @@ import java.util.*
 class NoticeRepository {
 
     @Transactional(readOnly = true)
-    fun findPage(keyword: String?, searchType: NoticeSearchType, visibleOnly: Boolean, page: Int, size: Int): List<NoticeEntity> =
+    fun findPage(
+        keyword: String?,
+        searchType: NoticeSearchType,
+        visibleOnly: Boolean,
+        page: Int,
+        size: Int,
+    ): List<NoticeEntity> =
         NoticeTable.selectAll()
             .where { predicate(keyword, searchType, visibleOnly) }
             .orderBy(
@@ -35,7 +41,11 @@ class NoticeRepository {
             .map { NoticeEntity.wrapRow(it) }
 
     @Transactional(readOnly = true)
-    fun count(keyword: String?, searchType: NoticeSearchType, visibleOnly: Boolean): Long =
+    fun count(
+        keyword: String?,
+        searchType: NoticeSearchType,
+        visibleOnly: Boolean,
+    ): Long =
         NoticeTable.selectAll().where { predicate(keyword, searchType, visibleOnly) }.count()
 
     @Transactional(readOnly = true)
@@ -61,7 +71,11 @@ class NoticeRepository {
         NoticeTable.update({ NoticeTable.id eq id }) { it[viewCount] = viewCount + 1 }
     }
 
-    private fun predicate(keyword: String?, searchType: NoticeSearchType, visibleOnly: Boolean): Op<Boolean> {
+    private fun predicate(
+        keyword: String?,
+        searchType: NoticeSearchType,
+        visibleOnly: Boolean,
+    ): Op<Boolean> {
         val conditions = mutableListOf<Op<Boolean>>()
         keyword?.let {
             val pattern = "%${ContentQueries.escapeLike(it)}%"
@@ -71,6 +85,7 @@ class NoticeRepository {
             }
         }
         if (visibleOnly) conditions += NoticeTable.visible eq true
+
         return conditions.reduceOrNull { acc, op -> acc and op } ?: Op.TRUE
     }
 }

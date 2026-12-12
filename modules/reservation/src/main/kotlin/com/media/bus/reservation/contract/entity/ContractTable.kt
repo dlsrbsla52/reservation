@@ -8,6 +8,7 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /** 계약 테이블 정의 */
 object ContractTable : DateBaseTable("reservation.contract") {
+
     val stopId = javaUUID("stop_id").index("idx_contract_stop_id")
     val slotNo = short("slot_no").default(StopSlot.DEFAULT_NO)
     val previousContractId = javaUUID("previous_contract_id").nullable()

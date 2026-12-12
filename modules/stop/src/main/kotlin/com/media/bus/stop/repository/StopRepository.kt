@@ -40,6 +40,7 @@ class StopRepository {
     @Transactional(readOnly = true)
     fun findByIdIn(pks: Collection<UUID>): List<StopEntity> {
         if (pks.isEmpty()) return emptyList()
+
         return StopEntity.find { StopTable.id inList pks.toList() }.toList()
     }
 
@@ -51,6 +52,7 @@ class StopRepository {
             conditions += (StopTable.stopName like pattern) or (StopTable.stopId like pattern) or (StopTable.arsNo like pattern)
         }
         stopsType?.let { conditions += StopTable.stopsType eq it }
+
         return conditions.reduceOrNull { acc, op -> acc and op } ?: Op.TRUE
     }
 
@@ -61,7 +63,12 @@ class StopRepository {
 
     /** 목록 조건에 맞는 정류소를 페이지네이션으로 조회 (이름 오름차순). */
     @Transactional(readOnly = true)
-    fun findListPaged(keyword: String?, stopsType: StopType?, page: Int, size: Int): List<StopEntity> =
+    fun findListPaged(
+        keyword: String?,
+        stopsType: StopType?,
+        page: Int,
+        size: Int,
+    ): List<StopEntity> =
         StopTable.selectAll()
             .where { listPredicate(keyword, stopsType) }
             .orderBy(StopTable.stopName to SortOrder.ASC)
@@ -70,6 +77,7 @@ class StopRepository {
             .map { StopEntity.wrapRow(it) }
 
     companion object {
+
         const val MAX_NAME_RESULTS = 100
 
         /** PostgreSQL의 기본 LIKE 이스케이프 문자부터 처리하여 리터럴 접두·부분 검색을 보장한다. */

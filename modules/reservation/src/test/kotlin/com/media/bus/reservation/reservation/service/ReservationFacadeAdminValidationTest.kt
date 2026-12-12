@@ -28,7 +28,11 @@ class ReservationFacadeAdminValidationTest {
     private val stopHoldGate = mockk<StopHoldGate>(relaxUnitFun = true)
     private val facade = ReservationFacade(stopResolutionService, reservationService, stopHoldGate)
 
-    private fun completeRequest(contractName: String = "계약", payAmount: BigDecimal? = null, note: String? = null) =
+    private fun completeRequest(
+        contractName: String = "계약",
+        payAmount: BigDecimal? = null,
+        note: String? = null,
+    ) =
         CompleteToContractRequest(
             contractName = contractName,
             totalAmount = BigDecimal("1000"),

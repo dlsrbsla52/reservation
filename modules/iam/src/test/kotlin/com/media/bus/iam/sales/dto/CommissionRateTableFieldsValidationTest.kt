@@ -14,7 +14,14 @@ class CommissionRateTableFieldsValidationTest {
     @Test
     fun `단건 요율표 요청과 묶음의 요율표 칸은 같은 범위 검증을 받는다`() {
         val single = CreateCommissionRateTableRequest(
-            SellerType.SALARIED, LocalDate.of(2030, 3, 15), BigDecimal("1.111"), BigDecimal("100.01"), -1, BigDecimal("-0.01"), false, null,
+            SellerType.SALARIED,
+            LocalDate.of(2030, 3, 15),
+            BigDecimal("1.111"),
+            BigDecimal("100.01"),
+            -1,
+            BigDecimal("-0.01"),
+            false,
+            null,
         )
         val bundled = CommissionRateTableValues(BigDecimal("1.111"), BigDecimal("100.01"), -1, BigDecimal("-0.01"), false)
 

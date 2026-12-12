@@ -99,7 +99,10 @@ class RequestBodyDeserializationTest {
 
     @Test
     fun `판매자 유형과 인센티브형 요율표 요청은 생략 가능한 칸을 빼도 읽힌다`() {
-        val sellerType = mapper.readValue("""{"sellerType":"INCENTIVE","effectiveFrom":"2031-01-10"}""", CreateSellerTypePeriodRequest::class.java)
+        val sellerType = mapper.readValue(
+            """{"sellerType":"INCENTIVE","effectiveFrom":"2031-01-10"}""",
+            CreateSellerTypePeriodRequest::class.java,
+        )
         val rateTable = mapper.readValue(
             """{"sellerType":"INCENTIVE","effectiveFrom":"2031-01-10","baseRate":1.11,"premiumRate":2.22}""",
             CreateCommissionRateTableRequest::class.java,
@@ -115,7 +118,10 @@ class RequestBodyDeserializationTest {
 
     @Test
     fun `요율 묶음 요청은 보내지 않은 판과 생략 가능한 칸을 null로 읽고 빈 할증 자치구 목록은 빈 목록으로 읽는다`() {
-        val districtsOnly = mapper.readValue("""{"effectiveFrom":"2031-01-10","premiumDistricts":[]}""", CreateCommissionPolicyVersionsRequest::class.java)
+        val districtsOnly = mapper.readValue(
+            """{"effectiveFrom":"2031-01-10","premiumDistricts":[]}""",
+            CreateCommissionPolicyVersionsRequest::class.java,
+        )
         val incentiveOnly = mapper.readValue(
             """{"effectiveFrom":"2031-01-10","incentive":{"baseRate":1.11,"premiumRate":2.22}}""",
             CreateCommissionPolicyVersionsRequest::class.java,
@@ -125,7 +131,13 @@ class RequestBodyDeserializationTest {
         assertThat(districtsOnly.premiumDistricts).isEmpty()
         assertThat(incentiveOnly.premiumDistricts).isNull()
         assertThat(incentiveOnly.incentive?.baseRate).isEqualByComparingTo("1.11")
-        assertThat(listOf(incentiveOnly.incentive?.lowTierCount, incentiveOnly.incentive?.lowTierRate, incentiveOnly.incentive?.premiumCountsTowardTier))
+        assertThat(
+            listOf(
+                incentiveOnly.incentive?.lowTierCount,
+                incentiveOnly.incentive?.lowTierRate,
+                incentiveOnly.incentive?.premiumCountsTowardTier,
+            ),
+        )
             .containsOnlyNulls()
     }
 
@@ -151,6 +163,7 @@ class RequestBodyDeserializationTest {
             val classifiers = listOf(parameter.type) + parameter.type.arguments.mapNotNull { it.type }
             classifiers.mapNotNull { it.classifier as? KClass<*> }.flatMap { nonNullDefaults(it, visited) }
         }
+
         return own + nested
     }
 }

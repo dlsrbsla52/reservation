@@ -38,7 +38,9 @@ data class MemberSearchResponse(
     @param:Schema(description = "가입일시")
     val createdAt: OffsetDateTime,
 ) {
+
     companion object {
+
         fun of(member: MemberEntity, memberType: MemberType): MemberSearchResponse =
             MemberSearchResponse(
                 memberId = member.id.value,

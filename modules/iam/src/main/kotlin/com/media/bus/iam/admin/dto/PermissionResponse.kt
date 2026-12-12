@@ -17,7 +17,9 @@ data class PermissionResponse(
     @param:Schema(description = "권한 전시명", example = "조회")
     val displayName: String,
 ) {
+
     companion object {
+
         fun of(entity: PermissionEntity): PermissionResponse =
             PermissionResponse(
                 id = entity.id.value,

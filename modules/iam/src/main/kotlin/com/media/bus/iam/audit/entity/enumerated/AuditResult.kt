@@ -8,9 +8,11 @@ enum class AuditResult(
     override val displayName: String,
 ) : BaseEnum {
     SUCCESS("성공"),
-    FAILURE("실패");
+    FAILURE("실패"),
+    ;
 
     companion object {
+
         fun fromName(name: String): AuditResult? = BaseEnum.fromName<AuditResult>(name)
     }
 }

@@ -20,6 +20,7 @@ class RegionRepository {
         var condition: Op<Boolean> = RegionTable.active eq true
         level?.let { condition = condition and (RegionTable.level eq it) }
         parentCode?.let { condition = condition and (RegionTable.parentCode eq it) }
+
         return RegionEntity.find { condition }.orderBy(RegionTable.id to SortOrder.ASC).toList()
     }
 
@@ -29,6 +30,7 @@ class RegionRepository {
     /** 코드들로 지역을 한 번에 찾는다(사용 안 함 포함). 없는 코드는 빠진다 */
     fun findByCodes(codes: Collection<String>): List<RegionEntity> {
         if (codes.isEmpty()) return emptyList()
+
         return RegionEntity.find { RegionTable.id inList codes.map { EntityID(it, RegionTable) } }.toList()
     }
 

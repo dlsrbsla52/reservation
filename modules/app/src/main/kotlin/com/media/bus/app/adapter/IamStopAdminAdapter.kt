@@ -40,10 +40,16 @@ class IamStopAdminAdapter(
 
     override fun getStopsByPks(pks: Collection<UUID>): List<StopInfo> {
         if (pks.isEmpty()) return emptyList()
+
         return callProvider { stopService.getBusStopsByIds(pks).map(::toStopInfo) }
     }
 
-    override fun getStopPage(page: Int, size: Int, keyword: String?, stopsType: String?): PageResult<StopInfo> =
+    override fun getStopPage(
+        page: Int,
+        size: Int,
+        keyword: String?,
+        stopsType: String?,
+    ): PageResult<StopInfo> =
         callProvider {
             val result = stopService.getBusStopPage(page, size, keyword, stopsType)
             PageResult(
@@ -57,10 +63,18 @@ class IamStopAdminAdapter(
     override fun getStopPrice(stopId: UUID): StopPriceInfo? =
         callProvider { stopPriceService.getPrice(stopId)?.let(::toPriceInfo) }
 
-    override fun createStopPrice(stopId: UUID, unitPrice: BigDecimal, registeredById: UUID): StopPriceInfo =
+    override fun createStopPrice(
+        stopId: UUID,
+        unitPrice: BigDecimal,
+        registeredById: UUID,
+    ): StopPriceInfo =
         callProvider { toPriceInfo(stopPriceService.createPrice(stopId, unitPrice, registeredById)) }
 
-    override fun updateStopPrice(stopId: UUID, unitPrice: BigDecimal, changedById: UUID): StopPriceInfo =
+    override fun updateStopPrice(
+        stopId: UUID,
+        unitPrice: BigDecimal,
+        changedById: UUID,
+    ): StopPriceInfo =
         callProvider { toPriceInfo(stopPriceService.updatePrice(stopId, unitPrice, changedById)) }
 
     override fun deleteStopPrice(stopId: UUID, changedById: UUID) =
@@ -122,6 +136,7 @@ class IamStopAdminAdapter(
 
     override fun getRegionsByCodes(codes: Collection<String>): List<RegionInfo> {
         if (codes.isEmpty()) return emptyList()
+
         return callProvider { regionService.findByCodes(codes).map(::toRegionInfo) }
     }
 

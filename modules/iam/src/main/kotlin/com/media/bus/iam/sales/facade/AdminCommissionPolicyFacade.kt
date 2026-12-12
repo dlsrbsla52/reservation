@@ -34,6 +34,7 @@ class AdminCommissionPolicyFacade(
         change.incentive?.let { auditRateTable(adminId, it) }
         change.salaried?.let { auditRateTable(adminId, it) }
         change.premiumDistricts?.let { auditPremiumDistrict(adminId, it) }
+
         return CommissionPolicyVersionsResponse(
             effectiveFrom = change.effectiveFrom,
             incentive = change.incentive?.after,
@@ -49,24 +50,41 @@ class AdminCommissionPolicyFacade(
 
     fun findAgencyRates(agencyId: UUID): List<SalesAgencyRateResponse> = commissionRateService.findAgencyRates(agencyId)
 
-    fun createAgencyRate(adminId: UUID, agencyId: UUID, request: CreateSalesAgencyRateRequest): SalesAgencyRateResponse {
+    fun createAgencyRate(
+        adminId: UUID,
+        agencyId: UUID,
+        request: CreateSalesAgencyRateRequest,
+    ): SalesAgencyRateResponse {
         val change = commissionRateService.createAgencyRate(agencyId, request, adminId)
         val created = change.after
         auditLogService.adminAction(
-            adminId, AuditAction.SALES_AGENCY_RATE_CREATE, AuditTargetType.SALES_AGENCY_RATE, created.id,
-            *agencyRateValues(created), SUPERSEDED_ID to change.before?.id?.toString(),
+            adminId,
+            AuditAction.SALES_AGENCY_RATE_CREATE,
+            AuditTargetType.SALES_AGENCY_RATE,
+            created.id,
+            *agencyRateValues(created),
+            SUPERSEDED_ID to change.before?.id?.toString(),
         )
+
         return created
     }
 
     private fun auditRateTable(adminId: UUID, change: Change<CommissionRateTableResponse>) = auditLogService.adminAction(
-        adminId, AuditAction.COMMISSION_RATE_TABLE_CREATE, AuditTargetType.COMMISSION_RATE_TABLE, change.after.id,
-        *rateTableValues(change.after), SUPERSEDED_ID to change.before?.id?.toString(),
+        adminId,
+        AuditAction.COMMISSION_RATE_TABLE_CREATE,
+        AuditTargetType.COMMISSION_RATE_TABLE,
+        change.after.id,
+        *rateTableValues(change.after),
+        SUPERSEDED_ID to change.before?.id?.toString(),
     )
 
     private fun auditPremiumDistrict(adminId: UUID, change: Change<PremiumDistrictVersionResponse>) = auditLogService.adminAction(
-        adminId, AuditAction.COMMISSION_PREMIUM_DISTRICT_CREATE, AuditTargetType.COMMISSION_PREMIUM_DISTRICT, change.after.id,
-        *premiumDistrictValues(change.after), SUPERSEDED_ID to change.before?.id?.toString(),
+        adminId,
+        AuditAction.COMMISSION_PREMIUM_DISTRICT_CREATE,
+        AuditTargetType.COMMISSION_PREMIUM_DISTRICT,
+        change.after.id,
+        *premiumDistrictValues(change.after),
+        SUPERSEDED_ID to change.before?.id?.toString(),
     )
 
     private fun rateTableValues(table: CommissionRateTableResponse): Array<Pair<String, Any?>> = arrayOf(
@@ -97,6 +115,7 @@ class AdminCommissionPolicyFacade(
     )
 
     private companion object {
+
         const val SUPERSEDED_ID = "supersededId"
     }
 }

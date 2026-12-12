@@ -13,6 +13,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class ContentStorageTest {
+
     private val properties = ContentStorageProperties(
         endpoint = "http://localhost:9000",
         bucket = "bus-content",

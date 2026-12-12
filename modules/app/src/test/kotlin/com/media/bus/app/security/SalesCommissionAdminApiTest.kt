@@ -99,18 +99,25 @@ class SalesCommissionAdminApiTest {
         val login = logInAdmin(MemberType.ADMIN_MASTER)
         val date = futureDate()
 
-        val missingBase = call("POST", "/commission/rate-table", login, """{"sellerType":"INCENTIVE","effectiveFrom":"$date","premiumRate":2.22}""")
+        val missingBase =
+            call("POST", "/commission/rate-table", login, """{"sellerType":"INCENTIVE","effectiveFrom":"$date","premiumRate":2.22}""")
         val salariedWithoutTier = call(
-            "POST", "/commission/rate-table", login,
+            "POST",
+            "/commission/rate-table",
+            login,
             """{"sellerType":"SALARIED","effectiveFrom":"$date","baseRate":1.11,"premiumRate":2.22,"lowTierCount":2}""",
         )
         val incentiveWithTier = call(
-            "POST", "/commission/rate-table", login,
+            "POST",
+            "/commission/rate-table",
+            login,
             """{"sellerType":"INCENTIVE","effectiveFrom":"$date","baseRate":1.11,"premiumRate":2.22,"lowTierRate":0.5}""",
         )
         val past = call("POST", "/commission/rate-table", login, incentiveBody(monthStart().minusDays(1)))
         val tooPrecise = call(
-            "POST", "/commission/rate-table", login,
+            "POST",
+            "/commission/rate-table",
+            login,
             """{"sellerType":"INCENTIVE","effectiveFrom":"$date","baseRate":1.111,"premiumRate":2.22}""",
         )
 
@@ -153,9 +160,13 @@ class SalesCommissionAdminApiTest {
     fun `없는 대행사와 관리자가 아닌 회원은 거절한다`() {
         val login = logInAdmin(MemberType.ADMIN_MASTER)
 
-        val agencyRate = call("POST", "/commission/agency/${UUID.randomUUID()}/rate", login, """{"rate":1.11,"effectiveFrom":"${futureDate()}"}""")
+        val agencyRate =
+            call("POST", "/commission/agency/${UUID.randomUUID()}/rate", login, """{"rate":1.11,"effectiveFrom":"${futureDate()}"}""")
         val sellerType = call(
-            "POST", "/sales/seller/${UUID.randomUUID()}/type", login, """{"sellerType":"INCENTIVE","effectiveFrom":"${futureDate()}"}""",
+            "POST",
+            "/sales/seller/${UUID.randomUUID()}/type",
+            login,
+            """{"sellerType":"INCENTIVE","effectiveFrom":"${futureDate()}"}""",
         )
 
         val cancel = call("DELETE", "/sales/seller/${UUID.randomUUID()}/type/${UUID.randomUUID()}", login)
@@ -179,7 +190,9 @@ class SalesCommissionAdminApiTest {
         saveMember(MemberType.MEMBER, "$token-c")
         val login = logInAdmin(MemberType.ADMIN_MASTER)
         val start = futureDate()
-        val periodId = created(call("POST", "/sales/seller/$seller/type", login, """{"sellerType":"INCENTIVE","effectiveFrom":"$start"}""")).path("id").asString()
+        val periodId = created(
+            call("POST", "/sales/seller/$seller/type", login, """{"sellerType":"INCENTIVE","effectiveFrom":"$start"}"""),
+        ).path("id").asString()
 
         val on = rows(call("GET", "/sales/sellers?keyword=$token&date=$start", login))
         val before = rows(call("GET", "/sales/sellers?keyword=$token&date=${start.minusDays(1)}", login))
@@ -220,10 +233,15 @@ class SalesCommissionAdminApiTest {
         val date = futureDate()
 
         val one = created(call("POST", "/commission/policy-versions", login, """{"effectiveFrom":"$date","premiumDistricts":[]}"""))
-        val two = created(call("POST", "/commission/policy-versions", login, """{"effectiveFrom":"$date","incentive":$INCENTIVE,"salaried":$SALARIED}"""))
+        val two =
+            created(
+                call("POST", "/commission/policy-versions", login, """{"effectiveFrom":"$date","incentive":$INCENTIVE,"salaried":$SALARIED}"""),
+            )
         val three = created(
             call(
-                "POST", "/commission/policy-versions", login,
+                "POST",
+                "/commission/policy-versions",
+                login,
                 """{"effectiveFrom":"$date","reason":"더미","incentive":$INCENTIVE,"salaried":$SALARIED,""" +
                     """"premiumDistricts":[{"sidoCode":"11","sigunguCode":"11110"}]}""",
             ),
@@ -248,18 +266,25 @@ class SalesCommissionAdminApiTest {
         val districts = """"premiumDistricts":[{"sidoCode":"11","sigunguCode":"11110"}]"""
 
         val salariedWithoutTier = call(
-            "POST", "/commission/policy-versions", login,
+            "POST",
+            "/commission/policy-versions",
+            login,
             """{"effectiveFrom":"$date","incentive":$INCENTIVE,"salaried":{"baseRate":1.11,"premiumRate":2.22},$districts}""",
         )
         val tooPrecise = call(
-            "POST", "/commission/policy-versions", login,
+            "POST",
+            "/commission/policy-versions",
+            login,
             """{"effectiveFrom":"$date","incentive":{"baseRate":1.111,"premiumRate":2.22},"salaried":$SALARIED,$districts}""",
         )
         val duplicated = call(
-            "POST", "/commission/policy-versions", login,
+            "POST",
+            "/commission/policy-versions",
+            login,
             """{"effectiveFrom":"$date","incentive":$INCENTIVE,"premiumDistricts":[{"sidoCode":"11","sigunguCode":"11110"},{"sidoCode":"11","sigunguCode":"11110 "}]}""",
         )
-        val past = call("POST", "/commission/policy-versions", login, """{"effectiveFrom":"${monthStart().minusDays(1)}","incentive":$INCENTIVE}""")
+        val past =
+            call("POST", "/commission/policy-versions", login, """{"effectiveFrom":"${monthStart().minusDays(1)}","incentive":$INCENTIVE}""")
 
         assertThat(listOf(salariedWithoutTier, tooPrecise, duplicated, past).map { it.statusCode() to code(it) })
             .containsExactly(400 to "A0041", 400 to "00260", 400 to "A0043", 400 to "A0040")
@@ -281,7 +306,11 @@ class SalesCommissionAdminApiTest {
         assertThat(sido).containsExactly("11", "41")
         assertThat(regionCodes(seoul)).containsExactly("11110", "11140")
         val first = jsonMapper.readTree(seoul.body()).path("data")[0]
-        assertThat(listOf("code", "name", "level", "parentCode").map { first.path(it).asString() }).containsExactly("11110", "종로구", "SIGUNGU", "11")
+        assertThat(
+            listOf("code", "name", "level", "parentCode").map {
+                first.path(it).asString()
+            },
+        ).containsExactly("11110", "종로구", "SIGUNGU", "11")
         assertThat(first.has("active")).isFalse()
         assertThat(badLevel.statusCode() to code(badLevel)).isEqualTo(400 to "00260")
         assertThat(badParent.statusCode() to code(badParent)).isEqualTo(400 to "S0022")
@@ -302,11 +331,18 @@ class SalesCommissionAdminApiTest {
         val responses = invalid.flatMap { district ->
             listOf(
                 call("POST", "/commission/premium-district", login, """{"effectiveFrom":"$date","districts":[$district]}"""),
-                call("POST", "/commission/policy-versions", login, """{"effectiveFrom":"$date","incentive":$INCENTIVE,"premiumDistricts":[$district]}"""),
+                call(
+                    "POST",
+                    "/commission/policy-versions",
+                    login,
+                    """{"effectiveFrom":"$date","incentive":$INCENTIVE,"premiumDistricts":[$district]}""",
+                ),
             )
         }
         val accepted = call(
-            "POST", "/commission/premium-district", login,
+            "POST",
+            "/commission/premium-district",
+            login,
             """{"effectiveFrom":"$date","districts":[{"sidoCode":"41","sigunguCode":"41110"},{"sidoCode":"11","sigunguCode":"11140"}]}""",
         )
 
@@ -319,12 +355,14 @@ class SalesCommissionAdminApiTest {
     private fun regionCodes(response: HttpResponse<String>): List<String> {
         assertThat(response.statusCode()).describedAs(response.body()).isEqualTo(200)
         val data = jsonMapper.readTree(response.body()).path("data")
+
         return (0 until data.size()).map { data[it].path("code").asString() }
     }
 
     private fun rows(response: HttpResponse<String>): Map<String, JsonNode> {
         assertThat(response.statusCode()).describedAs(response.body()).isEqualTo(200)
         val items = jsonMapper.readTree(response.body()).path("data").path("items")
+
         return (0 until items.size()).associate { items[it].path("memberId").asString() to items[it] }
     }
 
@@ -342,11 +380,15 @@ class SalesCommissionAdminApiTest {
     private fun effectiveIncentiveId(login: Map<String, String>, date: String): String? {
         val response = call("GET", "/commission/rate-table/effective?date=$date", login)
         assertThat(response.statusCode()).describedAs(response.body()).isEqualTo(200)
-        return jsonMapper.readTree(response.body()).path("data").path("incentive").path("id").takeUnless { it.isMissingNode || it.isNull }?.asString()
+
+        return jsonMapper.readTree(response.body()).path("data").path("incentive").path("id").takeUnless {
+            it.isMissingNode || it.isNull
+        }?.asString()
     }
 
     private fun created(response: HttpResponse<String>): JsonNode {
         assertThat(response.statusCode()).describedAs(response.body()).isEqualTo(201)
+
         return jsonMapper.readTree(response.body()).path("data")
     }
 
@@ -363,16 +405,23 @@ class SalesCommissionAdminApiTest {
     )
 
     private companion object {
+
         const val INCENTIVE = """{"baseRate":1.11,"premiumRate":2.22}"""
         const val SALARIED = """{"baseRate":1.11,"premiumRate":2.22,"lowTierCount":2,"lowTierRate":0.5,"premiumCountsTowardTier":false}"""
     }
 
-    private fun call(method: String, path: String, login: Map<String, String>, body: String? = null): HttpResponse<String> {
+    private fun call(
+        method: String,
+        path: String,
+        login: Map<String, String>,
+        body: String? = null,
+    ): HttpResponse<String> {
         val publisher = body?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody()
         val request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port/api/v1/admin$path"))
             .header("Content-Type", "application/json")
             .method(method, publisher)
         login.forEach { (name, value) -> request.header(name, value) }
+
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString())
     }
 }

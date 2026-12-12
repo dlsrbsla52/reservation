@@ -6,6 +6,7 @@ import org.jetbrains.exposed.v1.core.java.javaUUID
 
 /** 대행사(파트너사) 테이블 */
 object SalesAgencyTable : DateBaseTable("auth.sales_agency") {
+
     val name = varchar("name", 100).uniqueIndex("uq_sales_agency_name")
     val status = enumerationByName<SalesAgencyStatus>("status", 20)
     val createdBy = javaUUID("created_by")

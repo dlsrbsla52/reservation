@@ -66,11 +66,13 @@ class CurrentMemberArgumentResolverTest {
 
     private fun param(methodName: String): MethodParameter {
         val method = DummyController::class.java.getMethod(methodName, MemberPrincipal::class.java)
+
         return MethodParameter(method, 0)
     }
 
     @Suppress("unused")
     class DummyController {
+
         fun required(@CurrentMember p: MemberPrincipal) {}
         fun optional(@CurrentMember(required = false) p: MemberPrincipal) {}
     }

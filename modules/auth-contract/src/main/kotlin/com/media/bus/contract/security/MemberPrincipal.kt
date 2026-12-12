@@ -31,6 +31,7 @@ data class MemberPrincipal(
     val passwordChangeRequired: Boolean = false,
     val passwordRevision: UUID = UUID(0, 0),
 ) {
+
     companion object {
 
         // ──────────────────────────────────────────────────────────────
@@ -72,6 +73,7 @@ data class MemberPrincipal(
      */
     fun hasPermission(permission: Permission): Boolean {
         if (permissions.contains(Permission.MANAGE)) return true
+
         return permissions.contains(permission)
     }
 

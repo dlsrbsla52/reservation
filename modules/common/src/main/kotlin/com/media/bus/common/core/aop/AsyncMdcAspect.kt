@@ -35,6 +35,7 @@ class AsyncMdcAspect {
         // TaskDecorator는 executor.execute() 호출 시점(= proceed() 내부)의 MDC를 캡처하므로
         // 호출 스레드에 MDC가 확실히 설정되어 있음을 보장한다
         MDC.setContextMap(callerMdc)
+
         return try {
             joinPoint.proceed()
         } finally {

@@ -50,6 +50,7 @@ class ThreadPoolConfig {
     @Bean("getForkJoinPoolExecutor")
     fun getForkJoinPoolExecutor(mdcTaskDecorator: TaskDecorator): Executor {
         val forkJoinPool = Executors.newWorkStealingPool()
+
         return Executor { runnable -> forkJoinPool.execute(mdcTaskDecorator.decorate(runnable)) }
     }
 
@@ -66,6 +67,7 @@ class ThreadPoolConfig {
     @Bean("IoBoundExecutor")
     fun getIoBoundExecutor(mdcTaskDecorator: TaskDecorator): Executor {
         val vtExecutor = Executors.newVirtualThreadPerTaskExecutor()
+
         return Executor { runnable -> vtExecutor.execute(mdcTaskDecorator.decorate(runnable)) }
     }
 }

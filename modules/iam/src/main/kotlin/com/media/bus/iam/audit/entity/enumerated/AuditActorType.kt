@@ -10,9 +10,11 @@ enum class AuditActorType(
     MEMBER("일반 회원"),
     ADMIN("관리자"),
     SYSTEM("시스템"),
-    ANONYMOUS("미인증");
+    ANONYMOUS("미인증"),
+    ;
 
     companion object {
+
         fun fromName(name: String): AuditActorType? = BaseEnum.fromName<AuditActorType>(name)
     }
 }

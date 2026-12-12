@@ -23,6 +23,7 @@ import java.util.*
 class ReservationController(
     private val facade: ReservationFacade,
 ) {
+
     @Authorize
     @Operation(
         summary = "예약 생성",
@@ -58,11 +59,9 @@ class ReservationController(
     @Authorize
     @Operation(summary = "예약 취소", description = "상담 전(PENDING) 단계에서만 예약을 취소할 수 있습니다.")
     @DeleteMapping("/{reservationId}")
-    fun cancelReservation(
-        @CurrentMember principal: MemberPrincipal,
-        @PathVariable reservationId: UUID,
-    ): ApiResponse<Unit?> {
+    fun cancelReservation(@CurrentMember principal: MemberPrincipal, @PathVariable reservationId: UUID): ApiResponse<Unit?> {
         facade.cancelReservation(principal, reservationId)
+
         return ApiResponse.success()
     }
 }

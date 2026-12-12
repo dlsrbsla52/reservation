@@ -47,6 +47,7 @@ class AuthMemberStore(
     fun findResettableMemberId(request: PasswordResetRequest): UUID? {
         val member = request.loginId?.let { memberRepository.findByLoginId(it) }
             ?: request.email?.let { memberRepository.findByEmail(it) }
+
         return member?.takeIf { it.status == MemberStatus.ACTIVE }?.id?.value
     }
 
@@ -55,6 +56,7 @@ class AuthMemberStore(
     fun createPrincipal(credential: MemberCredential, site: LoginSite): MemberPrincipal {
         val member = reload(credential, CommonResult.BAD_CREDENTIAL_FAIL)
         blockedReason(member.status)?.let { throw NoAuthenticationException(it) }
+
         return principalOf(member, site)
     }
 
@@ -62,9 +64,11 @@ class AuthMemberStore(
     @Transactional
     fun reactivate(credential: MemberCredential, site: LoginSite): MemberPrincipal {
         val member = reload(credential, CommonResult.BAD_CREDENTIAL_FAIL)
+
         if (member.status != MemberStatus.INACTIVE) {
             throw BusinessException(CommonResult.ACCOUNT_NOT_INACTIVE_FAIL)
         }
+
         val principal = principalOf(member, site)
 
         val previousStatus = member.status
@@ -76,6 +80,7 @@ class AuthMemberStore(
             reason = "사용자 본인 재활성화",
             changedBy = member,
         )
+
         return principal
     }
 
@@ -98,7 +103,11 @@ class AuthMemberStore(
 
     /** 회원을 저장한다. [onSaved]가 실패하면 가입도 취소된다. */
     @Transactional
-    fun register(request: RegisterRequest, encodedPassword: String, onSaved: (UUID) -> Unit): UUID {
+    fun register(
+        request: RegisterRequest,
+        encodedPassword: String,
+        onSaved: (UUID) -> Unit,
+    ): UUID {
         val member = MemberEntity.create(
             loginId = request.loginId,
             encodedPassword = encodedPassword,
@@ -114,6 +123,7 @@ class AuthMemberStore(
         MemberRoleEntity.create(member, role)
 
         onSaved(member.id.value)
+
         return member.id.value
     }
 
@@ -138,6 +148,7 @@ class AuthMemberStore(
     private fun principalOf(member: MemberEntity, site: LoginSite): MemberPrincipal {
         val memberType = roleResolutionService.resolveMemberType(member.id.value)
         validateLoginSite(memberType, site)
+
         return memberPrincipalService.create(member, memberType, site)
     }
 
@@ -161,6 +172,7 @@ class AuthMemberStore(
     private fun MemberEntity.toCredential() = MemberCredential(id.value, password)
 
     private companion object {
+
         const val SQLSTATE_UNIQUE_VIOLATION = "23505"
         const val EMAIL_CONSTRAINT = "uq_member_email"
     }

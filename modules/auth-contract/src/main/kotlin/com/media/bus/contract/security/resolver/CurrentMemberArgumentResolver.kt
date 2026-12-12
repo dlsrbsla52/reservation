@@ -22,8 +22,8 @@ import org.springframework.web.method.support.ModelAndViewContainer
 class CurrentMemberArgumentResolver : HandlerMethodArgumentResolver {
 
     override fun supportsParameter(parameter: MethodParameter): Boolean =
-        parameter.hasParameterAnnotation(CurrentMember::class.java)
-            && MemberPrincipal::class.java.isAssignableFrom(parameter.parameterType)
+        parameter.hasParameterAnnotation(CurrentMember::class.java) &&
+            MemberPrincipal::class.java.isAssignableFrom(parameter.parameterType)
 
     override fun resolveArgument(
         parameter: MethodParameter,
@@ -36,9 +36,11 @@ class CurrentMemberArgumentResolver : HandlerMethodArgumentResolver {
 
         if (principal == null) {
             val annotation = parameter.getParameterAnnotation(CurrentMember::class.java)
+
             if (annotation != null && annotation.required) {
                 throw NoAuthenticationException()
             }
+
             return null
         }
 

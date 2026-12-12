@@ -25,7 +25,9 @@ import java.time.ZoneId
 /** 브라우저 직접 업로드용 presigned URL 발급과 객체 확인·삭제 */
 @Component
 @EnableConfigurationProperties(ContentStorageProperties::class)
-class ContentStorage(private val properties: ContentStorageProperties) {
+class ContentStorage(
+    private val properties: ContentStorageProperties,
+) {
 
     private val log = LoggerFactory.getLogger(ContentStorage::class.java)
 
@@ -39,7 +41,11 @@ class ContentStorage(private val properties: ContentStorageProperties) {
         get() = properties.maxUploadBytes
 
     /** 정해진 형식·크기로만 올릴 수 있는 PUT URL을 발급한다. */
-    fun presignUpload(key: String, contentType: String, contentLength: Long): PresignedUpload {
+    fun presignUpload(
+        key: String,
+        contentType: String,
+        contentLength: Long,
+    ): PresignedUpload {
         requireConfigured()
         val put = PutObjectRequest.builder()
             .bucket(properties.bucket)
@@ -55,6 +61,7 @@ class ContentStorage(private val properties: ContentStorageProperties) {
                     .build(),
             )
         }
+
         return PresignedUpload(
             url = presigned.url().toString(),
             headers = mapOf("Content-Type" to contentType),
@@ -65,6 +72,7 @@ class ContentStorage(private val properties: ContentStorageProperties) {
     /** 객체가 저장소에 있는지 확인한다. */
     fun exists(key: String): Boolean {
         requireConfigured()
+
         return try {
             client.headObject(HeadObjectRequest.builder().bucket(properties.bucket).key(key).build())
             true
@@ -85,6 +93,7 @@ class ContentStorage(private val properties: ContentStorageProperties) {
     fun deleteAfterCommit(keys: Collection<String>) {
         val targets = keys.filter { it.isNotBlank() }.distinct()
         if (targets.isEmpty()) return
+
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(
                 object : TransactionSynchronization {
@@ -106,6 +115,7 @@ class ContentStorage(private val properties: ContentStorageProperties) {
 
     internal open fun deleteNow(keys: List<String>) {
         if (!properties.configured) return
+
         try {
             val response = client.deleteObjects(
                 DeleteObjectsRequest.builder()

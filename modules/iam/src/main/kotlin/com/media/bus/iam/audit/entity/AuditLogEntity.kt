@@ -11,7 +11,9 @@ import java.time.ZoneId
 import java.util.*
 
 /** 감사 로그 Exposed DAO 엔티티 */
-class AuditLogEntity(id: EntityID<UUID>) : BaseEntity(id) {
+class AuditLogEntity(
+    id: EntityID<UUID>,
+) : BaseEntity(id) {
 
     companion object : UUIDEntityClass<AuditLogEntity>(AuditLogTable) {
 

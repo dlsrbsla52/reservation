@@ -51,7 +51,9 @@ data class PortfolioResponse(
     val imageUrl: String,
     val thumbnailUrl: String,
 ) {
+
     companion object {
+
         fun of(view: PortfolioView) = PortfolioResponse(
             id = view.id,
             title = view.title,

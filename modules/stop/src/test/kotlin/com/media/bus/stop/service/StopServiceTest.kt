@@ -150,26 +150,41 @@ class StopServiceTest {
 
     @Test
     fun `검색 기준은 pk 다음 stopId 다음 arsNo 다음 stopName 순으로 고른다`() {
-        assertThat(StopSearchCriteria.of(pk = null, stopId = "110000669", arsNo = "11833", stopName = "중계역")).isEqualTo(StopSearchCriteria.ByStopId("110000669"))
-        assertThat(StopSearchCriteria.of(pk = null, stopId = null, arsNo = "11833", stopName = "중계역")).isEqualTo(StopSearchCriteria.ByArsNo("11833"))
-        assertThat(StopSearchCriteria.of(pk = null, stopId = null, arsNo = null, stopName = "중계역")).isEqualTo(StopSearchCriteria.ByStopName("중계역"))
+        assertThat(
+            StopSearchCriteria.of(pk = null, stopId = "110000669", arsNo = "11833", stopName = "중계역"),
+        ).isEqualTo(StopSearchCriteria.ByStopId("110000669"))
+        assertThat(
+            StopSearchCriteria.of(pk = null, stopId = null, arsNo = "11833", stopName = "중계역"),
+        ).isEqualTo(StopSearchCriteria.ByArsNo("11833"))
+        assertThat(
+            StopSearchCriteria.of(pk = null, stopId = null, arsNo = null, stopName = "중계역"),
+        ).isEqualTo(StopSearchCriteria.ByStopName("중계역"))
     }
 
     @Test
     fun `9자리가 아닌 stopId 와 5자리가 아닌 arsNo 로는 조회하지 않고 400 을 던진다`() {
         listOf("11833", "1100006690", "11000066a", "").forEach { stopId ->
-            val ex = org.junit.jupiter.api.assertThrows<BusinessException> { StopSearchCriteria.of(pk = null, stopId = stopId, arsNo = null, stopName = null) }
+            val ex = org.junit.jupiter.api.assertThrows<BusinessException> {
+                StopSearchCriteria.of(pk = null, stopId = stopId, arsNo = null, stopName = null)
+            }
             assertThat(ex.result).isEqualTo(StopResult.INVALID_STANDARD_STOP_ID)
         }
         listOf("110000669", "1183", "1183a").forEach { arsNo ->
-            val ex = org.junit.jupiter.api.assertThrows<BusinessException> { StopSearchCriteria.of(pk = null, stopId = null, arsNo = arsNo, stopName = null) }
+            val ex = org.junit.jupiter.api.assertThrows<BusinessException> {
+                StopSearchCriteria.of(pk = null, stopId = null, arsNo = arsNo, stopName = null)
+            }
             assertThat(ex.result).isEqualTo(StopResult.INVALID_ARS_NO)
         }
     }
 
     /** DB 없이 `BusStopResponse.of` 변환에 필요한 필드만 채운 StopEntity 스텁을 만든다. */
-    private fun stopEntity(stopId: String, stopName: String, arsNo: String? = "11833"): StopEntity {
+    private fun stopEntity(
+        stopId: String,
+        stopName: String,
+        arsNo: String? = "11833",
+    ): StopEntity {
         val now = OffsetDateTime.now()
+
         return mockk<StopEntity> {
             every { id } returns EntityID(UUID.randomUUID(), StopTable)
             every { this@mockk.stopId } returns stopId
@@ -187,7 +202,9 @@ class StopServiceTest {
     fun `정류소 이름이 비어 있으면 직접 기준 생성도 거부한다`() {
         listOf("", " ", "x".repeat(201)).forEach { name ->
             org.junit.jupiter.api.assertThrows<BusinessException> { StopSearchCriteria.ByStopName(name) }
-            org.junit.jupiter.api.assertThrows<BusinessException> { StopSearchCriteria.of(pk = null, stopId = null, arsNo = null, stopName = name) }
+            org.junit.jupiter.api.assertThrows<BusinessException> {
+                StopSearchCriteria.of(pk = null, stopId = null, arsNo = null, stopName = name)
+            }
         }
     }
 

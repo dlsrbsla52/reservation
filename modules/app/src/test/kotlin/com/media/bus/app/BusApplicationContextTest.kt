@@ -77,9 +77,14 @@ class BusApplicationContextTest {
 
     private val http = HttpClient.newHttpClient()
 
-    private fun get(port: Int, path: String, headers: Map<String, String> = emptyMap()): HttpResponse<String> {
+    private fun get(
+        port: Int,
+        path: String,
+        headers: Map<String, String> = emptyMap(),
+    ): HttpResponse<String> {
         val request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$path")).GET()
         headers.forEach { (name, value) -> request.header(name, value) }
+
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString())
     }
 

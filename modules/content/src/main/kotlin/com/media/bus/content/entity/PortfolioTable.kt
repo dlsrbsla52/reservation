@@ -5,6 +5,7 @@ import com.media.bus.content.entity.enums.PortfolioCategory
 
 /** 포트폴리오 테이블 정의 */
 object PortfolioTable : DateBaseTable("content.portfolio") {
+
     val title = varchar("title", 100)
     val category = enumerationByName<PortfolioCategory>("category", 20)
     val description = varchar("description", 500).nullable()

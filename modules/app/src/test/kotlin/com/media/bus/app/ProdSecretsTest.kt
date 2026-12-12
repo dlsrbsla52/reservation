@@ -41,8 +41,12 @@ class ProdSecretsTest {
     @Test
     fun `운영 프로필은 Secrets Manager의 값을 쓴다`() {
         givenSecret(
-            "DB_HOST" to "db.internal", "DB_PASSWORD" to "db-secret", "REDIS_PASSWORD" to "redis-secret",
-            "DB_OWNER_USERNAME" to "owner", "DB_OWNER_PASSWORD" to "owner-secret", "iam.rate-limit.login-ip.count" to "0",
+            "DB_HOST" to "db.internal",
+            "DB_PASSWORD" to "db-secret",
+            "REDIS_PASSWORD" to "redis-secret",
+            "DB_OWNER_USERNAME" to "owner",
+            "DB_OWNER_PASSWORD" to "owner-secret",
+            "iam.rate-limit.login-ip.count" to "0",
         )
 
         run("prod").use {

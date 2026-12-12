@@ -75,7 +75,11 @@ object ApiPathPolicy {
         startsSession(method, path) || !(isPublic(method, path) || isApiDoc(path))
 
     /** 이 사이트에서 부를 수 있는 API인지 확인한다. 두 사이트가 함께 쓰는 API는 모두 허용한다. */
-    fun isSiteAllowed(method: String, path: String, site: LoginSite): Boolean = when {
+    fun isSiteAllowed(
+        method: String,
+        path: String,
+        site: LoginSite,
+    ): Boolean = when {
         isAdmin(path) || matchesPrefix(path, ADMIN_AUTH_PREFIX) -> site == LoginSite.ADMIN
         startsSession(method, path) -> site == LoginSite.USER
         else -> true

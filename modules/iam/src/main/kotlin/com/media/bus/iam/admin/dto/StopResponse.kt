@@ -36,7 +36,9 @@ data class StopResponse(
     )
     val unitPrice: BigDecimal?,
 ) {
+
     companion object {
+
         fun of(info: StopInfo): StopResponse = StopResponse(
             id = info.id,
             stopId = info.stopId,

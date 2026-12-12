@@ -34,27 +34,39 @@ class SalesAgencyService(
     @Transactional
     fun create(name: String, adminId: UUID): SalesAgencyResponse {
         val trimmed = name.trim()
+
         if (salesAgencyRepository.existsByName(trimmed)) {
             throw BusinessException(AuthResult.SALES_AGENCY_NAME_DUPLICATED)
         }
+
         val created = SalesAgencyEntity.create(trimmed, adminId)
         flushName()
+
         return SalesAgencyResponse.from(created)
     }
 
     /** 대행사 행을 잠그고 이름·거래 상태를 바꾼 뒤 전후 값을 돌려준다 */
     @Transactional
-    fun update(agencyId: UUID, name: String, status: SalesAgencyStatus, adminId: UUID): Change<SalesAgencyResponse> {
+    fun update(
+        agencyId: UUID,
+        name: String,
+        status: SalesAgencyStatus,
+        adminId: UUID,
+    ): Change<SalesAgencyResponse> {
         val agency = salesAgencyRepository.findByIdForUpdate(agencyId) ?: throw BusinessException(AuthResult.SALES_AGENCY_NOT_FOUND)
         val trimmed = name.trim()
+
         if (salesAgencyRepository.existsByName(trimmed, excludeId = agencyId)) {
             throw BusinessException(AuthResult.SALES_AGENCY_NAME_DUPLICATED)
         }
+
         val before = SalesAgencyResponse.from(agency)
+
         if (before.name != trimmed || before.status != status) {
             agency.change(trimmed, status, adminId)
             flushName()
         }
+
         return Change(before = before, after = SalesAgencyResponse.from(agency))
     }
 
@@ -69,6 +81,7 @@ class SalesAgencyService(
     }
 
     private companion object {
+
         const val SQLSTATE_UNIQUE_VIOLATION = "23505"
     }
 }

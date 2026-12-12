@@ -5,14 +5,6 @@
 
 Base package: `com.media.bus.campaign`
 
-## Build
-
-```bash
-./gradlew :modules:campaign:test
-./gradlew :modules:campaign:busLint
-./gradlew :modules:app:bootRun --args='--spring.profiles.active=local'   # 실행은 app 모듈
-```
-
 ## 의존
 
 - `modules/common`(저장소 클라이언트 `ObjectStorageClientFactory`, 예외·결과 코드), `modules/auth-contract`만 쓴다.

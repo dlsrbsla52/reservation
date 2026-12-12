@@ -2,6 +2,7 @@ package com.media.bus.app.security
 
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.app.web.RedisAuditMockTestConfig
+import com.media.bus.app.web.answerAsEmptyRedis
 import com.media.bus.app.web.logIn
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.security.LoginSite
@@ -57,7 +58,7 @@ class MemberAccountProtectionTest {
 
     private val http = HttpClient.newHttpClient()
 
-    private val valueOps = mockk<ValueOperations<String, String>>(relaxed = true)
+    private val valueOps = mockk<ValueOperations<String, String>>(relaxUnitFun = true)
 
     private lateinit var memberId: UUID
     private lateinit var loginId: String
@@ -66,7 +67,9 @@ class MemberAccountProtectionTest {
     @BeforeEach
     fun setUp() {
         clearMocks(redisTemplate)
+        redisTemplate.answerAsEmptyRedis()
         every { redisTemplate.opsForValue() } returns valueOps
+        every { valueOps.get(any()) } returns null
 
         loginId = "user_${UUID.randomUUID().toString().take(8)}"
         email = "$loginId@example.com"
@@ -87,12 +90,18 @@ class MemberAccountProtectionTest {
 
     private fun savedStatus(): MemberStatus = inTransaction { MemberEntity[memberId].status }
 
-    private fun send(method: String, path: String, body: String? = null, headers: Map<String, String> = emptyMap()): HttpResponse<String> {
+    private fun send(
+        method: String,
+        path: String,
+        body: String? = null,
+        headers: Map<String, String> = emptyMap(),
+    ): HttpResponse<String> {
         val publisher = body?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody()
         val request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$path"))
             .header("Content-Type", "application/json")
             .method(method, publisher)
         headers.forEach { (name, value) -> request.header(name, value) }
+
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString())
     }
 
@@ -204,6 +213,7 @@ class MemberAccountProtectionTest {
     }
 
     private companion object {
+
         const val OLD_PHONE = "01012345678"
         const val NEW_PHONE = "01099998888"
     }

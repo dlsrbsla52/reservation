@@ -38,11 +38,13 @@ class AuthService(
     private val passwordResetValidator: PasswordResetValidator,
     private val auditLogService: AuditLogService,
 ) {
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     private val loginIdHashSalt = UUID.randomUUID()
 
     companion object {
+
         private const val EMAIL_VERIFY_KEY_PREFIX = "email-verify:"
         private val EMAIL_VERIFY_TTL = Duration.ofHours(24)
 
@@ -69,7 +71,11 @@ class AuthService(
     }
 
     /** 아이디와 비밀번호를 확인하고 로그인할 회원의 인증 정보를 돌려준다. */
-    fun login(request: LoginRequest, site: LoginSite, clientIp: String?): MemberPrincipal =
+    fun login(
+        request: LoginRequest,
+        site: LoginSite,
+        clientIp: String?,
+    ): MemberPrincipal =
         authenticate(request, clientIp, AuditAction.LOGIN) { authMemberStore.createPrincipal(it, site) }
 
     /** 비밀번호를 확인한 뒤 [onMatched]를 실행한다. 실패하면 사유를 감사 로그에 남기고, 호출 한도를 넘은 시도는 남기지 않는다. */
@@ -90,11 +96,17 @@ class AuthService(
             throw e
         }
         authRateLimiter.clearLogin(request.loginId)
+
         return principal
     }
 
     /** 아이디 칸에 비밀번호를 넣는 실수가 있으므로 입력한 아이디는 원문으로 남기지 않는다. */
-    private fun auditLoginFailure(action: String, loginId: String, memberId: UUID?, reason: Result) = auditLogService.failure(
+    private fun auditLoginFailure(
+        action: String,
+        loginId: String,
+        memberId: UUID?,
+        reason: Result,
+    ) = auditLogService.failure(
         actorId = null,
         actorType = AuditActorType.ANONYMOUS,
         action = action,
@@ -133,6 +145,7 @@ class AuthService(
         if (!passwordVerifier.matches(request.password, credential.passwordHash)) {
             throw NoAuthenticationException(CommonResult.AUTHENTICATION_FAIL)
         }
+
         authRateLimiter.clearPassword(id)
 
         redisTemplate.opsForValue().set(
@@ -147,6 +160,7 @@ class AuthService(
     /** 2차 본인 인증 완료 여부를 확인한다. */
     fun checkVerified(memberId: String) {
         val verified = redisTemplate.opsForValue().get(MEMBER_VERIFY_KEY_PREFIX + memberId)
+
         if (verified == null) {
             throw NoAuthenticationException(AuthResult.VERIFY_REQUIRED)
         }
@@ -163,8 +177,10 @@ class AuthService(
         authRateLimiter.checkPasswordResetRequest(clientIp, request)
 
         val memberId = authMemberStore.findResettableMemberId(request)
+
         if (memberId == null || !authRateLimiter.allowPasswordResetMail(memberId)) {
             log.debug("[AuthService.requestPasswordReset] 회원이 없거나 비활성 상태이거나 요청이 많음. 조용히 반환.")
+
             return
         }
 
@@ -247,7 +263,11 @@ class AuthService(
     }
 
     /** 사용자가 스스로 비활성화(INACTIVE)한 계정을 다시 활성화한다. */
-    fun reactivate(request: LoginRequest, site: LoginSite, clientIp: String?): MemberPrincipal {
+    fun reactivate(
+        request: LoginRequest,
+        site: LoginSite,
+        clientIp: String?,
+    ): MemberPrincipal {
         val principal = authenticate(request, clientIp, AuditAction.MEMBER_REACTIVATE) { authMemberStore.reactivate(it, site) }
 
         log.info("[AuthService.reactivate] 계정 재활성화 완료. memberId={}", principal.id)
@@ -258,6 +278,7 @@ class AuthService(
             targetType = AuditTargetType.MEMBER,
             targetId = principal.id.toString(),
         )
+
         return principal
     }
 }

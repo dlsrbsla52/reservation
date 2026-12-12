@@ -29,6 +29,7 @@ import java.util.*
 class ContractService(
     private val contractRepository: ContractRepository,
 ) {
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** Contract와 ContractDetail을 함께 저장한다. */
@@ -39,20 +40,29 @@ class ContractService(
         slotNo: Short = StopSlot.DEFAULT_NO,
     ): ContractEntity {
         val endDate = resolveEndDate(request)
+
         if (!endDate.isAfter(request.contractStartDate) || endDate.year > 9999 || request.contractStartDate.year < 1) {
             throw BusinessException(ContractResult.CONTRACT_INVALID_PERIOD)
         }
+
         contractRepository.lockSlot(stopInfo.id, slotNo)
+
         if (contractRepository.existsOccupyingOverlap(
-                stopInfo.id, slotNo, request.contractStartDate, endDate,
+                stopInfo.id,
+                slotNo,
+                request.contractStartDate,
+                endDate,
             )
         ) {
             throw BusinessException(ContractResult.CONTRACT_PERIOD_OVERLAP)
         }
+
         val totalAmount = request.totalAmount ?: calculateTotalAmount(stopInfo, request, endDate)
+
         if (totalAmount.signum() <= 0 || totalAmount.scale() > 2 || totalAmount >= BigDecimal.TEN.pow(13)) {
             throw BusinessException(ContractResult.CONTRACT_INVALID_AMOUNT)
         }
+
         val contract = ContractEntity.create(stopInfo, request, slotNo, endDate)
         ContractDetailEntity.create(contract, request, totalAmount)
         flushTranslating(SQLSTATE_EXCLUSION_VIOLATION) {
@@ -61,8 +71,11 @@ class ContractService(
 
         log.debug(
             "[ContractService] 계약 저장 완료: contractId={}, memberId={}, stopId={}",
-            contract.id.value, request.memberId, stopInfo.id,
+            contract.id.value,
+            request.memberId,
+            stopInfo.id,
         )
+
         return contract
     }
 
@@ -70,9 +83,11 @@ class ContractService(
         val endDate = request.contractEndDate
         val months = request.durationMonths
         if (endDate != null && months == null) return endDate
+
         if (endDate == null && months != null && months > 0) {
             return request.contractStartDate.withOffsetSameInstant(KST).plusMonths(months.toLong())
         }
+
         throw BusinessException(ContractResult.CONTRACT_PERIOD_OPTION_REQUIRED)
     }
 
@@ -93,21 +108,31 @@ class ContractService(
         val monthSeconds = Duration.between(remainderStart, start.plusMonths(fullMonths + 1)).seconds
         val remainderAmount = unitPrice.multiply(remainderSeconds.toBigDecimal())
             .divide(monthSeconds.toBigDecimal(), 2, RoundingMode.HALF_UP)
+
         return unitPrice.multiply(fullMonths.toBigDecimal()).add(remainderAmount)
     }
 
     /** 특정 시점에 광고면을 점유 중인 계약(PENDING/ACTIVE)이 있는지 확인한다. */
     @Transactional(readOnly = true)
-    fun isSlotOccupiedAt(stopId: UUID, slotNo: Short, at: OffsetDateTime): Boolean =
+    fun isSlotOccupiedAt(
+        stopId: UUID,
+        slotNo: Short,
+        at: OffsetDateTime,
+    ): Boolean =
         contractRepository.existsOccupyingAt(stopId, slotNo, at)
 
     /** 본인 계약 목록 조회 (페이지네이션). */
     @Transactional(readOnly = true)
-    fun getMyContracts(memberId: UUID, page: Int, size: Int): PageResult<ContractResponse> {
+    fun getMyContracts(
+        memberId: UUID,
+        page: Int,
+        size: Int,
+    ): PageResult<ContractResponse> {
         val contracts = contractRepository.findByMemberIdPaged(memberId, page, size)
         val totalCnt = contractRepository.countByMemberId(memberId)
 
         val items = contracts.map { ContractResponse.from(it) }
+
         return PageResult(
             items = items,
             totalCnt = totalCnt,
@@ -130,6 +155,7 @@ class ContractService(
     }
 
     companion object {
+
         private val KST = ZoneOffset.ofHours(9)
     }
 }

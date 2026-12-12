@@ -12,10 +12,17 @@ import java.time.Instant
 
 /** 컨트롤러에 닿기 전에 필터가 끝내는 요청의 오류 응답을 쓴다 */
 @Component
-class ErrorResponseWriter(private val jsonMapper: JsonMapper) {
+class ErrorResponseWriter(
+    private val jsonMapper: JsonMapper,
+) {
 
     /** 앞서 설정한 응답 헤더(CORS 등)는 그대로 두고 본문만 오류로 바꾼다. */
-    fun write(request: HttpServletRequest, response: HttpServletResponse, status: HttpStatus, result: Result) {
+    fun write(
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+        status: HttpStatus,
+        result: Result,
+    ) {
         if (response.isCommitted) return
         val body = jsonMapper.writeValueAsBytes(
             ErrorView(

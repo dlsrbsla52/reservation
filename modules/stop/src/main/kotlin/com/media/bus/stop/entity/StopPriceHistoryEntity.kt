@@ -8,7 +8,9 @@ import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
 import java.math.BigDecimal
 import java.util.*
 
-class StopPriceHistoryEntity(id: EntityID<UUID>) : BaseEntity(id) {
+class StopPriceHistoryEntity(
+    id: EntityID<UUID>,
+) : BaseEntity(id) {
 
     companion object : UUIDEntityClass<StopPriceHistoryEntity>(StopPriceHistoryTable) {
 

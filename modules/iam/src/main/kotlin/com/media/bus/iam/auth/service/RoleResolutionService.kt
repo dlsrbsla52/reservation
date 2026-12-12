@@ -14,6 +14,7 @@ import java.util.*
 class RoleResolutionService(
     private val memberRoleRepository: MemberRoleRepository,
 ) {
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** 여러 회원 ID의 MemberType을 1쿼리로 일괄 반환한다. */
@@ -24,16 +25,17 @@ class RoleResolutionService(
             }
 
     /** 회원 ID로 역할을 조회하여 MemberType을 반환한다. */
-    fun resolveMemberType(
-        memberId: UUID,
-    ): MemberType {
+    fun resolveMemberType(memberId: UUID): MemberType {
         val memberRoles = memberRoleRepository.findWithRoleByMemberId(memberId)
+
         if (memberRoles.isEmpty()) {
             throw BusinessException(AuthResult.ROLE_NOT_FOUND)
         }
+
         if (memberRoles.size > 1) {
             log.warn("[RoleResolutionService] 회원 [{}]에게 복수 역할이 존재합니다. 첫 번째 역할을 사용합니다.", memberId)
         }
+
         return MemberType.fromName(memberRoles.first().role.name)
             ?: throw BusinessException(AuthResult.ROLE_NOT_FOUND)
     }

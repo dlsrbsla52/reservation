@@ -44,10 +44,18 @@ data class MyReservationDetailResponse(
 ) {
 
     @Schema(name = "MyReservationConsultationStep", description = "상담 진행 단계")
-    data class ConsultationStep(val status: ReservationStatus, val createdAt: OffsetDateTime)
+    data class ConsultationStep(
+        val status: ReservationStatus,
+        val createdAt: OffsetDateTime,
+    )
 
     companion object {
-        fun of(detail: ReservationDetailResponse, stopNumber: String?, stopName: String?) = MyReservationDetailResponse(
+
+        fun of(
+            detail: ReservationDetailResponse,
+            stopNumber: String?,
+            stopName: String?,
+        ) = MyReservationDetailResponse(
             reservationId = detail.reservationId,
             memberId = detail.memberId,
             stopId = detail.stopId,

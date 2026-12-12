@@ -28,17 +28,16 @@ class AuthController(
     @PostMapping("/register")
     fun register(@RequestBody @Valid request: RegisterRequest, httpRequest: HttpServletRequest): ApiResponse<Unit?> {
         authService.register(request, ClientIpResolver.resolve(httpRequest))
+
         return ApiResponse.successWithMessage("회원가입이 완료되었습니다. 이메일 인증을 진행해주세요.")
     }
 
     /** 로그인. */
     @Operation(summary = "로그인", description = "아이디와 비밀번호로 로그인합니다. 로그인 세션은 HttpOnly Cookie로 전달됩니다.")
     @PostMapping("/login")
-    fun login(
-        @RequestBody @Valid request: LoginRequest,
-        httpRequest: HttpServletRequest,
-    ): ApiResponse<Unit?> {
+    fun login(@RequestBody @Valid request: LoginRequest, httpRequest: HttpServletRequest): ApiResponse<Unit?> {
         loginSessionService.start(httpRequest, authService.login(request, LoginSite.USER, ClientIpResolver.resolve(httpRequest)))
+
         return ApiResponse.success()
     }
 
@@ -47,16 +46,15 @@ class AuthController(
     @GetMapping("/verify-email")
     fun verifyEmail(@RequestParam token: String): ApiResponse<Unit?> {
         authService.verifyEmail(token)
+
         return ApiResponse.successWithMessage("이메일 인증이 완료되었습니다.")
     }
 
     @Operation(summary = "2차 본인 인증", description = "회원정보 수정, 비밀번호 변경, 탈퇴 등 민감한 작업 전 비밀번호로 본인을 재확인한다.")
     @PostMapping("/verify")
-    fun verifyMember(
-        @CurrentMember member: MemberPrincipal,
-        @RequestBody @Valid request: VerifyMemberRequest,
-    ): ApiResponse<Unit?> {
+    fun verifyMember(@CurrentMember member: MemberPrincipal, @RequestBody @Valid request: VerifyMemberRequest): ApiResponse<Unit?> {
         authService.verifyMember(member.id.toString(), request)
+
         return ApiResponse.success()
     }
 
@@ -65,6 +63,7 @@ class AuthController(
     @PostMapping("/logout")
     fun logout(@CurrentMember member: MemberPrincipal, httpRequest: HttpServletRequest): ApiResponse<Unit?> {
         loginSessionService.end(httpRequest, member)
+
         return ApiResponse.success()
     }
 
@@ -73,6 +72,7 @@ class AuthController(
     @PostMapping("/password-reset/request")
     fun requestPasswordReset(@RequestBody @Valid request: PasswordResetRequest, httpRequest: HttpServletRequest): ApiResponse<Unit?> {
         authService.requestPasswordReset(request, ClientIpResolver.resolve(httpRequest))
+
         return ApiResponse.successWithMessage("비밀번호 초기화 안내가 발송되었습니다.")
     }
 
@@ -81,6 +81,7 @@ class AuthController(
     @PostMapping("/password-reset/verify")
     fun verifyPasswordResetToken(@RequestBody @Valid request: PasswordResetVerifyRequest, httpRequest: HttpServletRequest): ApiResponse<Unit?> {
         authService.verifyPasswordResetToken(request.token, ClientIpResolver.resolve(httpRequest))
+
         return ApiResponse.success()
     }
 
@@ -89,28 +90,25 @@ class AuthController(
     @PostMapping("/password-reset/confirm")
     fun confirmPasswordReset(@RequestBody @Valid request: PasswordResetConfirmRequest, httpRequest: HttpServletRequest): ApiResponse<Unit?> {
         authService.confirmPasswordReset(request, ClientIpResolver.resolve(httpRequest))
+
         return ApiResponse.successWithMessage("비밀번호가 변경되었습니다. 새 비밀번호로 로그인해주세요.")
     }
 
     /** 로그인 상태에서 비밀번호 직접 변경. */
     @Operation(summary = "비밀번호 변경", description = "로그인된 사용자가 현재 비밀번호 확인 후 새 비밀번호로 변경합니다.")
     @PostMapping("/password/change")
-    fun changePassword(
-        @CurrentMember member: MemberPrincipal,
-        @RequestBody @Valid request: PasswordChangeRequest,
-    ): ApiResponse<Unit?> {
+    fun changePassword(@CurrentMember member: MemberPrincipal, @RequestBody @Valid request: PasswordChangeRequest): ApiResponse<Unit?> {
         authService.changePassword(member.id.toString(), request)
+
         return ApiResponse.successWithMessage("비밀번호가 변경되었습니다. 새 비밀번호로 다시 로그인해주세요.")
     }
 
     /** 비활성화(INACTIVE) 계정 재활성화. */
     @Operation(summary = "계정 재활성화", description = "사용자가 본인이 비활성화한 계정을 다시 활성화하고 로그인합니다.")
     @PostMapping("/reactivate")
-    fun reactivate(
-        @RequestBody @Valid request: LoginRequest,
-        httpRequest: HttpServletRequest,
-    ): ApiResponse<Unit?> {
+    fun reactivate(@RequestBody @Valid request: LoginRequest, httpRequest: HttpServletRequest): ApiResponse<Unit?> {
         loginSessionService.start(httpRequest, authService.reactivate(request, LoginSite.USER, ClientIpResolver.resolve(httpRequest)))
+
         return ApiResponse.success()
     }
 
@@ -125,22 +123,18 @@ class AuthController(
     /** 특정 세션을 로그아웃 시킨다. */
     @Operation(summary = "특정 세션 로그아웃", description = "지정된 세션만 강제 로그아웃합니다. 다른 디바이스는 유지됩니다.")
     @DeleteMapping("/sessions/{sessionId}")
-    fun revokeSession(
-        @CurrentMember member: MemberPrincipal,
-        @PathVariable sessionId: String,
-    ): ApiResponse<Unit?> {
+    fun revokeSession(@CurrentMember member: MemberPrincipal, @PathVariable sessionId: String): ApiResponse<Unit?> {
         loginSessionService.revoke(member, sessionId)
+
         return ApiResponse.successWithMessage("세션이 로그아웃되었습니다.")
     }
 
     /** 현재 요청 세션을 제외한 모든 세션을 로그아웃 시킨다. */
     @Operation(summary = "다른 기기 모두 로그아웃", description = "현재 세션을 제외한 모든 디바이스를 강제 로그아웃합니다.")
     @DeleteMapping("/sessions")
-    fun revokeOtherSessions(
-        @CurrentMember member: MemberPrincipal,
-        httpRequest: HttpServletRequest,
-    ): ApiResponse<Unit?> {
+    fun revokeOtherSessions(@CurrentMember member: MemberPrincipal, httpRequest: HttpServletRequest): ApiResponse<Unit?> {
         loginSessionService.revokeOthers(httpRequest, member)
+
         return ApiResponse.successWithMessage("다른 디바이스 세션이 모두 로그아웃되었습니다.")
     }
 }

@@ -41,7 +41,8 @@ class AdminStopDtoJsonTest {
 
     @Test
     fun `프런트가 보낸 xCrd·yCrd 를 정류소 등록 요청으로 역직렬화하고 포트 입력으로 옮긴다`() {
-        val body = """{"stopId":"110000669","stopName":"강남역","xCrd":"127.0627647","yCrd":"37.6472686","arsNo":"11833","stopsType":"ROADSIDE_TIMED"}"""
+        val body =
+            """{"stopId":"110000669","stopName":"강남역","xCrd":"127.0627647","yCrd":"37.6472686","arsNo":"11833","stopsType":"ROADSIDE_TIMED"}"""
 
         val request = mapper.readValue(body, CreateSimpleStopRequest::class.java)
 
@@ -64,6 +65,7 @@ class AdminStopDtoJsonTest {
 
     private fun stopInfo(arsNo: String?): StopInfo {
         val now = OffsetDateTime.parse("2026-03-15T08:03:28Z")
+
         return StopInfo(
             id = UUID.randomUUID(),
             stopId = "110000669",

@@ -28,6 +28,7 @@ class SalesAgencyRateRepository {
     /** 기준일에 적용되는 대행사별 판. 시작일이 기준일 이하인 것 중 가장 늦고, 같으면 등록 순번이 큰 판이다 */
     fun findEffective(agencyIds: Collection<UUID>, date: LocalDate): Map<UUID, SalesAgencyRateEntity> {
         if (agencyIds.isEmpty()) return emptyMap()
+
         return SalesAgencyRateEntity.find {
             (SalesAgencyRateTable.agencyId inList agencyIds.map { EntityID(it, SalesAgencyTable) }) and
                 (SalesAgencyRateTable.effectiveFrom lessEq date)
@@ -39,6 +40,7 @@ class SalesAgencyRateRepository {
     /** 대행사·시작일의 다음 등록 순번. 대행사 행을 잠근 뒤 부른다 */
     fun nextRevision(agencyId: UUID, effectiveFrom: LocalDate): Int {
         val max = SalesAgencyRateTable.revision.max()
+
         return (
             SalesAgencyRateTable.select(max)
                 .where {
@@ -50,6 +52,7 @@ class SalesAgencyRateRepository {
     }
 
     private companion object {
+
         val LATEST_FIRST = arrayOf(
             SalesAgencyRateTable.effectiveFrom to SortOrder.DESC,
             SalesAgencyRateTable.revision to SortOrder.DESC,

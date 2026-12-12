@@ -39,8 +39,13 @@ class AdminInquiryController(
     ): ApiResponse<PageResult<AdminInquiry>> {
         val inquiries = contentAdminPort.getInquiries(status, page, size)
         auditLogService.adminAction(
-            member.id, AuditAction.INQUIRY_SEARCH, AuditTargetType.INQUIRY, null, "count" to inquiries.items.size,
+            member.id,
+            AuditAction.INQUIRY_SEARCH,
+            AuditTargetType.INQUIRY,
+            null,
+            "count" to inquiries.items.size,
         )
+
         return ApiResponse.success(inquiries)
     }
 
@@ -49,6 +54,7 @@ class AdminInquiryController(
     fun get(@CurrentMember member: MemberPrincipal, @PathVariable id: UUID): ApiResponse<AdminInquiry> {
         val inquiry = contentAdminPort.getInquiry(id)
         auditLogService.adminAction(member.id, AuditAction.INQUIRY_VIEW, AuditTargetType.INQUIRY, id)
+
         return ApiResponse.success(inquiry)
     }
 

@@ -37,5 +37,6 @@ data class ContractQuote(
     val saleTotal: BigDecimal,
     val lines: List<LineQuote>,
 ) {
+
     val discountTotal: BigDecimal get() = listTotal - saleTotal
 }

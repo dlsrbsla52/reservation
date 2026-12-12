@@ -12,12 +12,17 @@ class StopHoldGate(
     private val redisTemplate: StringRedisTemplate,
     private val properties: HoldProperties,
 ) {
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** 게이트 통과증. */
-    data class Pass(val key: String, val token: String?)
+    data class Pass(
+        val key: String,
+        val token: String?,
+    )
 
     companion object {
+
         private const val KEY_PREFIX = "reservation:hold:"
 
         private val CONFIRM_SCRIPT: RedisScript<Long> = RedisScript.of(
@@ -37,11 +42,12 @@ class StopHoldGate(
     fun tryEnter(stopId: UUID, slotNo: Short): Pass? {
         val key = keyOf(stopId, slotNo)
         val token = UUID.randomUUID().toString()
+
         return try {
             val acquired = redisTemplate.opsForValue().setIfAbsent(key, token, properties.gateTtl) == true
             if (acquired) Pass(key, token) else null
         } catch (e: Exception) {
-            log.warn("[StopHoldGate] Redis 장애로 게이트 없이 통과시킨다. DB 제약이 판정한다. key={}, cause={}", key, e.message)
+            log.warn("[StopHoldGate] Redis 장애로 게이트 없이 통과시킨다. DB 제약이 판정한다. key={}", key, e)
             Pass(key, null)
         }
     }
@@ -69,11 +75,15 @@ class StopHoldGate(
     }
 
     /** 게이트 정리는 실패해도 예약 결과를 뒤집지 않는다. 남은 키는 TTL 로 사라진다. */
-    private fun runQuietly(operation: String, key: String, block: () -> Unit) {
+    private fun runQuietly(
+        operation: String,
+        key: String,
+        block: () -> Unit,
+    ) {
         try {
             block()
         } catch (e: Exception) {
-            log.warn("[StopHoldGate] {} 실패 — TTL 만료로 정리된다. key={}, cause={}", operation, key, e.message)
+            log.warn("[StopHoldGate] {} 실패 — TTL 만료로 정리된다. key={}", operation, key, e)
         }
     }
 }

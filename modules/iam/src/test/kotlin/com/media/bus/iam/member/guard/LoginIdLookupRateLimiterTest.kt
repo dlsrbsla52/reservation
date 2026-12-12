@@ -14,6 +14,7 @@ import org.junit.jupiter.api.assertThrows
 import java.time.Duration
 
 class LoginIdLookupRateLimiterTest {
+
     private val rateLimiter = mockk<RedisRateLimiter>()
     private val limiter = LoginIdLookupRateLimiter(rateLimiter)
     private val request = FindMeRequest("홍길동", "01000000000", "Dummy@example.test")

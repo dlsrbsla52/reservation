@@ -18,12 +18,14 @@ class ContractPricingPolicyFacade(
     private val contractPricingPolicyService: ContractPricingPolicyService,
     private val clock: Clock = Clock.systemUTC(),
 ) {
+
     /** 모든 판을 적용 시작일이 늦은 순으로 오늘 기준 상태와 함께 조회한다. */
     fun getPolicies(): List<ContractPricingPolicyView> = contractPricingPolicyService.findAll(today())
 
     /** 새 판을 등록한다. 적용 시작일은 내일(KST) 이후여야 한다. */
     fun createPolicy(request: CreatePricingPolicyRequest, adminId: UUID): ContractPricingPolicyView {
         val rule = toRule(request)
+
         return contractPricingPolicyService.create(request.effectiveFrom, rule, adminId, today())
     }
 
@@ -32,9 +34,11 @@ class ContractPricingPolicyFacade(
 
     private fun toRule(request: CreatePricingPolicyRequest): PricingRule {
         val plans = request.plans
+
         if (plans.map { it.paymentPlan }.toSet().size != plans.size) {
             throw BusinessException(ContractResult.PRICING_POLICY_INVALID_PLAN_TERMS)
         }
+
         return PricingRule(
             planTerms = plans.associate { it.paymentPlan to PlanTerms(it.bonusMonths, it.discountTiers) },
             shortTermSurchargeMonthly = request.shortTermSurchargeMonthly,
@@ -50,6 +54,7 @@ class ContractPricingPolicyFacade(
     private fun today(): LocalDate = LocalDate.ofInstant(clock.instant(), KST)
 
     companion object {
+
         private val KST: ZoneId = ZoneId.of("Asia/Seoul")
     }
 }

@@ -11,7 +11,9 @@ import java.math.BigDecimal
 import java.util.*
 
 /** 정류소 변경 이력 Exposed DAO 엔티티 */
-class StopUpdateHistoryEntity(id: EntityID<UUID>) : DateBaseEntity(id, StopUpdateHistoryTable) {
+class StopUpdateHistoryEntity(
+    id: EntityID<UUID>,
+) : DateBaseEntity(id, StopUpdateHistoryTable) {
 
     companion object : UUIDEntityClass<StopUpdateHistoryEntity>(StopUpdateHistoryTable) {
 

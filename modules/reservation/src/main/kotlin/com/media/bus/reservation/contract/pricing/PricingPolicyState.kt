@@ -12,6 +12,7 @@ enum class PricingPolicyState(
     ;
 
     companion object {
+
         fun fromName(name: String): PricingPolicyState? = BaseEnum.fromName<PricingPolicyState>(name)
     }
 }

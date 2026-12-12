@@ -113,8 +113,10 @@ subprojects {
         ignoreFailures = false
     }
     // 예외 메시지 하드코딩 금지는 main 코드에만 건다. 테스트는 실패 상황을 흉내 내려고 예외를 직접 만든다.
+    // 내장 시그니처(기본 로케일·타임존·charset 의존, deprecated·내부 API, System.out)도 main 코드에만 건다.
     tasks.named<de.thetaphi.forbiddenapis.gradle.CheckForbiddenApis>("forbiddenApisMain") {
         signaturesFiles = signaturesFiles + rootProject.files("lint/forbidden-apis-main.txt")
+        bundledSignatures = setOf("jdk-unsafe", "jdk-deprecated", "jdk-internal", "jdk-non-portable", "jdk-system-out", "jdk-reflection")
     }
     tasks.named<de.thetaphi.forbiddenapis.gradle.CheckForbiddenApis>("forbiddenApisTest") {
         signaturesFiles = signaturesFiles + rootProject.files("lint/forbidden-apis-test.txt")

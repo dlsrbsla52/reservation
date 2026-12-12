@@ -6,8 +6,12 @@ import org.jetbrains.exposed.v1.core.ReferenceOption
 
 /** 판매 조건의 납부 방식별 할인 구간 테이블 정의 */
 object ContractPricingDiscountTierTable : BaseTable("reservation.contract_pricing_discount_tier") {
+
     val policyId = reference(
-        "policy_id", ContractPricingPolicyTable, onDelete = ReferenceOption.CASCADE, fkName = "fk_contract_pricing_discount_tier_policy",
+        "policy_id",
+        ContractPricingPolicyTable,
+        onDelete = ReferenceOption.CASCADE,
+        fkName = "fk_contract_pricing_discount_tier_policy",
     )
     val paymentPlan = enumerationByName<PaymentPlan>("payment_plan", 20)
     val minPaidStops = integer("min_paid_stops")

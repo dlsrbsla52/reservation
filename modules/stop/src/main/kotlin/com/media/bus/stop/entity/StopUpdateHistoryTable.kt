@@ -7,6 +7,7 @@ import com.media.bus.stop.support.Coordinate
 
 /** 정류소 변경 이력 테이블 정의 */
 object StopUpdateHistoryTable : DateBaseTable("stop.stop_update_history") {
+
     val stopId = reference("stop_id", StopTable)
     val oldStopName = varchar("old_stop_name", 50).nullable()
     val newStopName = varchar("new_stop_name", 50).nullable()

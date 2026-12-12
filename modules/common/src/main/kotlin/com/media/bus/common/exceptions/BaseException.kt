@@ -13,6 +13,7 @@ open class BaseException(
     val result: Result = CommonResult.ERROR,
     cause: Throwable? = null,
 ) : RuntimeException(cause) {
+
     final override val message: String
         get() = result.message
 }

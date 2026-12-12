@@ -33,6 +33,7 @@ class SellerTypePeriodRepository {
     /** 회원별 기간을 시작일 오름차순으로 한 번에 돌려준다. 기간이 없는 회원은 빠진다 */
     fun findAllByMemberIds(memberIds: Collection<UUID>): Map<UUID, List<SellerTypePeriodEntity>> {
         if (memberIds.isEmpty()) return emptyMap()
+
         return SellerTypePeriodEntity.find { SellerTypePeriodTable.memberId inList memberIds }
             .orderBy(SellerTypePeriodTable.effectiveFrom to SortOrder.ASC)
             .groupBy { it.memberId }
@@ -41,6 +42,7 @@ class SellerTypePeriodRepository {
     /** 기준일이 기간 안에 드는 회원별 기간을 돌려준다 */
     fun findCoveringDate(memberIds: Collection<UUID>, date: LocalDate): List<SellerTypePeriodEntity> {
         if (memberIds.isEmpty()) return emptyList()
+
         return SellerTypePeriodEntity.find { (SellerTypePeriodTable.memberId inList memberIds) and covering(date) }
             .orderBy(SellerTypePeriodTable.effectiveFrom to SortOrder.ASC)
             .toList()
@@ -52,6 +54,7 @@ class SellerTypePeriodRepository {
         val periods = SellerTypePeriodTable.select(SellerTypePeriodTable.memberId).where {
             if (sellerType == null) covering(date) else covering(date) and (SellerTypePeriodTable.sellerType eq sellerType)
         }
+
         return if (sellerType == null) MemberTable.id notInSubQuery periods else MemberTable.id inSubQuery periods
     }
 

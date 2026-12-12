@@ -14,6 +14,7 @@ data class SaleItem(
     val premiumDistrict: Boolean,
     val free: Boolean,
 ) {
+
     init {
         if (monthlyAmount.signum() < 0) throw ServiceException(SettlementResult.INVALID_SALE_AMOUNT)
     }

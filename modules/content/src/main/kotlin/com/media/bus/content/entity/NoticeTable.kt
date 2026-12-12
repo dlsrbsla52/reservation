@@ -5,6 +5,7 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /** 공지사항 테이블 정의 */
 object NoticeTable : DateBaseTable("content.notice") {
+
     val title = varchar("title", 200)
     val body = text("body")
     val pinned = bool("pinned").default(false)

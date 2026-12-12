@@ -23,7 +23,11 @@ class MemberPrincipalService(
 
     /** 회원의 인증 정보를 만든다. */
     @Transactional(readOnly = true)
-    fun create(member: MemberEntity, memberType: MemberType, site: LoginSite): MemberPrincipal = MemberPrincipal(
+    fun create(
+        member: MemberEntity,
+        memberType: MemberType,
+        site: LoginSite,
+    ): MemberPrincipal = MemberPrincipal(
         id = member.id.value,
         memberType = memberType,
         emailVerified = member.emailVerified,
@@ -42,6 +46,7 @@ class MemberPrincipalService(
         if (member.status != MemberStatus.ACTIVE) return null
         val memberType = roleResolutionService.resolveMemberType(memberId)
         if (!site.accepts(memberType)) return null
+
         return create(member, memberType, site)
     }
 }

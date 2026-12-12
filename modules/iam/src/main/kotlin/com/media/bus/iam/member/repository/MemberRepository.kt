@@ -68,6 +68,7 @@ class MemberRepository {
     /** loginId, email, memberName 키워드 검색 (전방 일치 LIKE — 인덱스 활용). 최근 가입한 순서로 100건까지만 준다. */
     fun searchByKeyword(keyword: String): List<MemberWithRole> {
         val pattern = startsWithPattern(keyword)
+
         return (MemberTable innerJoin MemberRoleTable innerJoin RoleTable)
             .selectAll()
             .where {
@@ -139,16 +140,19 @@ class MemberRepository {
     /** 사용자 입력 키워드로 "부분 일치" LIKE 패턴을 만든다. */
     private fun containsPattern(keyword: String): LikePattern {
         val escaped = LikePattern.ofLiteral(keyword).pattern
+
         return LikePattern("%$escaped%", escapeChar = '\\')
     }
 
     /** 사용자 입력 키워드로 "전방 일치" LIKE 패턴을 만든다. */
     private fun startsWithPattern(keyword: String): LikePattern {
         val escaped = LikePattern.ofLiteral(keyword).pattern
+
         return LikePattern("$escaped%", escapeChar = '\\')
     }
 
     private companion object {
+
         const val MAX_KEYWORD_RESULTS = 100
     }
 }

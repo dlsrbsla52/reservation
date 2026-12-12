@@ -11,6 +11,7 @@ enum class FaqCategory(
     ;
 
     companion object {
+
         fun fromName(name: String): FaqCategory? = BaseEnum.fromName<FaqCategory>(name)
     }
 }

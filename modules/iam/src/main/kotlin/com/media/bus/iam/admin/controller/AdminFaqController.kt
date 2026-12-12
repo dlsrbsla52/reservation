@@ -17,7 +17,9 @@ import java.util.*
 @RestController
 @Authorize(types = [MemberType.ADMIN_MASTER, MemberType.ADMIN_DEVELOPER], permissions = [Permission.MANAGE])
 @RequestMapping("/api/v1/admin/content/faq")
-class AdminFaqController(private val contentAdminPort: ContentAdminPort) {
+class AdminFaqController(
+    private val contentAdminPort: ContentAdminPort,
+) {
 
     @Operation(summary = "FAQ 전체", description = "숨긴 항목을 포함해 정렬 순서대로 조회한다.")
     @GetMapping

@@ -21,7 +21,9 @@ data class AdminMemberResponse(
     @param:Schema(description = "부여된 어드민 회원 유형")
     val memberType: MemberType,
 ) {
+
     companion object {
+
         /** Member 엔티티와 MemberType으로 응답 DTO를 생성한다. */
         fun of(member: MemberEntity, memberType: MemberType): AdminMemberResponse =
             AdminMemberResponse(

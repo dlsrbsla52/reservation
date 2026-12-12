@@ -39,7 +39,11 @@ class ReservationRepository {
 
     /** 회원의 예약 목록을 생성일 내림차순으로 페이지 조회한다. */
     @Transactional(readOnly = true)
-    fun findByMemberIdPaged(memberId: UUID, page: Int, size: Int): List<ReservationEntity> =
+    fun findByMemberIdPaged(
+        memberId: UUID,
+        page: Int,
+        size: Int,
+    ): List<ReservationEntity> =
         ReservationEntity.find { ReservationTable.memberId eq memberId }
             .orderBy(ReservationTable.createdAt to SortOrder.DESC)
             .limit(size)
@@ -50,6 +54,7 @@ class ReservationRepository {
     @Transactional(propagation = Propagation.MANDATORY)
     fun tryLockMember(memberId: UUID): Boolean {
         val key = memberId.mostSignificantBits xor memberId.leastSignificantBits
+
         return TransactionManager.current().exec("SELECT pg_try_advisory_xact_lock(?)", listOf(LongColumnType() to key)) {
             it.next() && it.getBoolean(1)
         } == true
@@ -125,6 +130,7 @@ class ReservationRepository {
         stopId?.let { conditions += ReservationTable.stopId eq it }
         createdFrom?.let { conditions += ReservationTable.createdAt greaterEq it }
         createdTo?.let { conditions += ReservationTable.createdAt lessEq it }
+
         return conditions.reduceOrNull { acc, op -> acc and op } ?: Op.TRUE
     }
 }

@@ -9,6 +9,7 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /** 계약 상세 테이블 정의 */
 object ContractDetailTable : DateBaseTable("reservation.contract_detail") {
+
     val contractId = javaUUID("contract_id").uniqueIndex("contract_detail_contract_id_key")
     val totalAmount = decimal("total_amount", 15, 2)
     val payAmount = decimal("pay_amount", 15, 2).nullable()

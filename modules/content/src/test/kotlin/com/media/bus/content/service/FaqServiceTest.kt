@@ -16,6 +16,7 @@ import org.junit.jupiter.api.assertThrows
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class FaqServiceTest {
+
     private lateinit var database: Database
     private val service = FaqService(FaqRepository())
 

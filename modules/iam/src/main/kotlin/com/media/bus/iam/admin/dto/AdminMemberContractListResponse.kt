@@ -21,7 +21,9 @@ data class AdminMemberContractListResponse(
         @param:Schema(description = "회원 유형") val memberType: String,
         @param:Schema(description = "계정 상태") val status: String,
     ) {
+
         companion object {
+
             fun from(member: MemberResponse): MemberSummary = MemberSummary(
                 id = member.id,
                 loginId = member.loginId,
@@ -33,6 +35,7 @@ data class AdminMemberContractListResponse(
     }
 
     companion object {
+
         fun of(
             member: MemberResponse,
             contracts: PageResult<AdminBusinessContractResponse>,

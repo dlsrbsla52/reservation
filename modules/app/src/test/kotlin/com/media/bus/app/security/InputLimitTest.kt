@@ -64,7 +64,11 @@ class InputLimitTest {
     private val http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()
     private val member = MemberPrincipal(UUID.randomUUID(), MemberType.MEMBER, true, emptySet(), LoginSite.USER)
     private val admin = MemberPrincipal(
-        UUID.randomUUID(), MemberType.ADMIN_MASTER, true, setOf(Permission.READ, Permission.MANAGE), LoginSite.ADMIN,
+        UUID.randomUUID(),
+        MemberType.ADMIN_MASTER,
+        true,
+        setOf(Permission.READ, Permission.MANAGE),
+        LoginSite.ADMIN,
     )
 
     @BeforeEach
@@ -134,6 +138,7 @@ class InputLimitTest {
                 val id = "adm_${UUID.randomUUID().toString().take(8)}"
                 val body = """{"loginId":"$id","password":"$password","email":"$id@example.com",
                     "phoneNumber":"01012345678","memberType":"ADMIN_USER","memberName":"$name"}"""
+
                 return send("POST", "/api/v1/admin/members", BodyPublishers.ofString(body), sessionRepository.logIn(admin)).statusCode()
             }
 
@@ -175,6 +180,7 @@ class InputLimitTest {
             val id = "user_${UUID.randomUUID().toString().take(8)}"
             val body = """{"memberName":"홍길동","loginId":"$id","password":"$password","email":"$email",
                 "phoneNumber":"01012345678","memberType":"MEMBER","businessNumber":"$businessNumber"}"""
+
             return send("POST", "/api/v1/auth/register", BodyPublishers.ofString(body))
         }
     }
@@ -217,6 +223,7 @@ class InputLimitTest {
             val principal = if (path.startsWith("/api/v1/admin")) admin else member
             val response = send("GET", path, BodyPublishers.noBody(), sessionRepository.logIn(principal))
             assertThat(response.statusCode()).describedAs(response.body()).isEqualTo(200)
+
             return jsonMapper.readTree(response.body()).path("data")
         }
     }
@@ -231,10 +238,12 @@ class InputLimitTest {
             .header("Content-Type", "application/json")
             .method(method, body)
         headers.forEach { (name, value) -> request.header(name, value) }
+
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString())
     }
 
     private companion object {
+
         const val ONE_MB = 1024 * 1024
 
         const val LONG = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"

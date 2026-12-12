@@ -9,6 +9,7 @@ import java.time.ZoneId
 
 /** 정산 비율 변경 이력 테이블 */
 object CommissionRateHistoryTable : BaseTable("auth.commission_rate_history") {
+
     val memberId = javaUUID("member_id").index("idx_commission_rate_history_member_id")
     val contractId = javaUUID("contract_id").nullable().index("idx_commission_rate_history_contract_id")
     val changeType = enumerationByName<CommissionChangeType>("change_type", 20)

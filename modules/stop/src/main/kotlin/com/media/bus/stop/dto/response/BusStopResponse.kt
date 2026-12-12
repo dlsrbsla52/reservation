@@ -50,7 +50,9 @@ data class BusStopResponse(
     )
     val unitPrice: BigDecimal? = null,
 ) {
+
     companion object {
+
         /** StopEntity -> BusStopResponse 변환 팩토리. */
         fun of(stop: StopEntity, unitPrice: BigDecimal? = null): BusStopResponse = BusStopResponse(
             id = stop.id.value,

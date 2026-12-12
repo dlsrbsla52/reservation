@@ -2,6 +2,7 @@ package com.media.bus.app.security
 
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.app.web.RedisAuditMockTestConfig
+import com.media.bus.app.web.answerAsEmptyRedis
 import com.media.bus.app.web.logIn
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.entity.member.Permission
@@ -65,13 +66,14 @@ class AuditOutsideTransactionTest {
 
     private val http = HttpClient.newHttpClient()
 
-    private val valueOps = mockk<ValueOperations<String, String>>(relaxed = true)
+    private val valueOps = mockk<ValueOperations<String, String>>(relaxUnitFun = true)
 
     private val requests = mutableListOf<AuditRequest>()
 
     @BeforeEach
     fun setUp() {
         clearMocks(auditLogService, redisTemplate)
+        redisTemplate.answerAsEmptyRedis()
         every { redisTemplate.opsForValue() } returns valueOps
         every { valueOps.get(any()) } returns "verified"
         every { auditLogService.success(any(), any(), any(), any(), any(), any()) } answers { record(arg(2)) }
@@ -80,15 +82,24 @@ class AuditOutsideTransactionTest {
         inTransaction {
             TransactionManager.current().exec("CREATE SCHEMA IF NOT EXISTS auth")
             SchemaUtils.create(
-                MemberTable, RoleTable, PermissionTable, MemberRoleTable, RolePermissionTable, MemberStatusHistoryTable,
-                ManagerCommissionTable, CommissionRateHistoryTable,
+                MemberTable,
+                RoleTable,
+                PermissionTable,
+                MemberRoleTable,
+                RolePermissionTable,
+                MemberStatusHistoryTable,
+                ManagerCommissionTable,
+                CommissionRateHistoryTable,
             )
             MemberType.entries.forEach(::role)
         }
     }
 
     @AfterEach
-    fun tearDown() = clearMocks(auditLogService, redisTemplate)
+    fun tearDown() {
+        clearMocks(auditLogService, redisTemplate)
+        redisTemplate.answerAsEmptyRedis()
+    }
 
     @Test
     fun `관리자 작업은 트랜잭션이 끝난 뒤에 감사 기록을 요청한다`() {
@@ -101,7 +112,9 @@ class AuditOutsideTransactionTest {
         assertStatus(
             201,
             send(
-                "POST", "/admin/members", session,
+                "POST",
+                "/admin/members",
+                session,
                 """{"loginId":"$newAdmin","password":"InitialPass123!","email":"$newAdmin@example.com",
                 "phoneNumber":"01012345678","memberType":"ADMIN_USER","memberName":"새관리자"}""",
             ),
@@ -160,17 +173,26 @@ class AuditOutsideTransactionTest {
     private fun assertStatus(expected: Int, response: HttpResponse<String>) =
         assertThat(response.statusCode()).describedAs(response.body()).isEqualTo(expected)
 
-    private fun send(method: String, path: String, headers: Map<String, String>, body: String? = null): HttpResponse<String> {
+    private fun send(
+        method: String,
+        path: String,
+        headers: Map<String, String>,
+        body: String? = null,
+    ): HttpResponse<String> {
         val publisher = body?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody()
         val request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port/api/v1$path"))
             .header("Content-Type", "application/json")
             .method(method, publisher)
         headers.forEach { (name, value) -> request.header(name, value) }
+
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString())
     }
 
     private fun <T : Any> inTransaction(block: () -> T): T = TransactionTemplate(transactionManager).execute { block() }
 
     /** 감사 기록을 요청한 작업과, 그때 트랜잭션이 열려 있었는지 */
-    private data class AuditRequest(val action: String, val inTransaction: Boolean)
+    private data class AuditRequest(
+        val action: String,
+        val inTransaction: Boolean,
+    )
 }

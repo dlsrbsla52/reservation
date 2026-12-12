@@ -17,6 +17,7 @@ import java.util.*
 
 /** ContractService 계약 생성 검증 테스트 */
 class ContractServiceTest {
+
     private val contractRepository = mockk<ContractRepository>()
     private val contractService = ContractService(contractRepository)
 
@@ -26,10 +27,7 @@ class ContractServiceTest {
         stopName = "강남역",
     )
 
-    private fun request(
-        start: OffsetDateTime,
-        end: OffsetDateTime,
-    ) = CreateContractRequest(
+    private fun request(start: OffsetDateTime, end: OffsetDateTime) = CreateContractRequest(
         stopId = stopInfo.id,
         contractName = "광역버스 정류소 광고 계약",
         totalAmount = BigDecimal("1200000.00"),

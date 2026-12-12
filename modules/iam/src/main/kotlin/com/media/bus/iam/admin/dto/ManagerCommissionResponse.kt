@@ -12,7 +12,9 @@ data class ManagerCommissionResponse(
     val createdAt: OffsetDateTime,
     val updatedAt: OffsetDateTime,
 ) {
+
     companion object {
+
         fun of(entity: ManagerCommissionEntity) = ManagerCommissionResponse(
             memberId = entity.memberId,
             commissionRate = entity.commissionRate,

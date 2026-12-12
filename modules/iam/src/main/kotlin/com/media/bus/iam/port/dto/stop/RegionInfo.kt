@@ -8,7 +8,9 @@ data class RegionInfo(
     val parentCode: String?,
     val active: Boolean,
 ) {
+
     companion object {
+
         const val SIDO = "SIDO"
         const val SIGUNGU = "SIGUNGU"
     }

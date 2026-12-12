@@ -32,7 +32,9 @@ data class AdminMemberListResponse(
     @param:Schema(description = "생성일시")
     val createdAt: OffsetDateTime,
 ) {
+
     companion object {
+
         fun of(member: MemberEntity, memberType: MemberType): AdminMemberListResponse =
             AdminMemberListResponse(
                 memberId = member.id.value,

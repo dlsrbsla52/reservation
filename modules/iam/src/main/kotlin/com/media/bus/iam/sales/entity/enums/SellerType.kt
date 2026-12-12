@@ -11,6 +11,7 @@ enum class SellerType(
     ;
 
     companion object {
+
         fun fromName(name: String): SellerType? = BaseEnum.fromName<SellerType>(name)
     }
 }

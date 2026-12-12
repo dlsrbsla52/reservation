@@ -10,6 +10,7 @@ object PathNameBuilder {
 
     fun get(isDirectory: Boolean, vararg strings: String): String {
         val path = strings.joinToString("/")
+
         return if (isDirectory) "$path/" else path
     }
 }

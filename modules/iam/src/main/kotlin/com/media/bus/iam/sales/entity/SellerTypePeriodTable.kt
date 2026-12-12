@@ -10,6 +10,7 @@ import java.time.ZoneId
 
 /** 직원 판매자 유형 적용 기간 테이블 */
 object SellerTypePeriodTable : BaseTable("auth.seller_type_period") {
+
     val memberId = javaUUID("member_id")
     val sellerType = enumerationByName<SellerType>("seller_type", 20)
     val effectiveFrom = date("effective_from")

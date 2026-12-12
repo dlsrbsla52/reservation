@@ -11,6 +11,7 @@ enum class ImagePurpose(
     ;
 
     companion object {
+
         fun fromName(name: String): ImagePurpose? = BaseEnum.fromName<ImagePurpose>(name)
     }
 }

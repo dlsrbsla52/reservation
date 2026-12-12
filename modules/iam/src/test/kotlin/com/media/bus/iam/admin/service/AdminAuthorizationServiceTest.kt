@@ -55,28 +55,31 @@ class AdminAuthorizationServiceTest {
     private val testMemberId = UUID.randomUUID()
 
     private fun mockRole(name: String = "MEMBER"): RoleEntity {
-        val role = mockk<RoleEntity>(relaxed = true)
+        val role = mockk<RoleEntity>(relaxUnitFun = true)
         val entityId = mockk<EntityID<UUID>>()
         every { entityId.value } returns testRoleId
         every { role.id } returns entityId
         every { role.name } returns name
         every { role.displayName } returns "일반 회원"
+
         return role
     }
 
     private fun mockPermission(name: String = "READ"): PermissionEntity {
-        val perm = mockk<PermissionEntity>(relaxed = true)
+        val perm = mockk<PermissionEntity>(relaxUnitFun = true)
         val entityId = mockk<EntityID<UUID>>()
         every { entityId.value } returns UUID.randomUUID()
         every { perm.id } returns entityId
         every { perm.name } returns name
         every { perm.displayName } returns "조회"
+
         return perm
     }
 
     private fun mockRolePermission(permission: PermissionEntity): RolePermissionEntity {
-        val rp = mockk<RolePermissionEntity>(relaxed = true)
+        val rp = mockk<RolePermissionEntity>(relaxUnitFun = true)
         every { rp.permission } returns permission
+
         return rp
     }
 
@@ -114,9 +117,11 @@ class AdminAuthorizationServiceTest {
 
             assertThatThrownBy { service.findRoleDetail(testRoleId) }
                 .isInstanceOf(BaseException::class.java)
-                .satisfies(Consumer { ex ->
-                    assertThat((ex as BaseException).result).isEqualTo(AuthResult.ROLE_NOT_FOUND)
-                })
+                .satisfies(
+                    Consumer { ex ->
+                        assertThat((ex as BaseException).result).isEqualTo(AuthResult.ROLE_NOT_FOUND)
+                    },
+                )
         }
     }
 
@@ -167,9 +172,11 @@ class AdminAuthorizationServiceTest {
             assertThatThrownBy {
                 service.assignPermissionToRole(testRoleId, AssignPermissionRequest("READ"))
             }.isInstanceOf(BaseException::class.java)
-                .satisfies(Consumer { ex ->
-                    assertThat((ex as BaseException).result).isEqualTo(AuthResult.ROLE_NOT_FOUND)
-                })
+                .satisfies(
+                    Consumer { ex ->
+                        assertThat((ex as BaseException).result).isEqualTo(AuthResult.ROLE_NOT_FOUND)
+                    },
+                )
         }
 
         @Test
@@ -181,9 +188,11 @@ class AdminAuthorizationServiceTest {
             assertThatThrownBy {
                 service.assignPermissionToRole(testRoleId, AssignPermissionRequest("UNKNOWN"))
             }.isInstanceOf(BaseException::class.java)
-                .satisfies(Consumer { ex ->
-                    assertThat((ex as BaseException).result).isEqualTo(AuthResult.PERMISSION_NOT_FOUND)
-                })
+                .satisfies(
+                    Consumer { ex ->
+                        assertThat((ex as BaseException).result).isEqualTo(AuthResult.PERMISSION_NOT_FOUND)
+                    },
+                )
         }
 
         @Test
@@ -197,9 +206,11 @@ class AdminAuthorizationServiceTest {
             assertThatThrownBy {
                 service.assignPermissionToRole(testRoleId, AssignPermissionRequest("READ"))
             }.isInstanceOf(BaseException::class.java)
-                .satisfies(Consumer { ex ->
-                    assertThat((ex as BaseException).result).isEqualTo(AuthResult.ROLE_PERMISSION_ALREADY_EXISTS)
-                })
+                .satisfies(
+                    Consumer { ex ->
+                        assertThat((ex as BaseException).result).isEqualTo(AuthResult.ROLE_PERMISSION_ALREADY_EXISTS)
+                    },
+                )
         }
     }
 
@@ -223,9 +234,11 @@ class AdminAuthorizationServiceTest {
 
             assertThatThrownBy { service.revokePermissionFromRole(testRoleId, "READ") }
                 .isInstanceOf(BaseException::class.java)
-                .satisfies(Consumer { ex ->
-                    assertThat((ex as BaseException).result).isEqualTo(AuthResult.ROLE_PERMISSION_NOT_FOUND)
-                })
+                .satisfies(
+                    Consumer { ex ->
+                        assertThat((ex as BaseException).result).isEqualTo(AuthResult.ROLE_PERMISSION_NOT_FOUND)
+                    },
+                )
         }
     }
 
@@ -237,7 +250,7 @@ class AdminAuthorizationServiceTest {
         fun `정상 조회`() {
             val role = mockRole()
             val perm = mockPermission()
-            val memberRole = mockk<MemberRoleEntity>(relaxed = true)
+            val memberRole = mockk<MemberRoleEntity>(relaxUnitFun = true)
             every { memberRole.role } returns role
             every { memberRoleRepository.findByMemberId(testMemberId) } returns memberRole
             every { rolePermissionRepository.findPermissionsByRoleId(any()) } returns listOf(perm)
@@ -253,9 +266,11 @@ class AdminAuthorizationServiceTest {
 
             assertThatThrownBy { service.findMemberRole(testMemberId) }
                 .isInstanceOf(BaseException::class.java)
-                .satisfies(Consumer { ex ->
-                    assertThat((ex as BaseException).result).isEqualTo(AuthResult.MEMBER_ROLE_NOT_FOUND)
-                })
+                .satisfies(
+                    Consumer { ex ->
+                        assertThat((ex as BaseException).result).isEqualTo(AuthResult.MEMBER_ROLE_NOT_FOUND)
+                    },
+                )
         }
     }
 
@@ -267,9 +282,9 @@ class AdminAuthorizationServiceTest {
         fun `역할을 바꾸면 그 회원을 로그아웃시키고 바꾸기 전 역할을 돌려준다`() {
             val newRole = mockRole("ADMIN_USER")
             val previousRole = mockRole("MEMBER")
-            val memberRole = mockk<MemberRoleEntity>(relaxed = true)
+            val memberRole = mockk<MemberRoleEntity>(relaxUnitFun = true)
             every { memberRole.role } returns previousRole
-            every { memberRepository.findById(testMemberId) } returns mockk<MemberEntity>(relaxed = true)
+            every { memberRepository.findById(testMemberId) } returns mockk<MemberEntity>(relaxUnitFun = true)
             every { roleRepository.findByName("ADMIN_USER") } returns newRole
             every { memberRoleRepository.findByMemberId(testMemberId) } returns memberRole
             every { loginSessionService.endAll(testMemberId) } just Runs
@@ -292,16 +307,18 @@ class AdminAuthorizationServiceTest {
 
         @Test
         fun `역할 없음`() {
-            val member = mockk<MemberEntity>(relaxed = true)
+            val member = mockk<MemberEntity>(relaxUnitFun = true)
             every { memberRepository.findById(testMemberId) } returns member
             every { roleRepository.findByName("UNKNOWN") } returns null
 
             assertThatThrownBy {
                 service.changeMemberRole(testMemberId, ChangeMemberRoleRequest("UNKNOWN"))
             }.isInstanceOf(BaseException::class.java)
-                .satisfies(Consumer { ex ->
-                    assertThat((ex as BaseException).result).isEqualTo(AuthResult.ROLE_NOT_FOUND)
-                })
+                .satisfies(
+                    Consumer { ex ->
+                        assertThat((ex as BaseException).result).isEqualTo(AuthResult.ROLE_NOT_FOUND)
+                    },
+                )
         }
     }
 }

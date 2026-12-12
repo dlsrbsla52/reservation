@@ -16,6 +16,7 @@ class FaqRepository {
     @Transactional(readOnly = true)
     fun findAll(visibleOnly: Boolean): List<FaqEntity> {
         val query = if (visibleOnly) FaqEntity.find { FaqTable.visible eq true } else FaqEntity.all()
+
         return query.orderBy(FaqTable.sortOrder to SortOrder.ASC, FaqTable.createdAt to SortOrder.ASC).toList()
     }
 
@@ -26,6 +27,7 @@ class FaqRepository {
     @Transactional(readOnly = true)
     fun maxSortOrder(): Int {
         val max = FaqTable.sortOrder.max()
+
         return FaqTable.select(max).firstOrNull()?.get(max) ?: 0
     }
 }

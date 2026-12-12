@@ -65,6 +65,7 @@ class AccessLoggingFilter : OncePerRequestFilter() {
     private val log = LoggerFactory.getLogger(AccessLoggingFilter::class.java)
 
     companion object {
+
         // 마스킹 대상 키워드 (대소문자 무시). 필드명에 키워드가 **포함**되면 마스킹한다.
         // 정확 일치로 두면 newPassword·currentPassword(비밀번호 변경)처럼 변형된 필드명이 평문으로 남는다.
         // token 하나로 accessToken·refreshToken(로그인/갱신 응답)도 가린다. tokenType 처럼 민감하지 않은 필드도
@@ -118,6 +119,7 @@ class AccessLoggingFilter : OncePerRequestFilter() {
         log.info("START {} {}", request.method, path)
 
         val startNanos = System.nanoTime()
+
         try {
             filterChain.doFilter(effectiveRequest, wrappedResponse)
         } finally {
@@ -149,12 +151,14 @@ class AccessLoggingFilter : OncePerRequestFilter() {
      */
     override fun shouldNotFilter(request: HttpServletRequest): Boolean {
         val uri = request.requestURI ?: return false
+
         return uri.startsWith("/actuator") || uri.startsWith("/health")
     }
 
     /** 개인정보가 오가는 경로라 DEBUG·4xx 에서도 본문과 쿼리 값을 기록하지 않는지 판단한다. */
     private fun isPersonalDataPath(request: HttpServletRequest): Boolean {
         val uri = request.requestURI ?: return false
+
         return PERSONAL_DATA_PATHS.any { uri == it || uri.startsWith("$it/") }
     }
 
@@ -167,6 +171,7 @@ class AccessLoggingFilter : OncePerRequestFilter() {
     private fun shouldCacheRequestBody(request: HttpServletRequest): Boolean {
         if (request.method.uppercase() !in METHODS_WITH_BODY) return false
         val contentType = request.contentType?.lowercase().orEmpty()
+
         return !contentType.startsWith("multipart/") &&
             !contentType.startsWith("application/octet-stream")
     }
@@ -187,6 +192,7 @@ class AccessLoggingFilter : OncePerRequestFilter() {
     private fun extractResponseBody(wrapper: ContentCachingResponseWrapper): String {
         val contentType = wrapper.contentType?.lowercase().orEmpty()
         if (LOGGABLE_RESPONSE_TYPES.none { contentType.startsWith(it) }) return ""
+
         return snippetOf(wrapper.contentAsByteArray, wrapper.characterEncoding)
     }
 
@@ -220,6 +226,7 @@ class AccessLoggingFilter : OncePerRequestFilter() {
         val result = StringBuilder(body.length)
         var cursor = 0
         var match = JSON_FIELD_PATTERN.find(body)
+
         while (match != null) {
             if (isSensitiveKey(match.groupValues[1])) {
                 result.append(body, cursor, match.range.first)
@@ -230,7 +237,9 @@ class AccessLoggingFilter : OncePerRequestFilter() {
                 match = match.next()
             }
         }
+
         result.append(body, cursor, body.length)
+
         return maskQueryString(result.toString())
     }
 
@@ -239,8 +248,10 @@ class AccessLoggingFilter : OncePerRequestFilter() {
         var quoted = false
         var escaped = false
         var depth = 0
+
         for (index in start until body.length) {
             val char = body[index]
+
             if (quoted) {
                 if (escaped) escaped = false
                 else if (char == '\\') escaped = true
@@ -261,6 +272,7 @@ class AccessLoggingFilter : OncePerRequestFilter() {
                 }
             }
         }
+
         return body.length
     }
 
@@ -271,6 +283,7 @@ class AccessLoggingFilter : OncePerRequestFilter() {
         val uri = request.requestURI
         val query = request.queryString
         if (query.isNullOrBlank()) return uri
+
         return "$uri?${if (personalData) maskAllQueryValues(query) else maskQueryString(query)}"
     }
 
@@ -284,6 +297,7 @@ class AccessLoggingFilter : OncePerRequestFilter() {
     internal fun maskQueryString(query: String): String =
         query.split('&').joinToString("&") { field ->
             val separator = field.indexOf('=')
+
             if (separator < 0) field
             else {
                 val key = field.substring(0, separator)

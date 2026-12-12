@@ -1,9 +1,9 @@
 package com.media.bus.common.utils
 
-import com.fasterxml.jackson.core.type.TypeReference
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.media.bus.common.exceptions.BaseException
-import java.io.IOException
+import tools.jackson.core.JacksonException
+import tools.jackson.core.type.TypeReference
+import tools.jackson.databind.json.JsonMapper
 
 /**
  * ## 범용 유틸리티 클래스
@@ -11,8 +11,8 @@ import java.io.IOException
 @Suppress("unused")
 object FavoriteUtil {
 
-    // ObjectMapper는 스레드 안전하므로 싱글턴으로 재사용
-    private val objectMapper = ObjectMapper()
+    // JsonMapper(Jackson 3)는 스레드 안전하므로 싱글턴으로 재사용
+    private val objectMapper = JsonMapper()
 
     /**
      * source가 null이거나 공백이면 replace를 리턴하고 아니면 source를 리턴함
@@ -44,6 +44,7 @@ object FavoriteUtil {
      */
     fun isNumeric(str: String?): Boolean {
         if (str.isNullOrEmpty()) return false
+
         return str.matches("^[+-]?[0-9]+$".toRegex())
     }
 
@@ -63,7 +64,7 @@ object FavoriteUtil {
     fun <T> convertTo(message: String, clazz: Class<T>): T =
         try {
             objectMapper.readValue(message, clazz)
-        } catch (e: IOException) {
+        } catch (e: JacksonException) {
             throw BaseException(cause = e)
         }
 

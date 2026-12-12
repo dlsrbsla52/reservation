@@ -26,25 +26,35 @@ class StopPriceService(
 
     /** 정류소 단가 신규 등록. */
     @Transactional
-    fun createPrice(stopId: UUID, unitPrice: BigDecimal, registeredById: UUID?): StopPriceResponse {
+    fun createPrice(
+        stopId: UUID,
+        unitPrice: BigDecimal,
+        registeredById: UUID?,
+    ): StopPriceResponse {
         requirePositive(unitPrice)
         stopPriceCommandGuard.validateStopExists(stopId)
         stopPriceCommandGuard.validateNotDuplicate(stopId)
 
         val entity = StopPriceEntity.create(stopId, unitPrice, registeredById)
         StopPriceHistoryEntity.create(stopId, null, unitPrice, StopPriceChangeType.CREATE, registeredById)
+
         return StopPriceResponse.of(entity)
     }
 
     /** 정류소 단가 수정. 변경 전/후 단가를 이력에 함께 남긴다. */
     @Transactional
-    fun updatePrice(stopId: UUID, unitPrice: BigDecimal, changedById: UUID?): StopPriceResponse {
+    fun updatePrice(
+        stopId: UUID,
+        unitPrice: BigDecimal,
+        changedById: UUID?,
+    ): StopPriceResponse {
         requirePositive(unitPrice)
         val entity = stopPriceCommandGuard.validateExists(stopId)
         val previousPrice = entity.unitPrice
 
         entity.updatePrice(unitPrice)
         StopPriceHistoryEntity.create(stopId, previousPrice, unitPrice, StopPriceChangeType.UPDATE, changedById)
+
         return StopPriceResponse.of(entity)
     }
 

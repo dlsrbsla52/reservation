@@ -5,6 +5,7 @@ import com.media.bus.reservation.contract.result.ContractResult
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertDoesNotThrow
 import org.junit.jupiter.api.assertThrows
 import java.math.BigDecimal
 
@@ -25,7 +26,14 @@ class PricingRuleTest {
         noticeDays: Int = 17,
         billingAfter: Int = 2,
     ) = PricingRule(
-        plans, BigDecimal(surcharge), surchargeMaxMonths, benefitMin, benefitMax, freeDesignChanges, noticeDays, billingAfter,
+        plans,
+        BigDecimal(surcharge),
+        surchargeMaxMonths,
+        benefitMin,
+        benefitMax,
+        freeDesignChanges,
+        noticeDays,
+        billingAfter,
     )
 
     @Test
@@ -76,8 +84,10 @@ class PricingRuleTest {
 
     @Test
     fun `할인율 100과 소수 2자리는 받는다`() {
-        rule(plans = mapOf(PaymentPlan.MONTHLY to PlanTerms(3, listOf(tier(1, "100"))), PaymentPlan.LUMP_SUM to lumpSum))
-        rule(plans = mapOf(PaymentPlan.MONTHLY to PlanTerms(3, listOf(tier(1, "3.10"))), PaymentPlan.LUMP_SUM to lumpSum))
+        assertDoesNotThrow {
+            rule(plans = mapOf(PaymentPlan.MONTHLY to PlanTerms(3, listOf(tier(1, "100"))), PaymentPlan.LUMP_SUM to lumpSum))
+            rule(plans = mapOf(PaymentPlan.MONTHLY to PlanTerms(3, listOf(tier(1, "3.10"))), PaymentPlan.LUMP_SUM to lumpSum))
+        }
     }
 
     @Test
@@ -103,14 +113,18 @@ class PricingRuleTest {
     @Test
     fun `단기 할증 개월이 혜택 개월과 겹치면 거절한다`() {
         assertResult(ContractResult.PRICING_POLICY_SURCHARGE_OVERLAPS_BENEFIT) { rule(surchargeMaxMonths = 12, benefitMin = 12) }
-        assertResult(ContractResult.PRICING_POLICY_SURCHARGE_OVERLAPS_BENEFIT) { rule(surchargeMaxMonths = 20, benefitMin = 12, benefitMax = 24) }
+        assertResult(ContractResult.PRICING_POLICY_SURCHARGE_OVERLAPS_BENEFIT) {
+            rule(surchargeMaxMonths = 20, benefitMin = 12, benefitMax = 24)
+        }
     }
 
     @Test
     fun `할증 상한이 혜택 최소 개월보다 작거나 할증이 붙지 않으면 받는다`() {
-        rule(surchargeMaxMonths = 11, benefitMin = 12)
-        rule(surcharge = "0", surchargeMaxMonths = 12, benefitMin = 12)
-        rule(surchargeMaxMonths = 0, benefitMin = 1, benefitMax = 1)
+        assertDoesNotThrow {
+            rule(surchargeMaxMonths = 11, benefitMin = 12)
+            rule(surcharge = "0", surchargeMaxMonths = 12, benefitMin = 12)
+            rule(surchargeMaxMonths = 0, benefitMin = 1, benefitMax = 1)
+        }
     }
 
     @Test

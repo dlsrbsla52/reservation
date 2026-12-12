@@ -54,12 +54,18 @@ class ContentInquiryAuthorizationTest {
     private fun logInAdmin(vararg permissions: Permission): Map<String, String> =
         sessionRepository.logIn(MemberPrincipal(UUID.randomUUID(), MemberType.ADMIN_USER, true, permissions.toSet(), LoginSite.ADMIN))
 
-    private fun call(method: String, path: String, login: Map<String, String>, body: String? = null): HttpResponse<String> {
+    private fun call(
+        method: String,
+        path: String,
+        login: Map<String, String>,
+        body: String? = null,
+    ): HttpResponse<String> {
         val publisher = body?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody()
         val request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$path"))
             .header("Content-Type", "application/json")
             .method(method, publisher)
         login.forEach { (name, value) -> request.header(name, value) }
+
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString())
     }
 

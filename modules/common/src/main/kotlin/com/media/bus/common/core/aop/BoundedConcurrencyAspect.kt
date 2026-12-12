@@ -21,7 +21,9 @@ import java.util.concurrent.Semaphore
 @Aspect
 @Component
 @Suppress("unused")
-class BoundedConcurrencyAspect(private val context: ApplicationContext) {
+class BoundedConcurrencyAspect(
+    private val context: ApplicationContext,
+) {
 
     private val log = LoggerFactory.getLogger(BoundedConcurrencyAspect::class.java)
 
@@ -41,16 +43,20 @@ class BoundedConcurrencyAspect(private val context: ApplicationContext) {
         } catch (e: InterruptedException) {
             log.warn("Semaphore acquire interrupted for method [{}].", method.name, e)
             Thread.currentThread().interrupt()
+
             // 메서드가 CompletableFuture를 반환할 경우를 대비해 실패한 Future를 반환
             if (CompletableFuture::class.java.isAssignableFrom(method.returnType)) {
                 return CompletableFuture.failedFuture<Any>(e)
             }
+
             throw e
         } catch (e: Exception) {
             log.warn("Semaphore acquire failed for method [{}].", method.name, e)
+
             if (CompletableFuture::class.java.isAssignableFrom(method.returnType)) {
                 return CompletableFuture.failedFuture<Any>(e)
             }
+
             throw e
         }
 

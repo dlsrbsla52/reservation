@@ -27,6 +27,7 @@ class ExceptionAdvisorLoggingTest {
 
     @RestController
     class ProbeController {
+
         @PostMapping("/probe/login")
         fun login(): String = throw NoAuthenticationException(CommonResult.BAD_CREDENTIAL_FAIL)
 
@@ -34,7 +35,11 @@ class ExceptionAdvisorLoggingTest {
         fun search(@RequestParam("page") page: Int): String = page.toString()
     }
 
-    private class Entry(val level: Level, val message: String, val thrown: Throwable?)
+    private class Entry(
+        val level: Level,
+        val message: String,
+        val thrown: Throwable?,
+    )
 
     private val mockMvc = MockMvcBuilders.standaloneSetup(ProbeController())
         .setControllerAdvice(ExceptionAdvisor())
@@ -76,6 +81,7 @@ class ExceptionAdvisorLoggingTest {
         appender.start()
         logger.addAppender(appender)
         try { block() } finally { logger.removeAppender(appender); appender.stop() }
+
         return entries
     }
 }

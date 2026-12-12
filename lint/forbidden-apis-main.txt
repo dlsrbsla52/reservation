@@ -12,3 +12,10 @@ java.lang.RuntimeException#<init>(java.lang.String,java.lang.Throwable)
 java.lang.Exception#<init>(java.lang.String)
 java.lang.Exception#<init>(java.lang.String,java.lang.Throwable)
 java.util.NoSuchElementException#<init>(java.lang.String)
+
+@defaultMessage [bus:NoValueInjection] @Value로 설정을 주입하지 않는다. @ConfigurationProperties data class로 받고 쓰는 클래스에 @EnableConfigurationProperties를 붙인다. 참고: modules/reservation/src/main/kotlin/com/media/bus/reservation/reservation/hold/HoldProperties.kt
+org.springframework.beans.factory.annotation.Value
+
+# 테스트는 JDK HttpClient(headers().firstValue) 같은 라이브러리 API가 Optional을 돌려줘 제외한다.
+@defaultMessage [bus:NoOptional] java.util.Optional을 쓰지 않는다. nullable 타입(T?)과 ?: 를 쓴다.
+java.util.Optional

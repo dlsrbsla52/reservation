@@ -8,7 +8,9 @@ import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
 import java.util.*
 
 /** 회원-역할 매핑 Exposed DAO 엔티티 */
-class MemberRoleEntity(id: EntityID<UUID>) : DateBaseEntity(id, MemberRoleTable) {
+class MemberRoleEntity(
+    id: EntityID<UUID>,
+) : DateBaseEntity(id, MemberRoleTable) {
 
     companion object : UUIDEntityClass<MemberRoleEntity>(MemberRoleTable) {
 

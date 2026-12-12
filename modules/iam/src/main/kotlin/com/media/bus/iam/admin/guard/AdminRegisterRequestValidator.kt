@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component
 class AdminRegisterRequestValidator(
     private val memberRepository: MemberRepository,
 ) {
+
     fun validate(request: CreateAdminMemberRequest) {
         if (!request.memberType.isAdmin) {
             throw BaseException(AuthResult.ADMIN_TYPE_REQUIRED)

@@ -38,7 +38,12 @@ class IamContentAdminAdapter(
         AdminImageUploadTicket(ticket.key, ticket.uploadUrl, ticket.headers, ticket.publicUrl, ticket.expiresAt)
     }
 
-    override fun getPortfolios(category: String?, keyword: String?, page: Int, size: Int): PageResult<AdminPortfolio> =
+    override fun getPortfolios(
+        category: String?,
+        keyword: String?,
+        page: Int,
+        size: Int,
+    ): PageResult<AdminPortfolio> =
         callProvider { portfolioService.getAdminPage(category, keyword, page, size).mapItems(::toAdminPortfolio) }
 
     override fun getPortfolio(id: UUID): AdminPortfolio = callProvider { toAdminPortfolio(portfolioService.get(id)) }
@@ -53,7 +58,12 @@ class IamContentAdminAdapter(
 
     override fun reorderPortfolios(ids: List<UUID>) = callProvider { portfolioService.reorder(ids) }
 
-    override fun getNotices(keyword: String?, searchType: String?, page: Int, size: Int): PageResult<AdminNoticeSummary> =
+    override fun getNotices(
+        keyword: String?,
+        searchType: String?,
+        page: Int,
+        size: Int,
+    ): PageResult<AdminNoticeSummary> =
         callProvider { noticeService.getAdminPage(keyword, searchType, page, size).mapItems(::toAdminNoticeSummary) }
 
     override fun getNotice(id: UUID): AdminNotice = callProvider { toAdminNotice(noticeService.get(id)) }
@@ -77,12 +87,20 @@ class IamContentAdminAdapter(
 
     override fun reorderFaqs(ids: List<UUID>) = callProvider { faqService.reorder(ids) }
 
-    override fun getInquiries(status: String?, page: Int, size: Int): PageResult<AdminInquiry> =
+    override fun getInquiries(
+        status: String?,
+        page: Int,
+        size: Int,
+    ): PageResult<AdminInquiry> =
         callProvider { inquiryService.getAdminPage(status, page, size).mapItems(::toAdminInquiry) }
 
     override fun getInquiry(id: UUID): AdminInquiry = callProvider { toAdminInquiry(inquiryService.get(id)) }
 
-    override fun changeInquiryStatus(id: UUID, request: AdminInquiryStatusRequest, adminId: UUID): AdminInquiry =
+    override fun changeInquiryStatus(
+        id: UUID,
+        request: AdminInquiryStatusRequest,
+        adminId: UUID,
+    ): AdminInquiry =
         callProvider { toAdminInquiry(inquiryService.changeStatus(id, InquiryStatusCommand(request.status, request.memo), adminId)) }
 
     override fun deleteInquiry(id: UUID) = callProvider { inquiryService.delete(id) }

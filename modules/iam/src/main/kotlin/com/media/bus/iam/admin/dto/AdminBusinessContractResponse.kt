@@ -61,7 +61,9 @@ data class AdminBusinessContractResponse(
     val createdAt: OffsetDateTime,
     val managerId: UUID?,
 ) {
+
     companion object {
+
         /** reservation 내부 응답 DTO를 어드민 API 응답으로 변환한다. */
         fun from(view: AdminContractView): AdminBusinessContractResponse = AdminBusinessContractResponse(
             id = view.id,

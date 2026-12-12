@@ -12,7 +12,9 @@ import java.time.ZoneId
 import java.util.*
 
 /** 판매자 유형별 수수료 요율표 판 Exposed DAO 엔티티. 만든 뒤 바꾸지 않는다 */
-class CommissionRateTableEntity(id: EntityID<UUID>) : BaseEntity(id) {
+class CommissionRateTableEntity(
+    id: EntityID<UUID>,
+) : BaseEntity(id) {
 
     companion object : UUIDEntityClass<CommissionRateTableEntity>(CommissionRateTableTable) {
 

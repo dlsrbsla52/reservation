@@ -27,7 +27,7 @@ class LoginSessionServiceTest {
 
     private val sessionRepository = mockk<FindByIndexNameSessionRepository<MapSession>>()
     private val memberPrincipalService = mockk<MemberPrincipalService>()
-    private val auditLogService = mockk<AuditLogService>(relaxed = true)
+    private val auditLogService = mockk<AuditLogService>(relaxUnitFun = true)
     private val properties = LoginSessionProperties()
     private val service = LoginSessionService(sessionRepository, memberPrincipalService, auditLogService, properties)
 
@@ -49,6 +49,7 @@ class LoginSessionServiceTest {
     private fun requestWith(login: LoginSession): MockHttpServletRequest {
         val session = MockHttpSession()
         login.toAttributes().forEach(session::setAttribute)
+
         return MockHttpServletRequest().apply { setSession(session) }
     }
 
@@ -72,7 +73,7 @@ class LoginSessionServiceTest {
             service.start(request, user())
 
             assertThat(before.isInvalid).isTrue()
-            assertThat(request.getSession(false)!!.id).isNotEqualTo(before.id)
+            assertThat(checkNotNull(request.getSession(false)).id).isNotEqualTo(before.id)
         }
 
         @Test
@@ -116,7 +117,7 @@ class LoginSessionServiceTest {
 
             service.start(request, user())
 
-            assertThat(detail.captured).contains("\"sessionId\":\"").doesNotContain("\"${request.getSession(false)!!.id}\"")
+            assertThat(detail.captured).contains("\"sessionId\":\"").doesNotContain("\"${checkNotNull(request.getSession(false)).id}\"")
         }
     }
 

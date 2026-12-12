@@ -38,6 +38,7 @@ class ValkeyContainer : GenericContainer<ValkeyContainer>("valkey/valkey:8.1.6")
     /** 응답하지 않는 상태를 만들고, 작업이 끝나면 되돌린다. */
     fun whilePaused(action: () -> Unit) {
         dockerClient.pauseContainerCmd(containerId).exec()
+
         try {
             action()
         } finally {
@@ -46,6 +47,7 @@ class ValkeyContainer : GenericContainer<ValkeyContainer>("valkey/valkey:8.1.6")
     }
 
     companion object {
+
         const val PORT = 6379
         const val PASSWORD = "test-only-password"
         private const val STARTUP_ATTEMPTS = 3
@@ -58,14 +60,17 @@ private class ValkeyReplyWaitStrategy : AbstractWaitStrategy() {
     override fun waitUntilReady() {
         val address = InetSocketAddress(waitStrategyTarget.host, waitStrategyTarget.getMappedPort(ValkeyContainer.PORT))
         val deadline = System.nanoTime() + startupTimeout.toNanos()
+
         while (System.nanoTime() < deadline) {
             val reply = auth(address)
+
             when {
                 reply == null || reply.startsWith("-LOADING") -> Thread.sleep(RETRY_MILLIS)
                 reply.startsWith("+OK") -> return
                 else -> throw ContainerLaunchException("$address 에서 이 Valkey가 아닌 서버가 답했다(같은 포트를 127.0.0.1로 먼저 잡은 프로세스): ${reply.take(20)}")
             }
         }
+
         throw ContainerLaunchException("$address 의 Valkey가 $startupTimeout 안에 답하지 않았다")
     }
 
@@ -83,6 +88,7 @@ private class ValkeyReplyWaitStrategy : AbstractWaitStrategy() {
     }
 
     private companion object {
+
         const val TIMEOUT_MILLIS = 1000
         const val RETRY_MILLIS = 100L
     }

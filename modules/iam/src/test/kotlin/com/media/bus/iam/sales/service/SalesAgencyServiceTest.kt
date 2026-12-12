@@ -34,13 +34,17 @@ class SalesAgencyServiceTest {
         assertThat(change.before?.name to change.before?.status).isEqualTo("대행사-A" to SalesAgencyStatus.ACTIVE)
         assertThat(change.after.name to change.after.status).isEqualTo("대행사-C" to SalesAgencyStatus.INACTIVE)
         assertThat(change.after.updatedBy).isEqualTo(editor)
-        database.assertRejected(AuthResult.SALES_AGENCY_NAME_DUPLICATED) { service.update(second.id, "대행사-C", SalesAgencyStatus.ACTIVE, adminId) }
+        database.assertRejected(AuthResult.SALES_AGENCY_NAME_DUPLICATED) {
+            service.update(second.id, "대행사-C", SalesAgencyStatus.ACTIVE, adminId)
+        }
         assertThat(database.tx { service.findAll(SalesAgencyStatus.ACTIVE) }.map { it.name }).containsExactly("대행사-B")
     }
 
     @Test
     fun `없는 대행사는 수정하거나 조회할 수 없다`() {
-        database.assertRejected(AuthResult.SALES_AGENCY_NOT_FOUND) { service.update(UUID.randomUUID(), "대행사-A", SalesAgencyStatus.ACTIVE, adminId) }
+        database.assertRejected(AuthResult.SALES_AGENCY_NOT_FOUND) {
+            service.update(UUID.randomUUID(), "대행사-A", SalesAgencyStatus.ACTIVE, adminId)
+        }
         database.assertRejected(AuthResult.SALES_AGENCY_NOT_FOUND) { service.find(UUID.randomUUID()) }
     }
 }

@@ -18,7 +18,9 @@ data class CommissionRateHistoryResponse(
     val changedBy: UUID,
     val createdAt: OffsetDateTime,
 ) {
+
     companion object {
+
         fun of(entity: CommissionRateHistoryEntity) = CommissionRateHistoryResponse(
             id = entity.id.value,
             memberId = entity.memberId,

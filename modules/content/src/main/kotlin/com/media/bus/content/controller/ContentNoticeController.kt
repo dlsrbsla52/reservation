@@ -19,7 +19,9 @@ import java.util.*
 @RestController
 @Bulkhead(name = "publicContent")
 @RequestMapping("/api/v1/content/notice")
-class ContentNoticeController(private val noticeService: NoticeService) {
+class ContentNoticeController(
+    private val noticeService: NoticeService,
+) {
 
     @Operation(summary = "공지사항 목록", description = "상단 고정 글이 먼저 나온다. searchType은 TITLE(기본)·BODY.")
     @GetMapping
@@ -30,6 +32,7 @@ class ContentNoticeController(private val noticeService: NoticeService) {
         @RequestParam(defaultValue = "10") size: Int,
     ): ApiResponse<PageResult<NoticeSummaryResponse>> {
         val result = noticeService.getPublicPage(keyword, searchType, page, size)
+
         return ApiResponse.success(PageResult(result.items.map(NoticeSummaryResponse::of), result.totalCnt, result.pageRows, result.pageNum))
     }
 

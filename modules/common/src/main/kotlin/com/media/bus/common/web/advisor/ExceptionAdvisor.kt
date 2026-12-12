@@ -1,6 +1,5 @@
 package com.media.bus.common.web.advisor
 
-import com.fasterxml.jackson.databind.exc.InvalidFormatException
 import com.media.bus.common.exceptions.*
 import com.media.bus.common.result.Result
 import com.media.bus.common.result.type.CommonResult
@@ -25,6 +24,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 import org.springframework.web.servlet.NoHandlerFoundException
 import org.springframework.web.servlet.resource.NoResourceFoundException
+import tools.jackson.databind.exc.InvalidFormatException
 import java.time.Instant
 
 /**
@@ -48,6 +48,7 @@ class ExceptionAdvisor {
         log.error("bulkheadFullHandler: Bulkhead 동시 요청 한도 초과. uri={}", request.requestURI)
         val headers = HttpHeaders()
         headers.set(HttpHeaders.RETRY_AFTER, "1")
+
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
             .headers(headers)
             .contentType(MediaType.APPLICATION_JSON)
@@ -60,6 +61,7 @@ class ExceptionAdvisor {
             ErrorView.FieldErrorDetail(fe.field, fe.defaultMessage)
         }
         log.warn("validationHandler: {} {} -> {}", request.method, request.requestURI, fieldErrors)
+
         return buildErrorResponse(HttpStatus.BAD_REQUEST, CommonResult.VALIDATION_FAIL, null, request, fieldErrors)
     }
 
@@ -75,10 +77,7 @@ class ExceptionAdvisor {
      * 본문이 너무 커서 읽기를 멈춘 경우도 Jackson이 이 예외로 감싸므로, 원인을 찾아 413으로 응답한다.
      */
     @ExceptionHandler(HttpMessageNotReadableException::class)
-    fun messageNotReadableHandler(
-        request: HttpServletRequest,
-        error: HttpMessageNotReadableException,
-    ): ResponseEntity<ErrorView> {
+    fun messageNotReadableHandler(request: HttpServletRequest, error: HttpMessageNotReadableException): ResponseEntity<ErrorView> {
         generateSequence<Throwable>(error) { it.cause }
             .filterIsInstance<BusinessException>()
             .firstOrNull { it.result == CommonResult.CONTENT_TOO_LARGE_FAIL }
@@ -86,12 +85,17 @@ class ExceptionAdvisor {
 
         // 원인이 특정 필드의 형식 오류(InvalidFormatException)면 해당 필드/값을 추출해 안내한다.
         val fieldErrors = (error.cause as? InvalidFormatException)?.let { ife ->
-            val field = ife.path.joinToString(".") { it.fieldName ?: "?" }
+            val field = ife.path.joinToString(".") { it.propertyName ?: "?" }
             listOf(ErrorView.FieldErrorDetail(field, "허용되지 않는 값입니다: ${ife.value}"))
         }
         log.warn("messageNotReadableHandler: {} {} -> {}", request.method, request.requestURI, fieldErrors?.map { it.field })
+
         return buildErrorResponse(
-            HttpStatus.BAD_REQUEST, CommonResult.VALIDATION_FAIL, "요청 본문을 해석할 수 없습니다.", request, fieldErrors,
+            HttpStatus.BAD_REQUEST,
+            CommonResult.VALIDATION_FAIL,
+            "요청 본문을 해석할 수 없습니다.",
+            request,
+            fieldErrors,
         )
     }
 
@@ -103,14 +107,16 @@ class ExceptionAdvisor {
      * 거부된 값은 개인정보일 수 있어 응답에만 넣고 로그에는 파라미터 이름만 남긴다.
      */
     @ExceptionHandler(MethodArgumentTypeMismatchException::class)
-    fun typeMismatchHandler(
-        request: HttpServletRequest,
-        error: MethodArgumentTypeMismatchException,
-    ): ResponseEntity<ErrorView> {
+    fun typeMismatchHandler(request: HttpServletRequest, error: MethodArgumentTypeMismatchException): ResponseEntity<ErrorView> {
         val fieldErrors = listOf(ErrorView.FieldErrorDetail(error.name, "허용되지 않는 값입니다: ${error.value}"))
         log.warn("typeMismatchHandler: {} {} -> {}", request.method, request.requestURI, error.name)
+
         return buildErrorResponse(
-            HttpStatus.BAD_REQUEST, CommonResult.VALIDATION_FAIL, "요청 파라미터 값이 올바르지 않습니다.", request, fieldErrors,
+            HttpStatus.BAD_REQUEST,
+            CommonResult.VALIDATION_FAIL,
+            "요청 파라미터 값이 올바르지 않습니다.",
+            request,
+            fieldErrors,
         )
     }
 
@@ -120,14 +126,16 @@ class ExceptionAdvisor {
      * 필수 `@RequestParam`이 빠지면 발생한다. 처리기가 없으면 catch-all이 500으로 응답하므로 400으로 바로잡는다.
      */
     @ExceptionHandler(MissingServletRequestParameterException::class)
-    fun missingParameterHandler(
-        request: HttpServletRequest,
-        error: MissingServletRequestParameterException,
-    ): ResponseEntity<ErrorView> {
+    fun missingParameterHandler(request: HttpServletRequest, error: MissingServletRequestParameterException): ResponseEntity<ErrorView> {
         val fieldErrors = listOf(ErrorView.FieldErrorDetail(error.parameterName, "필수 값입니다."))
         log.warn("missingParameterHandler: {} {} -> {}", request.method, request.requestURI, fieldErrors)
+
         return buildErrorResponse(
-            HttpStatus.BAD_REQUEST, CommonResult.VALIDATION_FAIL, "필수 요청 파라미터가 없습니다.", request, fieldErrors,
+            HttpStatus.BAD_REQUEST,
+            CommonResult.VALIDATION_FAIL,
+            "필수 요청 파라미터가 없습니다.",
+            request,
+            fieldErrors,
         )
     }
 
@@ -141,19 +149,18 @@ class ExceptionAdvisor {
     @ExceptionHandler(NoResourceFoundException::class, NoHandlerFoundException::class)
     fun notFoundHandler(request: HttpServletRequest, error: Exception): ResponseEntity<ErrorView> {
         log.warn("notFoundHandler: {} {}", request.method, request.requestURI)
+
         return buildErrorResponse(HttpStatus.NOT_FOUND, CommonResult.ROUTE_NOT_FOUND_FAIL, null, request)
     }
 
     /** 경로는 있지만 메서드가 다른 요청(405). `Allow` 헤더로 허용 메서드를 알린다. */
     @ExceptionHandler(HttpRequestMethodNotSupportedException::class)
-    fun methodNotSupportedHandler(
-        request: HttpServletRequest,
-        error: HttpRequestMethodNotSupportedException,
-    ): ResponseEntity<ErrorView> {
+    fun methodNotSupportedHandler(request: HttpServletRequest, error: HttpRequestMethodNotSupportedException): ResponseEntity<ErrorView> {
         log.warn("methodNotSupportedHandler: {} {}", request.method, request.requestURI)
         val status = HttpStatus.METHOD_NOT_ALLOWED
         val builder = ResponseEntity.status(status)
         error.supportedHttpMethods?.let { builder.allow(*it.toTypedArray()) }
+
         return builder
             .contentType(MediaType.APPLICATION_JSON)
             .body(buildErrorView(status, CommonResult.METHOD_NOT_ALLOWED_FAIL, null, request, null))
@@ -161,11 +168,9 @@ class ExceptionAdvisor {
 
     /** 지원하지 않는 `Content-Type`의 요청 본문(415). */
     @ExceptionHandler(HttpMediaTypeNotSupportedException::class)
-    fun mediaTypeNotSupportedHandler(
-        request: HttpServletRequest,
-        error: HttpMediaTypeNotSupportedException,
-    ): ResponseEntity<ErrorView> {
+    fun mediaTypeNotSupportedHandler(request: HttpServletRequest, error: HttpMediaTypeNotSupportedException): ResponseEntity<ErrorView> {
         log.warn("mediaTypeNotSupportedHandler: {} {} contentType={}", request.method, request.requestURI, error.contentType)
+
         return buildErrorResponse(HttpStatus.UNSUPPORTED_MEDIA_TYPE, CommonResult.UNSUPPORTED_MEDIA_TYPE_FAIL, null, request)
     }
 
@@ -177,18 +182,21 @@ class ExceptionAdvisor {
     @ExceptionHandler(DataAccessResourceFailureException::class, QueryTimeoutException::class)
     fun storeUnavailableHandler(request: HttpServletRequest, error: Exception): ResponseEntity<ErrorView> {
         log.error("storeUnavailableHandler.error: {} {}", request.method, request.requestURI, error)
+
         return buildErrorResponse(HttpStatus.SERVICE_UNAVAILABLE, CommonResult.SERVICE_UNAVAILABLE_FAIL, null, request)
     }
 
     @ExceptionHandler(StorageException::class)
     fun storageExceptionHandler(request: HttpServletRequest, error: StorageException): ResponseEntity<ErrorView> {
         log.error("storageExceptionHandler.error: {} {}", request.method, request.requestURI, error)
+
         return buildErrorResponse(HttpStatus.NOT_FOUND, error.result, error.message, request)
     }
 
     @ExceptionHandler(AccessDeniedException::class)
     fun accessDeniedHandler(request: HttpServletRequest, error: AccessDeniedException): ResponseEntity<ErrorView> {
         log.error("accessDeniedHandler.error: {} {}", request.method, request.requestURI, error)
+
         return buildErrorResponse(HttpStatus.FORBIDDEN, CommonResult.AUTHORIZATION_FAIL, null, request)
     }
 
@@ -200,12 +208,14 @@ class ExceptionAdvisor {
     @ExceptionHandler(NoAuthenticationException::class)
     fun noAuthenticationHandler(request: HttpServletRequest, error: NoAuthenticationException): ResponseEntity<ErrorView> {
         log.warn("noAuthenticationHandler: {} {} result={}", request.method, request.requestURI, error.result.code)
+
         return buildErrorResponse(HttpStatus.UNAUTHORIZED, error.result, error.message, request)
     }
 
     @ExceptionHandler(NoAuthorizationException::class)
     fun noAuthorizationHandler(request: HttpServletRequest, error: NoAuthorizationException): ResponseEntity<ErrorView> {
         log.error("noAuthorizationHandler.error: {} {}", request.method, request.requestURI, error)
+
         return buildErrorResponse(HttpStatus.FORBIDDEN, error.result, error.message, request)
     }
 
@@ -217,20 +227,26 @@ class ExceptionAdvisor {
     fun businessExceptionHandler(request: HttpServletRequest, error: BusinessException): ResponseEntity<ErrorView> {
         log.warn(
             "businessExceptionHandler: {} {} result={} message={}",
-            request.method, request.requestURI, error.result.code, error.message,
+            request.method,
+            request.requestURI,
+            error.result.code,
+            error.message,
         )
+
         return buildErrorResponse(error.httpStatus, error.result, error.message, request)
     }
 
     @ExceptionHandler(BaseException::class)
     fun baseExceptionHandler(request: HttpServletRequest, error: BaseException): ResponseEntity<ErrorView> {
         log.error("baseExceptionHandler.error: {} {}", request.method, request.requestURI, error)
+
         return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, error.result, error.message, request)
     }
 
     @ExceptionHandler(Exception::class)
     fun defaultHandler(request: HttpServletRequest, error: Exception): ResponseEntity<ErrorView> {
         log.error("defaultHandler.error: {} {}", request.method, request.requestURI, error)
+
         return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, CommonResult.ERROR, null, request)
     }
 

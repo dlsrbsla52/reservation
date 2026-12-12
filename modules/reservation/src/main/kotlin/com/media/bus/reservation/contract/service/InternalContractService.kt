@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
+import java.time.Clock
 import java.time.OffsetDateTime
 import java.util.*
 
@@ -24,7 +25,9 @@ import java.util.*
 class InternalContractService(
     private val contractRepository: ContractRepository,
     private val contractDetailRepository: ContractDetailRepository,
+    private val clock: Clock = Clock.systemUTC(),
 ) {
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** 전체 계약을 선택 조건으로 검색하고 페이지 내 상세를 bulk 결합한다. */
@@ -40,12 +43,17 @@ class InternalContractService(
             .findByContractIds(contracts.map { it.id.value })
             .associateBy { it.contractId }
         val items = contracts.map { AdminContractView.from(it, detailMap[it.id.value]) }
+
         return PageResult(items = items, totalCnt = totalCnt, pageRows = size, pageNum = page)
     }
 
     /** 매니저(memberId) 기준 계약 목록과 상세를 함께 조회한다. */
     @Transactional(readOnly = true)
-    fun getContractsByMemberId(memberId: UUID, page: Int, size: Int): PageResult<AdminContractView> {
+    fun getContractsByMemberId(
+        memberId: UUID,
+        page: Int,
+        size: Int,
+    ): PageResult<AdminContractView> {
         val contracts = contractRepository.findByMemberIdPaged(memberId, page, size)
         val totalCnt = contractRepository.countByMemberId(memberId)
 
@@ -56,8 +64,13 @@ class InternalContractService(
         val items = contracts.map { AdminContractView.from(it, detailMap[it.id.value]) }
         log.debug(
             "[InternalContractService] 어드민 계약 조회: memberId={}, page={}, size={}, count={}, total={}",
-            memberId, page, size, items.size, totalCnt,
+            memberId,
+            page,
+            size,
+            items.size,
+            totalCnt,
         )
+
         return PageResult(
             items = items,
             totalCnt = totalCnt,
@@ -77,14 +90,17 @@ class InternalContractService(
         val previous = contract.status
         val change = ValueChange(before = mapOf("status" to previous.name), after = mapOf("status" to status.name))
         if (previous == status) return change
+
         if (!previous.canTransitionTo(status)) {
             throw BusinessException(ContractResult.CONTRACT_INVALID_STATE_TRANSITION)
         }
+
         if (status == ContractStatus.CANCELLED) {
-            contract.cancel(OffsetDateTime.now(), cancelReason)
+            contract.cancel(OffsetDateTime.now(clock), cancelReason)
         } else {
             contract.status = status
         }
+
         return change
     }
 
@@ -101,14 +117,17 @@ class InternalContractService(
             ?: throw BusinessException(ContractResult.CONTRACT_DETAIL_NOT_FOUND)
 
         val before = paymentValues(detail)
+
         if (status == PaymentStatus.PAID) {
             detail.paidAmount = paidAmount ?: detail.paidAmount ?: detail.totalAmount
-            detail.paidAt = paidAt ?: detail.paidAt ?: OffsetDateTime.now()
+            detail.paidAt = paidAt ?: detail.paidAt ?: OffsetDateTime.now(clock)
         } else {
             detail.paidAmount = null
             detail.paidAt = null
         }
+
         detail.paymentStatus = status
+
         return ValueChange(before, paymentValues(detail))
     }
 
@@ -121,9 +140,11 @@ class InternalContractService(
     private fun findManagedContractForUpdate(contractId: UUID, requiredManagerId: UUID?): ContractEntity {
         val contract = contractRepository.findByIdForUpdate(contractId)
             ?: throw BusinessException(ContractResult.CONTRACT_NOT_FOUND)
+
         if (requiredManagerId != null && contract.managerId != requiredManagerId) {
             throw BusinessException(ContractResult.CONTRACT_ACCESS_DENIED)
         }
+
         return contract
     }
 
@@ -133,6 +154,7 @@ class InternalContractService(
         val contract = contractRepository.findById(contractId)
             ?: throw BusinessException(ContractResult.CONTRACT_NOT_FOUND)
         val detail = contractDetailRepository.findByContractIds(listOf(contractId)).firstOrNull()
+
         return AdminContractView.from(contract, detail)
     }
 }

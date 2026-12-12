@@ -62,11 +62,8 @@ class AdminMemberServiceTest {
     private val requesterId = UUID.randomUUID()
     private val targetMemberId = UUID.randomUUID()
 
-    private fun mockMember(
-        id: UUID = targetMemberId,
-        status: MemberStatus = MemberStatus.ACTIVE,
-    ): MemberEntity {
-        val member = mockk<MemberEntity>(relaxed = true)
+    private fun mockMember(id: UUID = targetMemberId, status: MemberStatus = MemberStatus.ACTIVE): MemberEntity {
+        val member = mockk<MemberEntity>(relaxUnitFun = true)
         val entityId = mockk<EntityID<UUID>>()
         every { entityId.value } returns id
         every { member.id } returns entityId
@@ -79,32 +76,36 @@ class AdminMemberServiceTest {
         every { member.businessNumber } returns null
         every { member.createdAt } returns OffsetDateTime.now()
         every { member.updatedAt } returns OffsetDateTime.now()
+
         return member
     }
 
     private fun mockRole(name: String = "MEMBER"): RoleEntity {
-        val role = mockk<RoleEntity>(relaxed = true)
+        val role = mockk<RoleEntity>(relaxUnitFun = true)
         val entityId = mockk<EntityID<UUID>>()
         every { entityId.value } returns UUID.randomUUID()
         every { role.id } returns entityId
         every { role.name } returns name
         every { role.displayName } returns "일반 회원"
+
         return role
     }
 
     private fun mockPermission(name: String = "READ"): PermissionEntity {
-        val perm = mockk<PermissionEntity>(relaxed = true)
+        val perm = mockk<PermissionEntity>(relaxUnitFun = true)
         val entityId = mockk<EntityID<UUID>>()
         every { entityId.value } returns UUID.randomUUID()
         every { perm.id } returns entityId
         every { perm.name } returns name
         every { perm.displayName } returns "조회"
+
         return perm
     }
 
     private fun mockRolePermission(permission: PermissionEntity): RolePermissionEntity {
-        val rp = mockk<RolePermissionEntity>(relaxed = true)
+        val rp = mockk<RolePermissionEntity>(relaxUnitFun = true)
         every { rp.permission } returns permission
+
         return rp
     }
 
@@ -138,7 +139,7 @@ class AdminMemberServiceTest {
             val member = mockMember()
             val role = mockRole()
             val permission = mockPermission()
-            val memberRole = mockk<MemberRoleEntity>(relaxed = true)
+            val memberRole = mockk<MemberRoleEntity>(relaxUnitFun = true)
             every { memberRole.role } returns role
 
             every { memberRepository.findById(targetMemberId) } returns member
@@ -158,9 +159,11 @@ class AdminMemberServiceTest {
 
             assertThatThrownBy { adminMemberService.findMemberDetail(targetMemberId) }
                 .isInstanceOf(BaseException::class.java)
-                .satisfies(Consumer { ex ->
-                    assertThat((ex as BaseException).result).isEqualTo(AuthResult.MEMBER_NOT_FOUND)
-                })
+                .satisfies(
+                    Consumer { ex ->
+                        assertThat((ex as BaseException).result).isEqualTo(AuthResult.MEMBER_NOT_FOUND)
+                    },
+                )
         }
     }
 
@@ -177,7 +180,7 @@ class AdminMemberServiceTest {
             every { loginSessionService.endAll(targetMemberId) } just Runs
 
             mockkObject(MemberStatusHistoryEntity.Companion)
-            every { MemberStatusHistoryEntity.create(any(), any(), any(), any(), any()) } returns mockk(relaxed = true)
+            every { MemberStatusHistoryEntity.create(any(), any(), any(), any(), any()) } returns mockk(relaxUnitFun = true)
 
             adminMemberService.suspendMember(requesterId, targetMemberId, "이용약관 위반")
 
@@ -191,9 +194,11 @@ class AdminMemberServiceTest {
         fun `자기 자신 정지`() {
             assertThatThrownBy { adminMemberService.suspendMember(targetMemberId, targetMemberId, "사유") }
                 .isInstanceOf(BusinessException::class.java)
-                .satisfies(Consumer { ex ->
-                    assertThat((ex as BusinessException).result).isEqualTo(AuthResult.CANNOT_SUSPEND_SELF)
-                })
+                .satisfies(
+                    Consumer { ex ->
+                        assertThat((ex as BusinessException).result).isEqualTo(AuthResult.CANNOT_SUSPEND_SELF)
+                    },
+                )
         }
 
         @Test
@@ -203,9 +208,11 @@ class AdminMemberServiceTest {
 
             assertThatThrownBy { adminMemberService.suspendMember(requesterId, targetMemberId, "사유") }
                 .isInstanceOf(BusinessException::class.java)
-                .satisfies(Consumer { ex ->
-                    assertThat((ex as BusinessException).result).isEqualTo(AuthResult.MEMBER_NOT_ACTIVE)
-                })
+                .satisfies(
+                    Consumer { ex ->
+                        assertThat((ex as BusinessException).result).isEqualTo(AuthResult.MEMBER_NOT_ACTIVE)
+                    },
+                )
         }
     }
 
@@ -221,7 +228,7 @@ class AdminMemberServiceTest {
             every { memberRepository.findById(requesterId) } returns requester
 
             mockkObject(MemberStatusHistoryEntity.Companion)
-            every { MemberStatusHistoryEntity.create(any(), any(), any(), any(), any()) } returns mockk(relaxed = true)
+            every { MemberStatusHistoryEntity.create(any(), any(), any(), any(), any()) } returns mockk(relaxUnitFun = true)
 
             adminMemberService.unsuspendMember(requesterId, targetMemberId, "경고 조치 완료")
 
@@ -237,9 +244,11 @@ class AdminMemberServiceTest {
 
             assertThatThrownBy { adminMemberService.unsuspendMember(requesterId, targetMemberId, "사유") }
                 .isInstanceOf(BusinessException::class.java)
-                .satisfies(Consumer { ex ->
-                    assertThat((ex as BusinessException).result).isEqualTo(AuthResult.MEMBER_NOT_SUSPENDED)
-                })
+                .satisfies(
+                    Consumer { ex ->
+                        assertThat((ex as BusinessException).result).isEqualTo(AuthResult.MEMBER_NOT_SUSPENDED)
+                    },
+                )
         }
     }
 

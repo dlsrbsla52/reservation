@@ -20,6 +20,7 @@ enum class SellerTypeFilter(
     ;
 
     companion object {
+
         fun fromName(name: String): SellerTypeFilter? = BaseEnum.fromName<SellerTypeFilter>(name)
     }
 }

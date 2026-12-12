@@ -9,6 +9,7 @@ import org.jetbrains.exposed.v1.core.java.javaUUID
 
 /** 정류소 테이블 정의 */
 object StopTable : DateBaseTable("stop.stop") {
+
     val stopId = varchar("stop_id", 50).uniqueIndex()
     val stopName = varchar("stop_name", 50).index("idx_stop_name")
     val xCrd = decimal("x_crd", 10, Coordinate.SCALE)

@@ -9,6 +9,7 @@ import java.time.ZoneId
 
 /** 감사 로그 테이블 정의 */
 object AuditLogTable : BaseTable("audit.audit_log") {
+
     val actorId = varchar("actor_id", 36).nullable()
     val actorType = enumerationByName<AuditActorType>("actor_type", 20)
     val action = varchar("action", 50)

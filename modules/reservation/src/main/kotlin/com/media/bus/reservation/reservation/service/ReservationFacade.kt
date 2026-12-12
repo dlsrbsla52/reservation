@@ -31,6 +31,7 @@ class ReservationFacade(
     private val reservationService: ReservationService,
     private val stopHoldGate: StopHoldGate,
 ) {
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** 요청한 정류소마다 선착순 선점을 시도하고 정류소별 결과를 돌려준다. */
@@ -63,6 +64,7 @@ class ReservationFacade(
             } else {
                 stopHoldGate.leave(pass)
             }
+
             log.debug("[ReservationFacade] 예약 실패: stopId={}, memberId={}, code={}", stopId, memberId, e.result.code)
             failure(stopId, e.result, e.message)
         } catch (e: Exception) {
@@ -72,7 +74,11 @@ class ReservationFacade(
         }
     }
 
-    private fun failure(stopId: UUID, result: Result, message: String = result.message) =
+    private fun failure(
+        stopId: UUID,
+        result: Result,
+        message: String = result.message,
+    ) =
         CreateReservationResponse.Item(stopId = stopId, success = false, errorCode = result.code, message = message)
 
     /** 예약을 취소하고, 커밋 후 풀린 광고면의 점유 캐시를 지운다. */
@@ -81,11 +87,19 @@ class ReservationFacade(
     }
 
     /** 내 예약 목록을 조회하고 각 항목에 정류소 정보를 결합하여 반환한다. */
-    fun getMyReservations(principal: MemberPrincipal, page: Int, size: Int): PageResult<MyReservationResponse> =
+    fun getMyReservations(
+        principal: MemberPrincipal,
+        page: Int,
+        size: Int,
+    ): PageResult<MyReservationResponse> =
         getMemberReservations(principal.id, page, size)
 
     /** 특정 회원의 예약 목록을 조회한다(어드민 전용). */
-    fun getMemberReservations(memberId: UUID, page: Int, size: Int): PageResult<MyReservationResponse> =
+    fun getMemberReservations(
+        memberId: UUID,
+        page: Int,
+        size: Int,
+    ): PageResult<MyReservationResponse> =
         enrichWithStops(reservationService.getMyReservations(memberId, page.coerceAtLeast(0), size.coerceIn(1, MAX_PAGE_SIZE)))
 
     /** 예약 목록 페이지의 각 row에 정류소 정보(stopNumber/stopName)를 결합한다. */
@@ -96,6 +110,7 @@ class ReservationFacade(
             val info = stopMap[row.stopId]
             row.copy(stopNumber = info?.stopId, stopName = info?.stopName)
         }
+
         return PageResult(
             items = enriched,
             totalCnt = raw.totalCnt,
@@ -108,6 +123,7 @@ class ReservationFacade(
     fun getReservationDetail(principal: MemberPrincipal, reservationId: UUID): MyReservationDetailResponse {
         val raw = reservationService.getReservationDetail(principal.id, reservationId)
         val info = stopResolutionService.resolveStops(setOf(raw.stopId))[raw.stopId]
+
         return MyReservationDetailResponse.of(raw, stopNumber = info?.stopId, stopName = info?.stopName)
     }
 
@@ -119,7 +135,7 @@ class ReservationFacade(
         createdFrom: OffsetDateTime?,
         createdTo: OffsetDateTime?,
         rawPage: Int,
-        rawSize: Int
+        rawSize: Int,
     ): PageResult<AdminReservationListResponse> {
         val page = rawPage.coerceAtLeast(0)
         val size = rawSize.coerceIn(1, MAX_PAGE_SIZE)
@@ -137,7 +153,7 @@ class ReservationFacade(
             items = items,
             totalCnt = total,
             pageRows = size,
-            pageNum = page
+            pageNum = page,
         )
     }
 
@@ -146,10 +162,15 @@ class ReservationFacade(
         reservationService.assignReservation(reservationId, assigneeId)
 
     /** 예약 상태 변경 및 상담 기록 추가. */
-    fun updateReservationStatus(reservationId: UUID, targetStatus: ReservationStatus, note: String?): ValueChange {
+    fun updateReservationStatus(
+        reservationId: UUID,
+        targetStatus: ReservationStatus,
+        note: String?,
+    ): ValueChange {
         if (note != null && note.length > MAX_NOTE_LENGTH) throw BusinessException(CommonResult.VALIDATION_FAIL)
         val change = reservationService.updateReservationStatus(reservationId, targetStatus, note)
         change.released?.let(stopHoldGate::evict)
+
         return change.values
     }
 
@@ -161,6 +182,7 @@ class ReservationFacade(
     fun expireOverdueHolds(): Int {
         val released = reservationService.expireOverdueHolds()
         released.forEach(stopHoldGate::evict)
+
         return released.size
     }
 
@@ -168,6 +190,7 @@ class ReservationFacade(
     fun getReservationDetailForAdmin(reservationId: UUID): ReservationDetailResponse {
         val raw = reservationService.getReservationDetailForAdmin(reservationId)
         val info = stopResolutionService.resolveStops(setOf(raw.stopId))[raw.stopId]
+
         return raw.copy(stopNumber = info?.stopId, stopName = info?.stopName)
     }
 
@@ -179,10 +202,12 @@ class ReservationFacade(
 
         val change = reservationService.completeToContract(reservationId, stopInfo, request)
         change.released?.let(stopHoldGate::evict)
+
         return change.values
     }
 
     private companion object {
+
         const val MAX_PAGE_SIZE = 100
 
         const val MAX_NOTE_LENGTH = 1000

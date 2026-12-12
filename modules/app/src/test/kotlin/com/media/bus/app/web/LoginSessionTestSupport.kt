@@ -16,11 +16,17 @@ fun <S : Session> FindByIndexNameSessionRepository<S>.logIn(
     checkedAt: Instant = Instant.now(),
 ): Map<String, String> {
     val login = LoginSession(
-        principal, UUID.randomUUID().toString(), null, null, Instant.now() + Duration.ofHours(1), checkedAt,
+        principal,
+        UUID.randomUUID().toString(),
+        null,
+        null,
+        Instant.now() + Duration.ofHours(1),
+        checkedAt,
     )
     val session = createSession()
     login.toAttributes().forEach { (name, value) -> session.setAttribute(name, value) }
     save(session)
+
     return siteHeader(principal.site) + sessionCookie(principal.site, session.id)
 }
 
@@ -30,5 +36,6 @@ fun siteHeader(site: LoginSite): Map<String, String> = mapOf(LoginSite.HEADER to
 /** 세션 ID를 담은 쿠키 헤더 */
 fun sessionCookie(site: LoginSite, sessionId: String): Map<String, String> {
     val value = Base64.getEncoder().encodeToString(sessionId.toByteArray())
+
     return mapOf("Cookie" to "${SiteSessionIdResolver.cookieName(site, secure = false)}=$value")
 }

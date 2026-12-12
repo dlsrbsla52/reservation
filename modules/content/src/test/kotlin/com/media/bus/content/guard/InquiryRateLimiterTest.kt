@@ -13,8 +13,9 @@ import org.springframework.data.redis.core.StringRedisTemplate
 import java.time.Duration
 
 class InquiryRateLimiterTest {
+
     private val redis = mockk<StringRedisTemplate>()
-    private val limiter = InquiryRateLimiter(redis, 5, Duration.ofMinutes(10))
+    private val limiter = InquiryRateLimiter(redis, InquiryProperties(rateLimit = 5, rateWindow = Duration.ofMinutes(10)))
 
     @Test
     fun `IP는 해시로 키를 만들고 허용 횟수와 시간 창을 넘긴다`() {

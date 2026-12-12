@@ -27,6 +27,7 @@ class SalesCalendar(
     }
 
     companion object {
+
         val ZONE: ZoneId = ZoneId.of("Asia/Seoul")
     }
 }

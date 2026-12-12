@@ -40,9 +40,11 @@ class PasswordResetValidatorTest {
 
         assertThatThrownBy { validator.validate(request) }
             .isInstanceOf(BusinessException::class.java)
-            .satisfies(Consumer { ex ->
-                assertThat((ex as BusinessException).result).isEqualTo(AuthResult.PASSWORD_RESET_IDENTIFIER_REQUIRED)
-            })
+            .satisfies(
+                Consumer { ex ->
+                    assertThat((ex as BusinessException).result).isEqualTo(AuthResult.PASSWORD_RESET_IDENTIFIER_REQUIRED)
+                },
+            )
     }
 
     @Test
@@ -51,8 +53,10 @@ class PasswordResetValidatorTest {
 
         assertThatThrownBy { validator.validate(request) }
             .isInstanceOf(BusinessException::class.java)
-            .satisfies(Consumer { ex ->
-                assertThat((ex as BusinessException).result).isEqualTo(AuthResult.PASSWORD_RESET_IDENTIFIER_REQUIRED)
-            })
+            .satisfies(
+                Consumer { ex ->
+                    assertThat((ex as BusinessException).result).isEqualTo(AuthResult.PASSWORD_RESET_IDENTIFIER_REQUIRED)
+                },
+            )
     }
 }

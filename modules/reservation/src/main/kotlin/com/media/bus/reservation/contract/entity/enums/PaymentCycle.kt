@@ -13,6 +13,7 @@ enum class PaymentCycle(
     ;
 
     companion object {
+
         fun fromName(name: String): PaymentCycle? = BaseEnum.fromName<PaymentCycle>(name)
     }
 }

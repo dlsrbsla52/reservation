@@ -23,6 +23,7 @@ enum class ContractStatus(
     }
 
     companion object {
+
         val OCCUPYING: List<ContractStatus> = entries.filter { it.occupiesSlot }
 
         fun fromName(name: String): ContractStatus? = BaseEnum.fromName<ContractStatus>(name)

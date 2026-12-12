@@ -12,11 +12,13 @@ internal fun validRate(rate: BigDecimal): BigDecimal {
     if (rate.signum() < 0 || rate.movePointLeft(2) > BigDecimal.ONE) {
         throw ServiceException(SettlementResult.INVALID_COMMISSION_RATE)
     }
+
     return rate.setScale(maxOf(RATE_SCALE, rate.stripTrailingZeros().scale()))
 }
 
 /** 직원 판매자 유형별 요율표 */
 sealed interface StaffRateRule {
+
     val sellerType: SellerType
     val baseRate: BigDecimal
     val premiumRate: BigDecimal
@@ -30,6 +32,7 @@ data class SalariedRule(
     val lowTierRate: BigDecimal,
     val premiumCountsTowardTier: Boolean,
 ) : StaffRateRule {
+
     override val sellerType: SellerType get() = SellerType.SALARIED
 
     init {
@@ -45,6 +48,7 @@ data class IncentiveRule(
     override val baseRate: BigDecimal,
     override val premiumRate: BigDecimal,
 ) : StaffRateRule {
+
     override val sellerType: SellerType get() = SellerType.INCENTIVE
 
     init {
@@ -57,6 +61,7 @@ data class IncentiveRule(
 data class AgencyRule(
     val rate: BigDecimal,
 ) {
+
     init {
         validRate(rate)
     }

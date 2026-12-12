@@ -30,7 +30,9 @@ import java.util.*
 class SessionAuthenticationFilterTest {
 
     private val loginSessionService = mockk<LoginSessionService>()
-    private val exceptionResolver = mockk<HandlerExceptionResolver>(relaxed = true)
+    private val exceptionResolver = mockk<HandlerExceptionResolver> {
+        every { resolveException(any(), any(), any(), any()) } returns null
+    }
     private val filter = filter(exposeApiDocs = false)
 
     private var passed: HttpServletRequest? = null
@@ -49,14 +51,26 @@ class SessionAuthenticationFilterTest {
     fun clearMdc() = MDC.clear()
 
     private fun filter(exposeApiDocs: Boolean) = SessionAuthenticationFilter(
-        loginSessionService, ErrorResponseWriter(JsonMapper()), exceptionResolver, exposeApiDocs, managementPort = { 8081 },
+        loginSessionService,
+        ErrorResponseWriter(JsonMapper()),
+        exceptionResolver,
+        exposeApiDocs,
+        managementPort = { 8081 },
     )
 
-    private fun logIn(type: MemberType, site: LoginSite, id: UUID = UUID.randomUUID()) {
+    private fun logIn(
+        type: MemberType,
+        site: LoginSite,
+        id: UUID = UUID.randomUUID(),
+    ) {
         every { loginSessionService.findMember(any(), site) } returns MemberPrincipal(id, type, true, emptySet(), site)
     }
 
-    private fun request(method: String, path: String, site: LoginSite? = null) =
+    private fun request(
+        method: String,
+        path: String,
+        site: LoginSite? = null,
+    ) =
         MockHttpServletRequest(method, path).apply {
             servletPath = path
             site?.let { addHeader("X-Site", it.headerValue) }
@@ -64,13 +78,18 @@ class SessionAuthenticationFilterTest {
 
     private fun run(request: MockHttpServletRequest): MockHttpServletResponse {
         passed = null
+
         return MockHttpServletResponse().also { filter.doFilter(request, it, chain) }
     }
 
     private fun attachedPrincipal(): MemberPrincipal? =
         passed?.getAttribute(MemberPrincipal.REQUEST_ATTRIBUTE_KEY) as? MemberPrincipal
 
-    private fun assertRejected(response: MockHttpServletResponse, status: Int, code: String) {
+    private fun assertRejected(
+        response: MockHttpServletResponse,
+        status: Int,
+        code: String,
+    ) {
         assertThat(response.status).isEqualTo(status)
         assertThat(response.contentAsString).contains("\"code\":\"$code\"")
         assertThat(passed).isNull()
@@ -114,10 +133,10 @@ class SessionAuthenticationFilterTest {
 
             run(req)
 
-            val names = Collections.list(passed!!.headerNames).map { it.lowercase() }
+            val names = Collections.list(checkNotNull(passed).headerNames).map { it.lowercase() }
             assertThat(names).doesNotContainAnyElementsOf(MemberPrincipal.TRUSTED_HEADERS.map { it.lowercase() })
-            assertThat(passed!!.getHeader("x-email-verified")).isNull()
-            assertThat(passed!!.getHeader("X-Request-ID")).isEqualTo("keep-me")
+            assertThat(checkNotNull(passed).getHeader("x-email-verified")).isNull()
+            assertThat(checkNotNull(passed).getHeader("X-Request-ID")).isEqualTo("keep-me")
         }
     }
 

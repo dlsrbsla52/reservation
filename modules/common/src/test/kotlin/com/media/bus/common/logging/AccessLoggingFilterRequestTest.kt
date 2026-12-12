@@ -18,6 +18,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class AccessLoggingFilterRequestTest {
+
     @Test
     fun `2KB에서 잘린 비밀번호는 실제 요청 로그에 남지 않고 응답은 보존된다`() {
         capture { messages, complete ->
@@ -26,12 +27,16 @@ class AccessLoggingFilterRequestTest {
                 setContent(("{\"newPassword\":\"" + "secret-fragment".repeat(300) + "\"}").toByteArray())
             }
             val response = MockHttpServletResponse()
-            AccessLoggingFilter().doFilter(request, response, FilterChain { req, res ->
-                req.inputStream.readAllBytes()
-                (res as jakarta.servlet.http.HttpServletResponse).status = 400
-                res.contentType = "application/json"
-                res.writer.write("{\"message\":\"실패\"}")
-            })
+            AccessLoggingFilter().doFilter(
+                request,
+                response,
+                FilterChain { req, res ->
+                    req.inputStream.readAllBytes()
+                    (res as jakarta.servlet.http.HttpServletResponse).status = 400
+                    res.contentType = "application/json"
+                    res.writer.write("{\"message\":\"실패\"}")
+                },
+            )
             assertThat(complete.await(2, TimeUnit.SECONDS)).isTrue()
             val access = messages.single { it.startsWith("ACCESS ") }
             assertThat(access).contains("newPassword", "***").doesNotContain("secret-fragment")
@@ -46,16 +51,21 @@ class AccessLoggingFilterRequestTest {
             val request = object : MockHttpServletRequest("POST", "/api/v1/member/find/me") {
                 override fun getQueryString(): String {
                     queryReads++
+
                     return "token=secret-token"
                 }
             }.apply {
                 contentType = "application/json"
                 setContent("{\"memberName\":\"dummy-name\",\"phoneNumber\":\"01000000000\"}".toByteArray())
             }
-            AccessLoggingFilter().doFilter(request, MockHttpServletResponse(), FilterChain { req, res ->
-                req.inputStream.readAllBytes()
-                (res as jakarta.servlet.http.HttpServletResponse).status = 400
-            })
+            AccessLoggingFilter().doFilter(
+                request,
+                MockHttpServletResponse(),
+                FilterChain { req, res ->
+                    req.inputStream.readAllBytes()
+                    (res as jakarta.servlet.http.HttpServletResponse).status = 400
+                },
+            )
             assertThat(complete.await(2, TimeUnit.SECONDS)).isTrue()
             assertThat(queryReads).isEqualTo(1)
             assertThat(messages.joinToString()).contains("token=***").doesNotContain("secret-token", "dummy-name", "01000000000")
@@ -69,12 +79,16 @@ class AccessLoggingFilterRequestTest {
                 contentType = "application/json"
                 setContent("{\"name\":\"dummy-name\",\"phone\":\"01000000000\",\"content\":\"dummy-content\"}".toByteArray())
             }
-            AccessLoggingFilter().doFilter(request, MockHttpServletResponse(), FilterChain { req, res ->
-                req.inputStream.readAllBytes()
-                (res as jakarta.servlet.http.HttpServletResponse).status = 400
-                res.contentType = "application/json"
-                res.writer.write("{\"message\":\"dummy-name 실패\"}")
-            })
+            AccessLoggingFilter().doFilter(
+                request,
+                MockHttpServletResponse(),
+                FilterChain { req, res ->
+                    req.inputStream.readAllBytes()
+                    (res as jakarta.servlet.http.HttpServletResponse).status = 400
+                    res.contentType = "application/json"
+                    res.writer.write("{\"message\":\"dummy-name 실패\"}")
+                },
+            )
             assertThat(complete.await(2, TimeUnit.SECONDS)).isTrue()
             val access = messages.single { it.startsWith("ACCESS ") }
             assertThat(access).contains("-> 400").doesNotContain("dummy-name", "01000000000", "dummy-content", "req=", "res=")
@@ -86,11 +100,15 @@ class AccessLoggingFilterRequestTest {
         capture { messages, complete ->
             val response = MockHttpServletResponse()
             val request = MockHttpServletRequest("GET", "/api/v1/admin/content/inquiry/0190aaaa-0000-7000-8000-000000000000")
-            AccessLoggingFilter().doFilter(request, response, FilterChain { _, res ->
-                (res as jakarta.servlet.http.HttpServletResponse).status = 404
-                res.contentType = "application/json"
-                res.writer.write("{\"name\":\"dummy-name\",\"email\":\"dummy@example.com\"}")
-            })
+            AccessLoggingFilter().doFilter(
+                request,
+                response,
+                FilterChain { _, res ->
+                    (res as jakarta.servlet.http.HttpServletResponse).status = 404
+                    res.contentType = "application/json"
+                    res.writer.write("{\"name\":\"dummy-name\",\"email\":\"dummy@example.com\"}")
+                },
+            )
             assertThat(complete.await(2, TimeUnit.SECONDS)).isTrue()
             assertThat(messages.joinToString()).doesNotContain("dummy-name", "dummy@example.com", "res=")
             assertThat(response.contentAsString).contains("dummy-name")
@@ -101,11 +119,15 @@ class AccessLoggingFilterRequestTest {
     fun `문의와 이름이 비슷한 다른 경로는 기존처럼 에러 본문을 기록한다`() {
         capture { messages, complete ->
             val request = MockHttpServletRequest("GET", "/api/v1/content/inquiry-guide")
-            AccessLoggingFilter().doFilter(request, MockHttpServletResponse(), FilterChain { _, res ->
-                (res as jakarta.servlet.http.HttpServletResponse).status = 404
-                res.contentType = "application/json"
-                res.writer.write("{\"message\":\"없음\"}")
-            })
+            AccessLoggingFilter().doFilter(
+                request,
+                MockHttpServletResponse(),
+                FilterChain { _, res ->
+                    (res as jakarta.servlet.http.HttpServletResponse).status = 404
+                    res.contentType = "application/json"
+                    res.writer.write("{\"message\":\"없음\"}")
+                },
+            )
             assertThat(complete.await(2, TimeUnit.SECONDS)).isTrue()
             assertThat(messages.single { it.startsWith("ACCESS ") }).contains("res=")
         }
@@ -152,13 +174,19 @@ class AccessLoggingFilterRequestTest {
     }
 
     /** 개인정보가 든 쿼리·요청·응답을 필터에 흘려보내고 남은 로그를 돌려준다. */
-    private fun exchangePersonalData(method: String, path: String, status: Int, level: Level): List<String> {
+    private fun exchangePersonalData(
+        method: String,
+        path: String,
+        status: Int,
+        level: Level,
+    ): List<String> {
         val body = """{"memberName":"홍길동","email":"hong@example.com","phoneNumber":"01012345678","note":"상담 메모 원문"}"""
         val request = MockHttpServletRequest(method, path).apply {
             queryString = "keyword=홍길동&email=hong@example.com&size=20"
             contentType = "application/json"
             setContent(body.toByteArray())
         }
+
         return exchange(request, status, body, level)
     }
 
@@ -170,15 +198,20 @@ class AccessLoggingFilterRequestTest {
     ): List<String> {
         lateinit var result: List<String>
         capture(level) { messages, complete ->
-            AccessLoggingFilter().doFilter(request, MockHttpServletResponse(), FilterChain { req, res ->
-                req.inputStream.readAllBytes()
-                (res as jakarta.servlet.http.HttpServletResponse).status = status
-                res.contentType = "application/json"
-                res.outputStream.write(responseBody.toByteArray())
-            })
+            AccessLoggingFilter().doFilter(
+                request,
+                MockHttpServletResponse(),
+                FilterChain { req, res ->
+                    req.inputStream.readAllBytes()
+                    (res as jakarta.servlet.http.HttpServletResponse).status = status
+                    res.contentType = "application/json"
+                    res.outputStream.write(responseBody.toByteArray())
+                },
+            )
             assertThat(complete.await(2, TimeUnit.SECONDS)).isTrue()
             result = messages.toList()
         }
+
         return result
     }
 
@@ -200,6 +233,7 @@ class AccessLoggingFilterRequestTest {
     }
 
     private companion object {
+
         val PERSONAL_DATA = arrayOf("홍길동", "hong@example.com", "01012345678", "상담 메모 원문")
     }
 }

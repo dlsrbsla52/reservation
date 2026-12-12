@@ -23,6 +23,7 @@ class CommissionRateTableRepository {
         } else {
             CommissionRateTableEntity.find { CommissionRateTableTable.sellerType eq sellerType }
         }
+
         return query.orderBy(*LATEST_FIRST).toList()
     }
 
@@ -38,6 +39,7 @@ class CommissionRateTableRepository {
     /** 유형·시작일의 다음 등록 순번. 유형을 잠근 뒤 부른다 */
     fun nextRevision(sellerType: SellerType, effectiveFrom: LocalDate): Int {
         val max = CommissionRateTableTable.revision.max()
+
         return (
             CommissionRateTableTable.select(max)
                 .where { (CommissionRateTableTable.sellerType eq sellerType) and (CommissionRateTableTable.effectiveFrom eq effectiveFrom) }
@@ -46,6 +48,7 @@ class CommissionRateTableRepository {
     }
 
     private companion object {
+
         val LATEST_FIRST = arrayOf(
             CommissionRateTableTable.effectiveFrom to SortOrder.DESC,
             CommissionRateTableTable.revision to SortOrder.DESC,

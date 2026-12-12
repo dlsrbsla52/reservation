@@ -101,7 +101,10 @@ class IamReservationAdminAdapter(
         cancelReason: String?,
     ): AdminValueChange = callProvider {
         internalContractFacade.updateContractStatus(
-            contractId, requiredManagerId, parseCode(status, "status", ContractStatus::fromName), cancelReason,
+            contractId,
+            requiredManagerId,
+            parseCode(status, "status", ContractStatus::fromName),
+            cancelReason,
         ).toAdminValueChange()
     }
 
@@ -113,14 +116,22 @@ class IamReservationAdminAdapter(
         paidAt: OffsetDateTime?,
     ): AdminValueChange = callProvider {
         internalContractFacade.updateContractPaymentStatus(
-            contractId, requiredManagerId, parseCode(status, "paymentStatus", PaymentStatus::fromName), paidAmount, paidAt,
+            contractId,
+            requiredManagerId,
+            parseCode(status, "paymentStatus", PaymentStatus::fromName),
+            paidAmount,
+            paidAt,
         ).toAdminValueChange()
     }
 
     override fun getContractDetail(contractId: UUID): IamAdminContractView =
         callProvider { toAdminContractView(internalContractFacade.getContractDetail(contractId)) }
 
-    override fun getContractsByMember(memberId: UUID, page: Int, size: Int): AdminContractPage =
+    override fun getContractsByMember(
+        memberId: UUID,
+        page: Int,
+        size: Int,
+    ): AdminContractPage =
         callProvider { toContractPage(internalContractFacade.getContractsByMemberId(memberId, page, size)) }
 
     override fun searchAdminReservations(
@@ -155,7 +166,11 @@ class IamReservationAdminAdapter(
     override fun assignReservation(reservationId: UUID, assigneeId: UUID): AdminValueChange =
         callProvider { reservationFacade.assignReservation(reservationId, assigneeId).toAdminValueChange() }
 
-    override fun updateReservationStatus(reservationId: UUID, status: String, note: String?): AdminValueChange = callProvider {
+    override fun updateReservationStatus(
+        reservationId: UUID,
+        status: String,
+        note: String?,
+    ): AdminValueChange = callProvider {
         reservationFacade.updateReservationStatus(
             reservationId,
             parseCode(status, "status", ReservationStatus::fromName),
@@ -166,10 +181,7 @@ class IamReservationAdminAdapter(
     override fun extendHold(reservationId: UUID, holdExpiresAt: OffsetDateTime): AdminValueChange =
         callProvider { reservationFacade.extendHold(reservationId, holdExpiresAt).toAdminValueChange() }
 
-    override fun completeReservationToContract(
-        reservationId: UUID,
-        request: IamCompleteToContractRequest,
-    ): AdminValueChange = callProvider {
+    override fun completeReservationToContract(reservationId: UUID, request: IamCompleteToContractRequest): AdminValueChange = callProvider {
         reservationFacade.completeReservationToContract(
             reservationId,
             ReservationCompleteToContractRequest(
@@ -217,6 +229,7 @@ class IamReservationAdminAdapter(
 
     private fun toPricingPolicyInfo(view: ContractPricingPolicyView): PricingPolicyInfo {
         val rule = view.rule
+
         return PricingPolicyInfo(
             id = view.id,
             effectiveFrom = view.effectiveFrom,
@@ -247,6 +260,7 @@ class IamReservationAdminAdapter(
     /** ISO-8601 일시 문자열. 예전 `@DateTimeFormat(iso = DATE_TIME)` 파라미터 변환처럼 형식 오류는 400. */
     private fun parseDateTime(raw: String?, field: String): OffsetDateTime? {
         val value = raw?.takeIf { it.isNotBlank() } ?: return null
+
         return try {
             OffsetDateTime.parse(value)
         } catch (e: DateTimeParseException) {

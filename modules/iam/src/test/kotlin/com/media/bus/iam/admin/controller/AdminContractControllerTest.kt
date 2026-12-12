@@ -15,6 +15,7 @@ import java.time.OffsetDateTime
 import java.util.*
 
 class AdminContractControllerTest {
+
     private val facade = mockk<AdminBusinessContractFacade>()
     private val controller = AdminContractController(facade)
 

@@ -38,7 +38,7 @@ class MemberSearchServiceTest {
 
     /** 검색 결과 매핑에 필요한 getter만 stub 한 회원 목 객체 */
     private fun mockMember(): MemberEntity {
-        val member = mockk<MemberEntity>(relaxed = true)
+        val member = mockk<MemberEntity>(relaxUnitFun = true)
         val entityId = mockk<EntityID<UUID>>()
         every { entityId.value } returns memberId
         every { member.id } returns entityId
@@ -49,6 +49,7 @@ class MemberSearchServiceTest {
         every { member.businessNumber } returns null
         every { member.status } returns MemberStatus.ACTIVE
         every { member.createdAt } returns OffsetDateTime.now()
+
         return member
     }
 

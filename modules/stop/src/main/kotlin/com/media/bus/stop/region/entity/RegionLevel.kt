@@ -11,6 +11,7 @@ enum class RegionLevel(
     ;
 
     companion object {
+
         fun fromName(name: String): RegionLevel? = BaseEnum.fromName<RegionLevel>(name)
     }
 }

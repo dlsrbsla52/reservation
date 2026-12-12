@@ -48,6 +48,7 @@ class AdminStopPriceController(
         @RequestParam(defaultValue = "20") size: Int,
     ): ApiResponse<PageResult<StopResponse>> {
         val hasCriteria = pk != null || stopId != null || arsNo != null || stopName != null
+
         return if (hasCriteria) {
             val list = adminStopPriceFacade.getStop(pk = pk, stopId = stopId, arsNo = arsNo, stopName = stopName).map(StopResponse::of)
             ApiResponse.success(PageResult(items = list, totalCnt = list.size.toLong(), pageRows = size, pageNum = 0))
@@ -100,11 +101,9 @@ class AdminStopPriceController(
     /** 정류소 단가를 삭제한다. */
     @Operation(summary = "정류소 단가 삭제", description = "정류소의 단가를 삭제합니다.")
     @DeleteMapping("/{stopId}/price")
-    fun deleteStopPrice(
-        @CurrentMember requester: MemberPrincipal,
-        @PathVariable stopId: UUID,
-    ): ApiResponse<Unit?> {
+    fun deleteStopPrice(@CurrentMember requester: MemberPrincipal, @PathVariable stopId: UUID): ApiResponse<Unit?> {
         adminStopPriceFacade.deleteStopPrice(stopId, requester.id)
+
         return ApiResponse.successWithMessage("정류소 단가가 삭제되었습니다.")
     }
 
@@ -131,11 +130,9 @@ class AdminStopPriceController(
     )
     @Authorize(categories = [MemberCategory.ADMIN], permissions = [Permission.WRITE])
     @PostMapping("/simple")
-    fun createSimpleStop(
-        @CurrentMember requester: MemberPrincipal,
-        @RequestBody @Valid request: CreateSimpleStopRequest,
-    ): ApiResponse<Unit?> {
+    fun createSimpleStop(@CurrentMember requester: MemberPrincipal, @RequestBody @Valid request: CreateSimpleStopRequest): ApiResponse<Unit?> {
         adminStopPriceFacade.createSimpleStop(request.toPortRequest(), requester.id)
+
         return ApiResponse.success()
     }
 

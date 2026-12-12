@@ -13,6 +13,7 @@ object SalariedTierRanker {
         val (ranked, unranked) = paid.partition { !it.premiumDistrict || rule.premiumCountsTowardTier }
         val rankedRates = ranked.sortedWith(SaleOrder).mapIndexed { index, item ->
             val rank = index + 1
+
             when {
                 item.premiumDistrict -> AppliedRate(item.contractId, premiumRate, RateBasis.PREMIUM, rank)
                 rank <= rule.lowTierCount -> AppliedRate(item.contractId, lowTierRate, RateBasis.LOW_TIER, rank)
@@ -21,6 +22,7 @@ object SalariedTierRanker {
         }
         val premiumRates = unranked.sortedWith(SaleOrder)
             .map { AppliedRate(it.contractId, premiumRate, RateBasis.PREMIUM, null) }
+
         return rankedRates + premiumRates + free.sortedWith(SaleOrder).map(::freeRate)
     }
 }

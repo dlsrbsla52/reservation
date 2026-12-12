@@ -52,7 +52,9 @@ data class AdminMemberDetailResponse(
     @param:Schema(description = "수정일시")
     val updatedAt: OffsetDateTime,
 ) {
+
     companion object {
+
         fun of(
             member: MemberEntity,
             memberType: MemberType,

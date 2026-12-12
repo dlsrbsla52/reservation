@@ -33,7 +33,7 @@ import java.util.function.Consumer
 @DisplayName("AuthService 단위 테스트")
 class AuthServiceTest {
 
-    @MockK(relaxed = true) private lateinit var loginSessionService: com.media.bus.iam.auth.session.LoginSessionService
+    @MockK(relaxUnitFun = true) private lateinit var loginSessionService: com.media.bus.iam.auth.session.LoginSessionService
 
     @MockK private lateinit var memberRepository: MemberRepository
 
@@ -41,13 +41,13 @@ class AuthServiceTest {
 
     @MockK private lateinit var passwordVerifier: PasswordVerifier
 
-    @MockK(relaxed = true) private lateinit var authRateLimiter: AuthRateLimiter
+    @MockK(relaxUnitFun = true) private lateinit var authRateLimiter: AuthRateLimiter
 
     @MockK private lateinit var redisTemplate: StringRedisTemplate
 
     @MockK private lateinit var passwordResetValidator: PasswordResetValidator
 
-    @MockK(relaxed = true) private lateinit var auditLogService: com.media.bus.iam.audit.service.AuditLogService
+    @MockK(relaxUnitFun = true) private lateinit var auditLogService: com.media.bus.iam.audit.service.AuditLogService
 
     @MockK private lateinit var valueOps: ValueOperations<String, String>
 
@@ -56,11 +56,8 @@ class AuthServiceTest {
     private val testMemberId = UUID.randomUUID()
     private val testMemberIdStr = testMemberId.toString()
 
-    private fun mockMember(
-        status: MemberStatus = MemberStatus.ACTIVE,
-        password: String = "encodedPassword",
-    ): MemberEntity {
-        val member = mockk<MemberEntity>(relaxed = true)
+    private fun mockMember(status: MemberStatus = MemberStatus.ACTIVE, password: String = "encodedPassword"): MemberEntity {
+        val member = mockk<MemberEntity>(relaxUnitFun = true)
         val entityId = mockk<EntityID<UUID>>()
         every { entityId.value } returns testMemberId
         every { member.id } returns entityId
@@ -69,6 +66,7 @@ class AuthServiceTest {
         every { member.password } returns password
         every { member.status } returns status
         every { member.emailVerified } returns true
+
         return member
     }
 
@@ -77,6 +75,7 @@ class AuthServiceTest {
         every { authMemberStore.findCredential("testuser") } returns credential
         every { authMemberStore.findCredential(testMemberId) } returns credential
         every { passwordVerifier.matches("Password123!", "encodedPassword") } returns matches
+
         return credential
     }
 
@@ -116,7 +115,7 @@ class AuthServiceTest {
 
             givenCredential(matches = true)
             every { authMemberStore.createPrincipal(any(), any()) } returns mockk()
-            every { redisTemplate.opsForValue() } returns mockk(relaxed = true)
+            every { redisTemplate.opsForValue() } returns mockk(relaxUnitFun = true)
             authService.login(LoginRequest("testuser", "Password123!"), LoginSite.USER, CLIENT_IP)
             authService.verifyMember(testMemberIdStr, VerifyMemberRequest("Password123!"))
             verify(exactly = 1) { authRateLimiter.clearLogin("testuser") }
@@ -255,9 +254,11 @@ class AuthServiceTest {
 
             assertThatThrownBy { authService.checkVerified(testMemberIdStr) }
                 .isInstanceOf(NoAuthenticationException::class.java)
-                .satisfies(Consumer { ex ->
-                    assertThat((ex as NoAuthenticationException).result).isEqualTo(AuthResult.VERIFY_REQUIRED)
-                })
+                .satisfies(
+                    Consumer { ex ->
+                        assertThat((ex as NoAuthenticationException).result).isEqualTo(AuthResult.VERIFY_REQUIRED)
+                    },
+                )
         }
 
         @Test
@@ -332,9 +333,11 @@ class AuthServiceTest {
 
             assertThatThrownBy { authService.verifyPasswordResetToken("expired-token", CLIENT_IP) }
                 .isInstanceOf(BusinessException::class.java)
-                .satisfies(Consumer { ex ->
-                    assertThat((ex as BusinessException).result).isEqualTo(AuthResult.PASSWORD_RESET_TOKEN_INVALID)
-                })
+                .satisfies(
+                    Consumer { ex ->
+                        assertThat((ex as BusinessException).result).isEqualTo(AuthResult.PASSWORD_RESET_TOKEN_INVALID)
+                    },
+                )
         }
 
         @Test
@@ -363,9 +366,11 @@ class AuthServiceTest {
 
             assertThatThrownBy { authService.confirmPasswordReset(request, CLIENT_IP) }
                 .isInstanceOf(BusinessException::class.java)
-                .satisfies(Consumer { ex ->
-                    assertThat((ex as BusinessException).result).isEqualTo(AuthResult.PASSWORD_RESET_TOKEN_INVALID)
-                })
+                .satisfies(
+                    Consumer { ex ->
+                        assertThat((ex as BusinessException).result).isEqualTo(AuthResult.PASSWORD_RESET_TOKEN_INVALID)
+                    },
+                )
         }
     }
 
@@ -418,6 +423,7 @@ class AuthServiceTest {
     }
 
     private companion object {
+
         const val CLIENT_IP = "203.0.113.10"
     }
 }

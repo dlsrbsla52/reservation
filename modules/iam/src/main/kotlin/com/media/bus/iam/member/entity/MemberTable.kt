@@ -7,6 +7,7 @@ import java.util.*
 
 /** 회원 인증 정보 테이블 정의 */
 object MemberTable : DateBaseTable("auth.member") {
+
     val loginId = varchar("login_id", 50).uniqueIndex("uq_member_login_id")
     val password = varchar("password", 255)
     val email = varchar("email", 100).uniqueIndex("uq_member_email")

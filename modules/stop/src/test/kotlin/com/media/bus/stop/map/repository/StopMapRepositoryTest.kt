@@ -14,25 +14,24 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
 import java.util.*
 
 /** `StopMapRepository` 의 bbox 조회를 H2(PostgreSQL 모드)로 검증한다. */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class StopMapRepositoryTest {
 
     private val stopMapRepository = StopMapRepository()
 
-    companion object {
-        @JvmStatic
-        @BeforeAll
-        fun setUpDb() {
-            Database.connect(
-                url = "jdbc:h2:mem:stopmaptest;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
-                driver = "org.h2.Driver",
-            )
-            transaction {
-                exec("CREATE SCHEMA IF NOT EXISTS stop")
-                SchemaUtils.create(StopTable, StopUpdateHistoryTable)
-            }
+    @BeforeAll
+    fun setUpDb() {
+        Database.connect(
+            url = "jdbc:h2:mem:stopmaptest;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
+            driver = "org.h2.Driver",
+        )
+        transaction {
+            exec("CREATE SCHEMA IF NOT EXISTS stop")
+            SchemaUtils.create(StopTable, StopUpdateHistoryTable)
         }
     }
 
@@ -163,6 +162,7 @@ class StopMapRepositoryTest {
         stopsType: String = "중앙차로",
     ): StopEntity {
         val stopId = UUID.randomUUID().toString().take(8)
+
         return StopEntity.createFromPublicApi(
             SeoulBusStopRow(stopId, name, xCrd, yCrd, "NODE-$stopId", stopsType),
         )

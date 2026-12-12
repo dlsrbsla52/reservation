@@ -120,6 +120,7 @@ class AuditLogTransactionTest {
     private fun <T : Any> inTransaction(block: () -> T): T = TransactionTemplate(transactionManager).execute { block() }
 
     private companion object {
+
         val TOO_LONG = "x".repeat(200)
     }
 }

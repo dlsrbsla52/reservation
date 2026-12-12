@@ -5,23 +5,26 @@ import com.media.bus.stop.dto.external.SeoulBusStopApiResponse
 import com.media.bus.stop.dto.external.SeoulBusStopRow
 import com.media.bus.stop.result.StopResult
 import org.slf4j.LoggerFactory
-import org.springframework.beans.factory.annotation.Value
+import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.stereotype.Component
 import org.springframework.web.client.RestClient
 
 /** 서울 열린데이터광장 버스 정류소 공공 API 클라이언트. 응답의 Content-Encoding이 잘못돼 있어 이를 무시하는 JDK 클라이언트로 고정한다. */
 @Component
+@EnableConfigurationProperties(SeoulApiProperties::class)
 class SeoulBusApiClient(
-    @param:Value("\${seoul.api.key}") private val apiKey: String,
-    @Value("\${seoul.api.base-url:http://openapi.seoul.go.kr:8088}") baseUrl: String,
+    properties: SeoulApiProperties,
 ) {
+
     private val log = LoggerFactory.getLogger(javaClass)
+
+    private val apiKey: String = properties.key
 
     val pageSize: Int = PAGE_SIZE
 
     private val restClient: RestClient = RestClient.builder()
-        .baseUrl(baseUrl)
+        .baseUrl(properties.baseUrl)
         .requestFactory(JdkClientHttpRequestFactory())
         .build()
 
@@ -55,6 +58,7 @@ class SeoulBusApiClient(
     }
 
     companion object {
+
         private const val PAGE_SIZE = 1000
     }
 }

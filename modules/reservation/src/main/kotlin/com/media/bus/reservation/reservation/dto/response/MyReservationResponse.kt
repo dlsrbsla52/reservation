@@ -37,7 +37,9 @@ data class MyReservationResponse(
     @param:Schema(description = "예약 생성 일시")
     val createdAt: OffsetDateTime,
 ) {
+
     companion object {
+
         /** Facade에서 bulk 조회로 얻은 stop 정보를 주입한다. 누락 시 null로 fallback. */
         fun of(
             reservation: ReservationEntity,

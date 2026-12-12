@@ -10,6 +10,7 @@ class NoAuthenticationException(
 ) : BaseException(result, cause) {
 
     companion object {
+
         private const val serialVersionUID: Long = 6940889666952870454L
     }
 }

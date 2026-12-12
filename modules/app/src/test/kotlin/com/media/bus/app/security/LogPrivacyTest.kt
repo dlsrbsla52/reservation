@@ -2,6 +2,7 @@ package com.media.bus.app.security
 
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.app.web.RedisAuditMockTestConfig
+import com.media.bus.app.web.answerAsEmptyRedis
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.iam.auth.entity.MemberRoleTable
 import com.media.bus.iam.auth.entity.RoleEntity
@@ -65,7 +66,7 @@ class LogPrivacyTest {
     private var port: Int = 0
 
     private val http = HttpClient.newHttpClient()
-    private val valueOps = mockk<ValueOperations<String, String>>(relaxed = true)
+    private val valueOps = mockk<ValueOperations<String, String>>(relaxUnitFun = true)
     private val savedKeys = mutableListOf<String>()
 
     private val loginId = "user_${UUID.randomUUID().toString().take(8)}"
@@ -74,12 +75,15 @@ class LogPrivacyTest {
     @BeforeEach
     fun setUp() {
         clearMocks(redisTemplate)
+        redisTemplate.answerAsEmptyRedis()
         every { redisTemplate.opsForValue() } returns valueOps
+        every { valueOps.get(any()) } returns null
         every { valueOps.set(capture(savedKeys), any(), any<Duration>()) } returns Unit
 
         inTransaction {
             TransactionManager.current().exec("CREATE SCHEMA IF NOT EXISTS auth")
             SchemaUtils.create(MemberTable, RoleTable, MemberRoleTable)
+
             if (RoleEntity.find { RoleTable.name eq MemberType.MEMBER.name }.empty()) {
                 RoleEntity.create(MemberType.MEMBER.name, MemberType.MEMBER.displayName)
             }
@@ -157,11 +161,16 @@ class LogPrivacyTest {
         """{"memberName":"$MEMBER_NAME","loginId":"$loginId","password":"$PASSWORD","email":"$email","phoneNumber":"$PHONE_NUMBER","memberType":"$memberType"}""",
     )
 
-    private fun send(path: String, body: String, vararg headers: Pair<String, String>): HttpResponse<String> {
+    private fun send(
+        path: String,
+        body: String,
+        vararg headers: Pair<String, String>,
+    ): HttpResponse<String> {
         val request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$path"))
             .header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(body))
         headers.forEach { (name, value) -> request.header(name, value) }
+
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString())
     }
 
@@ -182,6 +191,7 @@ class LogPrivacyTest {
         appender.start()
         context.configuration.rootLogger.addAppender(appender, null, null)
         Configurator.setLevel(APP_LOGGER, Level.DEBUG)
+
         try {
             block()
             LogManager.getLogger(APP_LOGGER).info(DRAIN_MARKER)
@@ -192,10 +202,12 @@ class LogPrivacyTest {
             context.updateLoggers()
             appender.stop()
         }
+
         return lines.joinToString("")
     }
 
     private companion object {
+
         const val APP_LOGGER = "com.media.bus"
         const val DRAIN_MARKER = "로그 수집 끝"
         const val MEMBER_NAME = "홍길동"

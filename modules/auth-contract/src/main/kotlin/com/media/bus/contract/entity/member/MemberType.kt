@@ -38,6 +38,7 @@ enum class MemberType(
     val isBusiness: Boolean get() = category == MemberCategory.BUSINESS
 
     companion object {
+
         /** Enum name으로 검색 */
 
         fun fromName(name: String): MemberType? = BaseEnum.fromName<MemberType>(name)

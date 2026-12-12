@@ -6,7 +6,9 @@ import jakarta.servlet.http.HttpServletRequestWrapper
 import java.util.*
 
 /** 신뢰 헤더를 숨기는 요청 래퍼 */
-class TrustedHeaderStrippingRequest(request: HttpServletRequest) : HttpServletRequestWrapper(request) {
+class TrustedHeaderStrippingRequest(
+    request: HttpServletRequest,
+) : HttpServletRequestWrapper(request) {
 
     override fun getHeader(name: String): String? = if (isTrusted(name)) null else super.getHeader(name)
 
@@ -23,6 +25,7 @@ class TrustedHeaderStrippingRequest(request: HttpServletRequest) : HttpServletRe
     private fun isTrusted(name: String): Boolean = TRUSTED_LOWER.contains(name.lowercase(Locale.ROOT))
 
     private companion object {
+
         val TRUSTED_LOWER: Set<String> = MemberPrincipal.TRUSTED_HEADERS.map { it.lowercase(Locale.ROOT) }.toSet()
     }
 }

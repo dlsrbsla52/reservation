@@ -20,6 +20,7 @@ data class AdminReservationDetail(
     val assigneeId: UUID?,
     val consultations: List<ConsultationHistory>?,
 ) {
+
     @Schema(name = "AdminConsultationHistory")
     data class ConsultationHistory(
         val consultationId: UUID,

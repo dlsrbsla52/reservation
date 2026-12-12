@@ -14,7 +14,9 @@ import java.util.*
 
 /** FAQ 조회·관리 */
 @Service
-class FaqService(private val faqRepository: FaqRepository) {
+class FaqService(
+    private val faqRepository: FaqRepository,
+) {
 
     /** 공개 FAQ. 노출 중인 항목을 정렬 순서대로 돌려준다. */
     @Transactional(readOnly = true)
@@ -27,6 +29,7 @@ class FaqService(private val faqRepository: FaqRepository) {
     @Transactional
     fun create(command: FaqCommand): FaqView {
         InputValidator.validate(command)
+
         return toView(FaqEntity.create(command, parseCategory(command.category), faqRepository.maxSortOrder() + 1))
     }
 
@@ -35,6 +38,7 @@ class FaqService(private val faqRepository: FaqRepository) {
         InputValidator.validate(command)
         val entity = find(id)
         entity.update(command, parseCategory(command.category))
+
         return toView(entity)
     }
 

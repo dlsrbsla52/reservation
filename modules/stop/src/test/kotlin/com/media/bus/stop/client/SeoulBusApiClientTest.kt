@@ -15,10 +15,7 @@ class SeoulBusApiClientTest {
     fun setUp() {
         val apiKey = resolveApiKey()
         assumeTrue(!apiKey.isNullOrBlank(), "SEOUL_API_KEY 가 없어 실제 API 연결 테스트를 건너뜁니다.")
-        client = SeoulBusApiClient(
-            apiKey = apiKey!!,
-            baseUrl = "http://openapi.seoul.go.kr:8088",
-        )
+        client = SeoulBusApiClient(SeoulApiProperties(key = checkNotNull(apiKey)))
     }
 
     /** 환경변수 우선, 없으면 Gradle 테스트 작업 디렉터리(모듈) 기준 상위의 루트 `.env` 에서 읽는다. */

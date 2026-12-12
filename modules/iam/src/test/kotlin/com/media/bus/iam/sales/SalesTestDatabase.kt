@@ -41,13 +41,20 @@ fun salesCalendarOn(today: LocalDate): SalesCalendar =
 
 /** 저장소를 실제 객체로 묶은 정산용 조회 서비스 */
 fun commissionPolicyQueryService(): CommissionPolicyQueryService = CommissionPolicyQueryService(
-    CommissionRateTableRepository(), CommissionPremiumDistrictRepository(), SalesAgencyRateRepository(),
-    SellerTypePeriodRepository(), ContractCommissionOverrideRepository(),
+    CommissionRateTableRepository(),
+    CommissionPremiumDistrictRepository(),
+    SalesAgencyRateRepository(),
+    SellerTypePeriodRepository(),
+    ContractCommissionOverrideRepository(),
 )
 
 /** 저장소를 실제 객체로 묶은 판매자 유형 서비스 */
 fun sellerTypeService(calendar: SalesCalendar): SellerTypeService = SellerTypeService(
-    SellerTypePeriodRepository(), RoleResolutionService(MemberRoleRepository()), MemberRepository(), commissionPolicyQueryService(), calendar,
+    SellerTypePeriodRepository(),
+    RoleResolutionService(MemberRoleRepository()),
+    MemberRepository(),
+    commissionPolicyQueryService(),
+    calendar,
 )
 
 val TEST_REGIONS: List<RegionInfo> = listOf(
@@ -66,11 +73,17 @@ fun regionPortOf(regions: List<RegionInfo> = TEST_REGIONS): StopAdminPort = mock
 
 /** 저장소를 실제 객체로 묶은 요율 판 서비스. 지역 확인은 regionPort가 한다 */
 fun commissionRateService(calendar: SalesCalendar, regionPort: StopAdminPort = regionPortOf()): CommissionRateService = CommissionRateService(
-    CommissionRateTableRepository(), CommissionPremiumDistrictRepository(), SalesAgencyRepository(), SalesAgencyRateRepository(), calendar, regionPort,
+    CommissionRateTableRepository(),
+    CommissionPremiumDistrictRepository(),
+    SalesAgencyRepository(),
+    SalesAgencyRateRepository(),
+    calendar,
+    regionPort,
 )
 
 /** 판매·수수료 테스트용 H2 DB. 테스트마다 이름이 다른 메모리 DB를 쓰고, H2에 없는 PostgreSQL 잠금 함수는 아무 일도 하지 않는 함수로 대신한다 */
 class SalesTestDatabase {
+
     val db: Database = Database.connect(
         url = "jdbc:h2:mem:sales_${UUID.randomUUID().toString().take(8)};MODE=PostgreSQL;DB_CLOSE_DELAY=-1;" +
             "INIT=CREATE ALIAS IF NOT EXISTS pg_advisory_xact_lock FOR 'java.lang.Math.abs(long)'",
@@ -91,7 +104,11 @@ class SalesTestDatabase {
     fun <T> tx(block: () -> T): T = transaction(db) { block() }
 
     /** 역할이 있는 회원을 만든다 */
-    fun saveMember(type: MemberType, status: MemberStatus = MemberStatus.ACTIVE, name: String = "테스트"): UUID = tx {
+    fun saveMember(
+        type: MemberType,
+        status: MemberStatus = MemberStatus.ACTIVE,
+        name: String = "테스트",
+    ): UUID = tx {
         val loginId = "u_${UUID.randomUUID().toString().take(8)}"
         val member = MemberEntity.create(loginId, "encoded", "$loginId@example.com", "01012345678", null, name)
         member.status = status

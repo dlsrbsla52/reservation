@@ -4,11 +4,17 @@ import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.content.result.ContentResult
 
 internal object ContentPaging {
+
     /** 페이지 요청을 검증하고 검색어를 정리해 돌려준다. */
-    fun normalize(page: Int, size: Int, keyword: String?): String? {
+    fun normalize(
+        page: Int,
+        size: Int,
+        keyword: String?,
+    ): String? {
         if (page < 0 || size !in 1..100 || (keyword?.length ?: 0) > 100) {
             throw BusinessException(ContentResult.INVALID_PAGE_REQUEST)
         }
+
         return keyword?.trim()?.takeIf { it.isNotEmpty() }
     }
 

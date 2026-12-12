@@ -2,7 +2,7 @@ package com.media.bus.app.security
 
 import com.media.bus.iam.auth.session.LoginSessionService
 import org.springframework.beans.factory.annotation.Qualifier
-import org.springframework.beans.factory.annotation.Value
+import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.env.Environment
@@ -17,6 +17,7 @@ import org.springframework.web.servlet.HandlerExceptionResolver
 /** 단일 보안 필터 체인. 로그인 세션은 [SessionAuthenticationFilter]가 다루므로 Spring Security의 세션 기능은 쓰지 않는다. */
 @Configuration
 @EnableWebSecurity
+@EnableConfigurationProperties(AppSecurityProperties::class)
 class SecurityConfig {
 
     @Bean
@@ -26,7 +27,7 @@ class SecurityConfig {
         errorResponseWriter: ErrorResponseWriter,
         @Qualifier("handlerExceptionResolver") exceptionResolver: HandlerExceptionResolver,
         corsConfigurationSource: CorsConfigurationSource,
-        @Value("\${app.security.expose-api-docs:false}") exposeApiDocs: Boolean,
+        securityProperties: AppSecurityProperties,
         environment: Environment,
     ): SecurityFilterChain {
         val configuredManagementPort = environment.getProperty("management.server.port", Int::class.java)
@@ -34,6 +35,7 @@ class SecurityConfig {
             if (configuredManagementPort == 0) environment.getProperty("local.management.port", Int::class.java)
             else configuredManagementPort
         }
+
         return http
             .csrf { it.disable() }
             .cors { it.configurationSource(corsConfigurationSource) }
@@ -43,7 +45,11 @@ class SecurityConfig {
             .logout { it.disable() }
             .addFilterBefore(
                 SessionAuthenticationFilter(
-                    loginSessionService, errorResponseWriter, exceptionResolver, exposeApiDocs, managementPort,
+                    loginSessionService,
+                    errorResponseWriter,
+                    exceptionResolver,
+                    securityProperties.exposeApiDocs,
+                    managementPort,
                 ),
                 UsernamePasswordAuthenticationFilter::class.java,
             )

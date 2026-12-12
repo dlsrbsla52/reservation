@@ -36,6 +36,7 @@ class AdminCommissionService(
         if (managerCommissionRepository.existsByMemberId(memberId)) {
             throw BusinessException(AuthResult.COMMISSION_ALREADY_EXISTS)
         }
+
         val entity = ManagerCommissionEntity.create(memberId)
         CommissionRateHistoryEntity.record(
             memberId = memberId,
@@ -44,6 +45,7 @@ class AdminCommissionService(
             newRate = entity.commissionRate,
             changedBy = memberId,
         )
+
         return entity
     }
 
@@ -70,6 +72,7 @@ class AdminCommissionService(
             changedBy = changedBy,
             reason = reason,
         )
+
         return entity
     }
 
@@ -115,6 +118,7 @@ class AdminCommissionService(
             contractId = contractId,
             reason = reason,
         )
+
         return entity
     }
 
@@ -125,6 +129,7 @@ class AdminCommissionService(
             contractCommissionOverrideRepository.findByContractId(contractId)
                 ?.let { return it.commissionRate }
         }
+
         return managerCommissionRepository.findByMemberId(memberId)?.commissionRate
             ?: DEFAULT_COMMISSION_RATE
     }
@@ -140,6 +145,7 @@ class AdminCommissionService(
         commissionRateHistoryRepository.findAllByContractId(contractId)
 
     companion object {
+
         val DEFAULT_COMMISSION_RATE: BigDecimal = BigDecimal("10.00")
     }
 }

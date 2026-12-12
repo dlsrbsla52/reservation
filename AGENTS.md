@@ -61,18 +61,24 @@ docker compose -f docker-compose-local.yml up -d database valkey   # 앱은 IDE�
 
 ## 코드 규칙 (반드시 지킨다)
 
-- **Kotlin** — 순수 Kotlin 프로젝트. `@JvmStatic`, `@JvmField`, `java.util.Optional` 사용 금지. nullable 타입(`T?`) 사용
-- **Virtual Threads 활성화** — `ThreadLocal` 금지, `ScopedValue` 사용. `synchronized` 대신 `ReentrantLock`
-- **Enum** — 모든 코드성 Enum은 `BaseEnum` 구현 (`displayName` 필드). companion object에 `fromName()` 정의
-- **Entity** — Exposed DAO 패턴. Table object + Entity class 분리. 정적 팩토리 메서드(`companion object`)로 생성 강제. 팩토리 이름은 `create`(또는 `createXxx`)
+**빌드가 강제한다.** 위반하면 `[bus:*]` 메시지가 대신 할 것과 참고 파일을 알려 준다. 판정 기준은 `docs/agents/rules.md`.
+
+- **Kotlin** — `@JvmStatic`·`@JvmField`·`java.util.Optional`·`!!`·`runCatching`을 쓰지 않는다. nullable 타입(`T?`)과 `?:`를 쓴다
+- **Virtual Threads** — `ThreadLocal` 대신 `ScopedValue`, `synchronized` 대신 `ReentrantLock`
+- **Spring** — 생성자 주입, `@Value` 대신 `@ConfigurationProperties` data class, Jackson 3(`tools.jackson`), `RestClient`. `@Transactional`은 private 함수나 같은 클래스 안 호출로 쓰지 않는다
+- **예외** — 메시지를 문자열로 쓰지 않는다(`error()`·`require {}`·`check {}` 포함). 모듈 Result enum에 코드를 추가하고 `BusinessException(XxxResult.Y)`(4xx)나 `ServiceException(XxxResult.Y)`(5xx)를 던진다. 디버깅용 값은 log로 남긴다. Controller에서 try-catch를 쓰지 않고, `Exception`·`Throwable`을 잡으면 다시 던지거나 예외 객체를 로그에 넘긴다
+- **Enum·Entity** — 코드성 Enum은 `BaseEnum` 구현 + companion `fromName()`. Entity 팩토리 이름은 `create`(또는 `createXxx`). Exposed Table은 스키마를 명시한다(`"auth.member"`)
+- **응답** — 핸들러는 `common`의 `ApiResponse<T>`를 돌려준다
+- **테스트** — 목은 MockK로 만들고(`relaxed = true` 금지, 필요한 호출만 스텁) Guard/Validator는 익명 Stub으로 둔다. 메서드 이름은 백틱 한국어 문장이고 `@DisplayName`은 클래스에만 단다. 검증을 하나 이상 가진다
+- **포맷** — 손으로 맞추지 않고 `./gradlew ktlintFormat`을 돌린다(주 생성자는 한 줄에 하나씩, 줄 길이 145, `return`·제어문 앞뒤 빈 줄)
+
+**빌드가 다 잡지 못한다.** 직접 지킨다.
+
 - **모듈 경계** — 기존 아키텍처와 모듈 경계를 우선한다. `iam`/`stop`/`reservation`/`content`/`settlement`/`campaign`은 서로 Gradle 의존하지 않는다(`ModuleBoundaryTest`). 타 모듈 호출은 소비 모듈의 포트 → `app` 어댑터 경유
-- **응답** — `common`의 `ApiResponse<T>` 래퍼 필수
-- **예외** — Controller 내 try-catch 금지. `common` 글로벌 핸들러(`ExceptionAdvisor`)에 위임. 예외 클래스는 Kotlin 기본 인수 주생성자 사용
-- **예외 메시지** — 문자열로 쓰지 않는다. 모듈 Result enum(`CommonResult`·`AuthResult`·`StopResult`·`ReservationResult`·`ContractResult`·`ContentResult`·`SettlementResult`·`CampaignResult`)에 코드를 추가하고 `BusinessException(XxxResult.Y)`(4xx)나 `ServiceException(XxxResult.Y)`(5xx)를 던진다. 예외 클래스는 `message` 파라미터가 없다. `error()`·`require {}`·`check {}`도 쓰지 않는다. 디버깅용 값은 log로 남긴다
+- **Entity** — Exposed DAO 패턴. Table object + Entity class를 나누고 정적 팩토리 메서드(`companion object`)로만 생성한다
 - **KDoc** — 함수·클래스에만 한 줄 요약(`/** 요약 */`)으로 쓴다. `common`·`auth-contract`는 여러 줄 마크다운 KDoc을 유지한다
 - **DB 마이그레이션** — Liquibase changelog만 사용, 수동 DDL 금지. 모듈별 `db/changelog/{iam,stop,reservation,content,settlement}/`에 두고 `app`의 루트 master가 include한다. 새 changelog 파일의 `logicalFilePath`는 모듈 경로(`db/changelog/{module}/<파일명>.xml`)로 지정한다(V001 등 전환 전 파일은 예전 이력 경로 `db/changelog/<파일명>.xml`을 유지한다)
-- **테스트** — Repository: `@Mock`, Guard/Validator: 익명 Stub. MockK 사용 권장. 테스트 메서드 이름은 백틱 한국어 문장이고 메서드에 `@DisplayName`을 달지 않는다(클래스는 허용)
-- **스키마 격리** — DataSource는 하나지만 모듈별 schema를 쓴다(`auth`·`audit` iam / `stop` / `reservation` / `content` / `settlement`). Exposed Table은 스키마를 명시한다(`"auth.member"`). 다른 모듈 스키마의 테이블을 조인하지 않는다
+- **스키마 격리** — DataSource는 하나지만 모듈별 schema를 쓴다(`auth`·`audit` iam / `stop` / `reservation` / `content` / `settlement`). 다른 모듈 스키마의 테이블을 조인하지 않는다
 
 ## 검증
 
@@ -90,8 +96,15 @@ docker compose -f docker-compose-local.yml up -d database valkey   # 앱은 IDE�
 - IntelliJ HTTP Client의 계정 비밀번호는 `HTTP/env/http-client.private.env.json`(git 제외)에 두고 `.http`에서는 `{{password}}`로 참조한다.
 - `local/*`, `backup/*` 브랜치는 비밀값 정리 전 원본 이력을 담은 로컬 전용 브랜치다. `.git/hooks/pre-push`가 push를 막는다.
 
+## 참조 문서
+
+| 문서 | 읽을 때 | 경로 |
+|---|---|---|
+| 규칙 대장 | lint·hook 규칙의 판정 기준, 규칙을 추가·변경할 때 | `docs/agents/rules.md` |
+| lint 파일 지도 | `lint/`·`.editorconfig`·hook 스크립트를 고칠 때 | `docs/agents/lint-files.md` |
+| 모듈별 상세 | 각 모듈 `AGENTS.md`의 "참조 문서" 표 | `docs/agents/` |
+
 ## 주의할 파일
 
 - `.claude/**`는 Claude Code 설정(hooks, skills)이고, `.codex/`와 `.omx/`는 Codex 설정과 상태다. 사용자가 요청한 경우에만 수정한다.
 - `GEMINI.md`는 이 파일을 가리키는 로컬 심볼릭 링크다(git 제외). 따로 편집하지 않는다.
-- `.agents/workflows/reservation.md`는 초기 마이그레이션 프롬프트 기록이라 현재 구조와 다르다. 최신 기준은 이 파일과 모듈별 `AGENTS.md`다.

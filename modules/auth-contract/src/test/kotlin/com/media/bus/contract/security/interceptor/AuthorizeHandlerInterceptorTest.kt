@@ -64,7 +64,7 @@ class AuthorizeHandlerInterceptorTest {
     fun `MEMBER WRITE 권한 없어서 403`() {
         request.setAttribute(
             MemberPrincipal.REQUEST_ATTRIBUTE_KEY,
-            principal(MemberType.MEMBER, setOf(Permission.READ))
+            principal(MemberType.MEMBER, setOf(Permission.READ)),
         )
         val handler = handlerMethod("requireWrite")
         assertThatThrownBy { interceptor.preHandle(request, response, handler) }
@@ -77,8 +77,8 @@ class AuthorizeHandlerInterceptorTest {
             MemberPrincipal.REQUEST_ATTRIBUTE_KEY,
             principal(
                 MemberType.ADMIN_MASTER,
-                setOf(Permission.READ, Permission.WRITE, Permission.DELETE, Permission.MANAGE)
-            )
+                setOf(Permission.READ, Permission.WRITE, Permission.DELETE, Permission.MANAGE),
+            ),
         )
         val handler = handlerMethod("requireWrite")
         val result = interceptor.preHandle(request, response, handler)
@@ -104,6 +104,7 @@ class AuthorizeHandlerInterceptorTest {
     private fun handlerMethod(methodName: String): HandlerMethod {
         val controller = DummyController()
         val method = DummyController::class.java.getMethod(methodName)
+
         return HandlerMethod(controller, method)
     }
 
@@ -112,6 +113,7 @@ class AuthorizeHandlerInterceptorTest {
 
     @Suppress("unused")
     class DummyController {
+
         fun noAnnotation() {}
 
         @Authorize(permissions = [Permission.MANAGE])

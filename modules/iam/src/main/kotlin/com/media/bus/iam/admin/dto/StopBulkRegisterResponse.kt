@@ -16,7 +16,9 @@ data class StopBulkRegisterResponse(
     @param:Schema(description = "공공 API 전체 정류소 수")
     val totalCount: Int,
 ) {
+
     companion object {
+
         fun of(info: StopBulkRegisterInfo) = StopBulkRegisterResponse(
             savedCount = info.savedCount,
             updatedCount = info.updatedCount,

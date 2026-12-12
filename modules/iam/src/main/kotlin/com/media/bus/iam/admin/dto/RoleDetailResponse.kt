@@ -21,7 +21,9 @@ data class RoleDetailResponse(
     @param:Schema(description = "역할에 할당된 권한 목록")
     val permissions: List<PermissionResponse>,
 ) {
+
     companion object {
+
         fun of(role: RoleEntity, permissions: List<PermissionEntity>): RoleDetailResponse =
             RoleDetailResponse(
                 id = role.id.value,

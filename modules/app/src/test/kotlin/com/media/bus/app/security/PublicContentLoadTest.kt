@@ -107,6 +107,7 @@ class PublicContentLoadTest {
             }
         }
         assertThat(locked.await(5, TimeUnit.SECONDS)).isTrue()
+
         try {
             return block()
         } finally {
@@ -118,6 +119,7 @@ class PublicContentLoadTest {
     private fun get(path: String, headers: Map<String, String> = emptyMap()): CompletableFuture<HttpResponse<String>> {
         val request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$path")).GET()
         headers.forEach { (name, value) -> request.header(name, value) }
+
         return http.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString())
     }
 }

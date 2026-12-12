@@ -18,5 +18,5 @@ data class FindMeRequest(
 
     @param:Schema(name = "email", description = "이메일", example = "user@example.com")
     @field:Size(min = 1, max = 100)
-    val email: String? = null
+    val email: String? = null,
 )

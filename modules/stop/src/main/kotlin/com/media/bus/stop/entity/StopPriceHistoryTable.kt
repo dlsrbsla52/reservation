@@ -9,6 +9,7 @@ import java.time.ZoneId
 
 /** 정류소 단가 변경 이력 테이블 */
 object StopPriceHistoryTable : BaseTable("stop.stop_price_history") {
+
     val stopId = javaUUID("stop_id").index("idx_stop_price_history_stop_id")
     val previousPrice = decimal("previous_price", 15, 2).nullable()
     val newPrice = decimal("new_price", 15, 2).nullable()

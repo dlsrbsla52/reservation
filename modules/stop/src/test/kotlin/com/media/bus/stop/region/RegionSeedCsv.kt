@@ -14,10 +14,11 @@ data class RegionSeedRow(
 
 /** changelog 시드 CSV를 읽는다. Liquibase처럼 NULL 문자열은 null로 읽는다 */
 object RegionSeedCsv {
+
     private const val PATH = "/db/changelog/stop/data/V008_region.csv"
 
     /** 시드 행을 파일 순서대로 돌려준다 */
-    fun rows(): List<RegionSeedRow> = javaClass.getResource(PATH)!!.readText(Charsets.UTF_8).lines()
+    fun rows(): List<RegionSeedRow> = checkNotNull(javaClass.getResource(PATH)).readText(Charsets.UTF_8).lines()
         .drop(1)
         .filter { it.isNotBlank() }
         .map { line ->

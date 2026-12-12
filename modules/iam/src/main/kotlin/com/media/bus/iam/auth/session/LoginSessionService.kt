@@ -26,9 +26,11 @@ class LoginSessionService(
     private val auditLogService: AuditLogService,
     private val properties: LoginSessionProperties,
 ) {
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     companion object {
+
         private const val USER_AGENT_MAX_LENGTH = 500
     }
 
@@ -52,7 +54,9 @@ class LoginSessionService(
 
         log.info(
             "[LoginSessionService.start] 로그인 세션 시작. memberId={}, sessionId={}, site={}",
-            principal.id, login.displayId, principal.site,
+            principal.id,
+            login.displayId,
+            principal.site,
         )
         auditLogService.success(
             actorId = principal.id,
@@ -71,19 +75,26 @@ class LoginSessionService(
         if (login.principal.site != site) return null
 
         val now = Instant.now()
+
         if (now >= login.expiresAt) {
             session.invalidate()
+
             return null
         }
+
         if (now < login.checkedAt + properties.recheckInterval) return login.principal
 
         val latest = memberPrincipalService.findLoginable(login.principal.id, site)
+
         if (latest == null || latest.passwordRevision != login.principal.passwordRevision) {
             log.info("[LoginSessionService.findMember] 로그인을 유지할 수 없는 회원의 세션 종료. memberId={}", login.principal.id)
             session.invalidate()
+
             return null
         }
+
         login.copy(principal = latest, checkedAt = now).memberAttributes().forEach(session::setAttribute)
+
         return latest
     }
 
@@ -106,6 +117,7 @@ class LoginSessionService(
     /** 회원의 로그인 세션 목록을 최근에 쓴 순서로 돌려준다. */
     fun list(request: HttpServletRequest, memberId: UUID): List<SessionResponse> {
         val currentId = currentDisplayId(request)
+
         return sessionsOf(memberId).map { it.toResponse(currentId) }.sortedByDescending { it.lastAccessedAt }
     }
 
@@ -131,7 +143,9 @@ class LoginSessionService(
 
         log.info(
             "[LoginSessionService.revokeOthers] 다른 세션 {}개 로그아웃. memberId={}, sessionId={}",
-            others.size, member.id, currentId,
+            others.size,
+            member.id,
+            currentId,
         )
         auditLogService.success(
             actorId = member.id,
@@ -169,6 +183,7 @@ class LoginSessionService(
         val createdAt: Instant,
         val lastAccessedAt: Instant,
     ) {
+
         fun toResponse(currentId: String?): SessionResponse = SessionResponse(
             sessionId = login.displayId,
             deviceInfo = login.deviceInfo,

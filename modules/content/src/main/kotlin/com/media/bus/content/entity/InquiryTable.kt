@@ -7,6 +7,7 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /** 온라인 문의 테이블 정의 */
 object InquiryTable : DateBaseTable("content.inquiry") {
+
     val name = varchar("name", 50)
     val phone = varchar("phone", 20)
     val email = varchar("email", 100)

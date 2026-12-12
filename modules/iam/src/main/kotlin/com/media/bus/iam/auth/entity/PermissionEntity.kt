@@ -7,7 +7,9 @@ import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
 import java.util.*
 
 /** 권한 마스터 Exposed DAO 엔티티 */
-class PermissionEntity(id: EntityID<UUID>) : DateBaseEntity(id, PermissionTable) {
+class PermissionEntity(
+    id: EntityID<UUID>,
+) : DateBaseEntity(id, PermissionTable) {
 
     companion object : UUIDEntityClass<PermissionEntity>(PermissionTable) {
 

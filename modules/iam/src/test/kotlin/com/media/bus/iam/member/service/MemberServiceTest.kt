@@ -45,7 +45,7 @@ class MemberServiceTest {
     private val testMemberIdStr = testMemberId.toString()
 
     private fun mockMember(): MemberEntity {
-        val member = mockk<MemberEntity>(relaxed = true)
+        val member = mockk<MemberEntity>(relaxUnitFun = true)
         val entityId = mockk<EntityID<UUID>>()
         every { entityId.value } returns testMemberId
         every { member.id } returns entityId
@@ -56,6 +56,7 @@ class MemberServiceTest {
         every { member.businessNumber } returns null
         every { member.createdAt } returns OffsetDateTime.now()
         every { member.updatedAt } returns OffsetDateTime.now()
+
         return member
     }
 

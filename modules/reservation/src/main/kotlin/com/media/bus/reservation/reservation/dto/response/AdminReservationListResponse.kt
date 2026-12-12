@@ -42,7 +42,9 @@ data class AdminReservationListResponse(
     @param:Schema(description = "예약 생성 일시")
     val createdAt: OffsetDateTime,
 ) {
+
     companion object {
+
         fun of(
             reservation: ReservationEntity,
             stopNumber: String? = null,

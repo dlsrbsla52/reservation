@@ -28,7 +28,9 @@ import java.util.*
 class AdminContractController(
     private val facade: AdminBusinessContractFacade,
 ) {
+
     companion object {
+
         private const val MAX_PAGE_SIZE = 100
         private const val MAX_KEYWORD_LENGTH = 100
     }
@@ -50,9 +52,17 @@ class AdminContractController(
         validateSearchCondition(keyword, contractStartFrom, contractStartTo)
         val safePage = page.coerceAtLeast(0)
         val safeSize = size.coerceIn(1, MAX_PAGE_SIZE)
+
         return ApiResponse.success(
             facade.searchContracts(
-                memberId, stopId, status, keyword, contractStartFrom, contractStartTo, safePage, safeSize,
+                memberId,
+                stopId,
+                status,
+                keyword,
+                contractStartFrom,
+                contractStartTo,
+                safePage,
+                safeSize,
             ),
         )
     }
@@ -65,6 +75,7 @@ class AdminContractController(
         if (keyword != null && keyword.length > MAX_KEYWORD_LENGTH) {
             throw BusinessException(AuthResult.CONTRACT_KEYWORD_TOO_LONG)
         }
+
         if (contractStartFrom != null && contractStartTo != null && contractStartFrom > contractStartTo) {
             throw BusinessException(AuthResult.CONTRACT_SEARCH_INVALID_PERIOD)
         }
@@ -87,6 +98,7 @@ class AdminContractController(
         @RequestBody @Valid request: UpdateContractStatusRequest,
     ): ApiResponse<Unit?> {
         facade.updateContractStatus(principal, contractId, request)
+
         return ApiResponse.successWithMessage("계약 상태가 변경되었습니다.")
     }
 
@@ -99,6 +111,7 @@ class AdminContractController(
         @RequestBody @Valid request: UpdateContractPaymentStatusRequest,
     ): ApiResponse<Unit?> {
         facade.updateContractPaymentStatus(principal, contractId, request)
+
         return ApiResponse.successWithMessage("계약 납부 상태가 변경되었습니다.")
     }
 

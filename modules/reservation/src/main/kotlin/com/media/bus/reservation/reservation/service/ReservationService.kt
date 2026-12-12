@@ -36,9 +36,11 @@ class ReservationService(
     private val contractService: ContractService,
     private val holdProperties: HoldProperties,
 ) {
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     companion object {
+
         private val KST: ZoneId = ZoneId.of("Asia/Seoul")
     }
 
@@ -57,11 +59,13 @@ class ReservationService(
         if (!reservationRepository.tryLockMember(memberId)) {
             throw BusinessException(ReservationResult.RESERVATION_IN_PROGRESS)
         }
+
         if (reservationRepository.countHoldingByMember(memberId) >= holdProperties.maxActivePerMember) {
             throw BusinessException(ReservationResult.RESERVATION_LIMIT_EXCEEDED)
         }
 
         val desiredStart = request.desiredContractStartDate.atStartOfDay(KST).toOffsetDateTime()
+
         if (contractService.isSlotOccupiedAt(stopInfo.id, slotNo, desiredStart)) {
             throw BusinessException(ReservationResult.STOP_UNDER_CONTRACT)
         }
@@ -73,6 +77,7 @@ class ReservationService(
                     else ReservationResult.STOP_ALREADY_HELD,
                 )
             }
+
             expire(holder, now)
             holder.flush()
         }
@@ -93,14 +98,22 @@ class ReservationService(
 
         log.debug(
             "[ReservationService] 예약 저장 완료: reservationId={}, memberId={}, stopId={}, holdExpiresAt={}",
-            reservation.id.value, memberId, stopInfo.id, reservation.holdExpiresAt,
+            reservation.id.value,
+            memberId,
+            stopInfo.id,
+            reservation.holdExpiresAt,
         )
+
         return reservation
     }
 
     /** 본인 예약 목록 조회 (페이지네이션). */
     @Transactional(readOnly = true)
-    fun getMyReservations(memberId: UUID, page: Int, size: Int): PageResult<MyReservationResponse> {
+    fun getMyReservations(
+        memberId: UUID,
+        page: Int,
+        size: Int,
+    ): PageResult<MyReservationResponse> {
         val reservations = reservationRepository.findByMemberIdPaged(memberId, page, size)
         val totalCnt = reservationRepository.countByMemberId(memberId)
 
@@ -138,8 +151,10 @@ class ReservationService(
         transition(reservation, ReservationStatus.CANCELLED, note = null, now = now())
         log.debug(
             "[ReservationService] 예약 취소 처리: reservationId={}, memberId={}",
-            reservation.id.value, memberId,
+            reservation.id.value,
+            memberId,
         )
+
         return reservation.slot
     }
 
@@ -156,6 +171,7 @@ class ReservationService(
     ): Pair<List<ReservationEntity>, Long> {
         val list = reservationRepository.searchAdminReservations(status, assigneeId, stopId, createdFrom, createdTo, page, size)
         val total = reservationRepository.countAdminReservations(status, assigneeId, stopId, createdFrom, createdTo)
+
         return list to total
     }
 
@@ -168,6 +184,7 @@ class ReservationService(
         val previousAssigneeId = reservation.assigneeId
         reservation.assigneeId = assigneeId
         log.info("[ReservationService] 예약 담당자 배정 완료: reservationId={}, assigneeId={}", reservationId, assigneeId)
+
         return ValueChange(
             before = mapOf("assigneeId" to previousAssigneeId?.toString()),
             after = mapOf("assigneeId" to assigneeId.toString()),
@@ -176,11 +193,16 @@ class ReservationService(
 
     /** 예약 상태 변경 및 상담 이력(메모) 기록. */
     @Transactional
-    fun updateReservationStatus(reservationId: UUID, targetStatus: ReservationStatus, note: String?): ReservationChange {
+    fun updateReservationStatus(
+        reservationId: UUID,
+        targetStatus: ReservationStatus,
+        note: String?,
+    ): ReservationChange {
         val reservation = reservationRepository.findByIdForUpdate(reservationId)
             ?: throw BusinessException(ReservationResult.RESERVATION_NOT_FOUND)
 
         val fromStatus = reservation.status
+
         if (targetStatus == ReservationStatus.EXPIRED || !fromStatus.canTransitionTo(targetStatus)) {
             throw BusinessException(ReservationResult.RESERVATION_INVALID_STATE_TRANSITION)
         }
@@ -188,8 +210,11 @@ class ReservationService(
         transition(reservation, targetStatus, note, now())
         log.info(
             "[ReservationService] 예약 상태 변경 완료: reservationId={}, fromStatus={}, toStatus={}",
-            reservationId, fromStatus, targetStatus,
+            reservationId,
+            fromStatus,
+            targetStatus,
         )
+
         return ReservationChange(
             values = ValueChange(
                 before = mapOf("status" to fromStatus.name),
@@ -233,6 +258,7 @@ class ReservationService(
         val contract = contractService.createContract(stopInfo, contractRequest, reservation.slotNo)
 
         log.info("[ReservationService] 예약 완료 및 계약 생성: reservationId={}, stopId={}", reservationId, stopInfo.id)
+
         return ReservationChange(
             values = ValueChange(
                 before = mapOf("status" to fromStatus.name),
@@ -246,9 +272,11 @@ class ReservationService(
     @Transactional
     fun extendHold(reservationId: UUID, holdExpiresAt: OffsetDateTime): ValueChange {
         val now = now()
+
         if (!holdExpiresAt.isAfter(now)) {
             throw BusinessException(ReservationResult.RESERVATION_HOLD_INVALID_EXPIRY)
         }
+
         val reservation = reservationRepository.findByIdForUpdate(reservationId)
             ?: throw BusinessException(ReservationResult.RESERVATION_NOT_FOUND)
 
@@ -259,6 +287,7 @@ class ReservationService(
         val previousExpiresAt = reservation.holdExpiresAt
         reservation.extendHold(holdExpiresAt, now)
         log.info("[ReservationService] 선점 기간 연장: reservationId={}, holdExpiresAt={}", reservationId, holdExpiresAt)
+
         return ValueChange(
             before = mapOf("holdExpiresAt" to previousExpiresAt?.toString()),
             after = mapOf("holdExpiresAt" to holdExpiresAt.toString()),
@@ -271,9 +300,11 @@ class ReservationService(
         val now = now()
         val overdue = reservationRepository.findExpiredHoldsForUpdate(now, holdProperties.expiryBatchSize)
         overdue.forEach { expire(it, now) }
+
         if (overdue.isNotEmpty()) {
             log.info("[ReservationService] 선점 만료 처리: count={}", overdue.size)
         }
+
         return overdue.map { it.slot }
     }
 
@@ -290,7 +321,12 @@ class ReservationService(
         transition(reservation, ReservationStatus.EXPIRED, note = "선점 기간 만료", now = now)
 
     /** 상태와 이력을 함께 바꾼다. */
-    private fun transition(reservation: ReservationEntity, target: ReservationStatus, note: String?, now: OffsetDateTime) {
+    private fun transition(
+        reservation: ReservationEntity,
+        target: ReservationStatus,
+        note: String?,
+        now: OffsetDateTime,
+    ) {
         reservation.changeStatus(target, holdExpiresAt = now.plus(holdProperties.duration), now = now)
         ReservationConsultationEntity.create(reservation, target, note)
     }

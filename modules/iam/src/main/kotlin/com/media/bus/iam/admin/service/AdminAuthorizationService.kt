@@ -26,6 +26,7 @@ class AdminAuthorizationService(
     private val memberRepository: MemberRepository,
     private val loginSessionService: LoginSessionService,
 ) {
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** 전체 역할 목록을 조회한다. */
@@ -75,8 +76,10 @@ class AdminAuthorizationService(
 
         log.info(
             "[AdminAuthorizationService.assignPermissionToRole] 역할에 권한 할당 완료. roleId={}, permissionName={}",
-            roleId, request.permissionName,
+            roleId,
+            request.permissionName,
         )
+
         return role.name
     }
 
@@ -93,8 +96,10 @@ class AdminAuthorizationService(
 
         log.info(
             "[AdminAuthorizationService.revokePermissionFromRole] 역할에서 권한 해제 완료. roleId={}, permissionName={}",
-            roleId, permissionName,
+            roleId,
+            permissionName,
         )
+
         return role.name
     }
 
@@ -132,8 +137,10 @@ class AdminAuthorizationService(
 
         log.info(
             "[AdminAuthorizationService.changeMemberRole] 회원 역할 변경 완료. memberId={}, roleName={}",
-            memberId, request.roleName,
+            memberId,
+            request.roleName,
         )
+
         return previousRoleName
     }
 }

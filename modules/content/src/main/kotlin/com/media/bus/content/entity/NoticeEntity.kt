@@ -9,7 +9,9 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.util.*
 
-class NoticeEntity(id: EntityID<UUID>) : DateBaseEntity(id, NoticeTable) {
+class NoticeEntity(
+    id: EntityID<UUID>,
+) : DateBaseEntity(id, NoticeTable) {
 
     companion object : UUIDEntityClass<NoticeEntity>(NoticeTable) {
 

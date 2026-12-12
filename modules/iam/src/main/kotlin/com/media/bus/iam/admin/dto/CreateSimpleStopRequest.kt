@@ -39,6 +39,7 @@ data class CreateSimpleStopRequest(
     @param:Schema(description = "정류소 유형", example = "ROADSIDE_TIMED")
     val stopsType: String,
 ) {
+
     /** `StopAdminPort` 입력으로 변환한다. 정류장 키의 정리·형식 검증은 stop 진입점이 하므로 받은 값을 그대로 보낸다. */
     fun toPortRequest() = SimpleStopCreateRequest(
         stopId = stopId,

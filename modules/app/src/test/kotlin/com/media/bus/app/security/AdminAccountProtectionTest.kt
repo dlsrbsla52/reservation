@@ -59,8 +59,14 @@ class AdminAccountProtectionTest {
         inTransaction {
             TransactionManager.current().exec("CREATE SCHEMA IF NOT EXISTS auth")
             SchemaUtils.create(
-                MemberTable, RoleTable, PermissionTable, MemberRoleTable, RolePermissionTable, MemberStatusHistoryTable,
-                ManagerCommissionTable, CommissionRateHistoryTable,
+                MemberTable,
+                RoleTable,
+                PermissionTable,
+                MemberRoleTable,
+                RolePermissionTable,
+                MemberStatusHistoryTable,
+                ManagerCommissionTable,
+                CommissionRateHistoryTable,
             )
             grant(MemberType.ADMIN_USER, Permission.READ)
             grant(MemberType.ADMIN_MASTER, Permission.MANAGE)
@@ -128,6 +134,7 @@ class AdminAccountProtectionTest {
             val response = send("POST", "/auth/admin/login", siteHeader(LoginSite.ADMIN), body)
             assertThat(response.statusCode()).isEqualTo(200)
             val cookie = response.headers().firstValue("Set-Cookie").orElseThrow().substringBefore(';')
+
             return siteHeader(LoginSite.ADMIN) + ("Cookie" to cookie)
         }
     }
@@ -207,18 +214,25 @@ class AdminAccountProtectionTest {
             .firstOrNull() ?: RolePermissionEntity.create(role, entity)
     }
 
-    private fun send(method: String, path: String, headers: Map<String, String>, body: String? = null): HttpResponse<String> {
+    private fun send(
+        method: String,
+        path: String,
+        headers: Map<String, String>,
+        body: String? = null,
+    ): HttpResponse<String> {
         val publisher = body?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody()
         val request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port/api/v1$path"))
             .header("Content-Type", "application/json")
             .method(method, publisher)
         headers.forEach { (name, value) -> request.header(name, value) }
+
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString())
     }
 
     private fun <T : Any> inTransaction(block: () -> T): T = TransactionTemplate(transactionManager).execute { block() }
 
     private companion object {
+
         const val INITIAL = "InitialPass123!"
         const val CHANGED = "ChangedPass123!"
     }

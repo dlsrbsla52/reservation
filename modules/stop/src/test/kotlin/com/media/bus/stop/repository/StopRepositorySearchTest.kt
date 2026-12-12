@@ -17,6 +17,7 @@ import java.util.*
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class StopRepositorySearchTest {
+
     private val repository = StopRepository()
     private lateinit var database: Database
 
@@ -75,7 +76,12 @@ class StopRepositorySearchTest {
         }
     }
 
-    private fun create(id: String, name: String, arsNo: String? = null) = StopEntity.createFromRequest(
-        SimpleStopCreateRequest(id, name, "127.0", "37.5", arsNo, StopType.CENTER_LANE), UUID.randomUUID(),
+    private fun create(
+        id: String,
+        name: String,
+        arsNo: String? = null,
+    ) = StopEntity.createFromRequest(
+        SimpleStopCreateRequest(id, name, "127.0", "37.5", arsNo, StopType.CENTER_LANE),
+        UUID.randomUUID(),
     )
 }

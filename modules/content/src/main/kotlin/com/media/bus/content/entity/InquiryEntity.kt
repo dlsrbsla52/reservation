@@ -10,7 +10,9 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.util.*
 
-class InquiryEntity(id: EntityID<UUID>) : DateBaseEntity(id, InquiryTable) {
+class InquiryEntity(
+    id: EntityID<UUID>,
+) : DateBaseEntity(id, InquiryTable) {
 
     companion object : UUIDEntityClass<InquiryEntity>(InquiryTable) {
 
@@ -39,7 +41,11 @@ class InquiryEntity(id: EntityID<UUID>) : DateBaseEntity(id, InquiryTable) {
     var handledAt by InquiryTable.handledAt
 
     /** 처리 상태를 바꾸고 처리자를 기록한다. 메모는 null이면 유지하고 빈 문자열이면 지운다. */
-    fun changeStatus(status: InquiryStatus, memo: String?, adminId: UUID) {
+    fun changeStatus(
+        status: InquiryStatus,
+        memo: String?,
+        adminId: UUID,
+    ) {
         val now = OffsetDateTime.now(ZoneId.of("Asia/Seoul"))
         this.status = status
         if (memo != null) adminMemo = memo.trim().takeIf { it.isNotEmpty() }

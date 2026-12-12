@@ -13,8 +13,13 @@ class ContractFacade(
     private val stopResolutionService: StopResolutionService,
     private val contractService: ContractService,
 ) {
+
     /** 본인 계약 목록 조회 + 정류소 정보 결합. */
-    fun getMyContracts(principal: MemberPrincipal, page: Int, size: Int): PageResult<ContractResponse> {
+    fun getMyContracts(
+        principal: MemberPrincipal,
+        page: Int,
+        size: Int,
+    ): PageResult<ContractResponse> {
         val raw = contractService.getMyContracts(principal.id, page.coerceAtLeast(0), size.coerceIn(1, MAX_PAGE_SIZE))
         val stopIds = raw.items.map { it.stopId }.toSet()
         val stopMap = stopResolutionService.resolveStops(stopIds)
@@ -22,6 +27,7 @@ class ContractFacade(
             val info = stopMap[row.stopId]
             row.copy(stopNumber = info?.stopId, stopName = info?.stopName)
         }
+
         return PageResult(
             items = enriched,
             totalCnt = raw.totalCnt,
@@ -34,10 +40,12 @@ class ContractFacade(
     fun getContractDetail(principal: MemberPrincipal, contractId: UUID): ContractResponse {
         val raw = contractService.getContractDetail(principal.id, contractId)
         val info = stopResolutionService.resolveStops(setOf(raw.stopId))[raw.stopId]
+
         return raw.copy(stopNumber = info?.stopId, stopName = info?.stopName)
     }
 
     private companion object {
+
         const val MAX_PAGE_SIZE = 100
     }
 }

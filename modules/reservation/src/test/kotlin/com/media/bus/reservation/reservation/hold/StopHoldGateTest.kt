@@ -16,8 +16,10 @@ import java.util.*
 class StopHoldGateTest {
 
     private val valueOps = mockk<ValueOperations<String, String>>()
-    private val redisTemplate = mockk<StringRedisTemplate>(relaxed = true).also {
+    private val redisTemplate = mockk<StringRedisTemplate>().also {
         every { it.opsForValue() } returns valueOps
+        every { it.execute(any<RedisScript<Long>>(), any<List<String>>(), *anyVararg()) } returns 1L
+        every { it.delete(any<String>()) } returns true
     }
     private val properties = HoldProperties(gateTtl = Duration.ofSeconds(5), occupiedCacheTtl = Duration.ofSeconds(30))
     private val gate = StopHoldGate(redisTemplate, properties)
@@ -33,7 +35,7 @@ class StopHoldGateTest {
         val pass = gate.tryEnter(stopId, slotNo)
 
         assertThat(pass).isNotNull
-        assertThat(pass!!.key).isEqualTo(key)
+        assertThat(checkNotNull(pass).key).isEqualTo(key)
         assertThat(pass.token).isNotBlank()
     }
 
@@ -51,7 +53,7 @@ class StopHoldGateTest {
         val pass = gate.tryEnter(stopId, slotNo)
 
         assertThat(pass).isNotNull
-        assertThat(pass!!.token).isNull()
+        assertThat(checkNotNull(pass).token).isNull()
     }
 
     @Test

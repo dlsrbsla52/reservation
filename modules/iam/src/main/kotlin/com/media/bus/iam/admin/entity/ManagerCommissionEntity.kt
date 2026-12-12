@@ -8,15 +8,14 @@ import java.math.BigDecimal
 import java.util.*
 
 /** 영업사원 기본 정산 비율 Exposed DAO 엔티티 */
-class ManagerCommissionEntity(id: EntityID<UUID>) : DateBaseEntity(id, ManagerCommissionTable) {
+class ManagerCommissionEntity(
+    id: EntityID<UUID>,
+) : DateBaseEntity(id, ManagerCommissionTable) {
 
     companion object : UUIDEntityClass<ManagerCommissionEntity>(ManagerCommissionTable) {
 
         /** 영업사원 기본 정산 비율 레코드 생성 */
-        fun create(
-            memberId: UUID,
-            commissionRate: BigDecimal = BigDecimal("10.00"),
-        ): ManagerCommissionEntity = new(UuidV7.generate()) {
+        fun create(memberId: UUID, commissionRate: BigDecimal = BigDecimal("10.00")): ManagerCommissionEntity = new(UuidV7.generate()) {
             this.memberId = memberId
             this.commissionRate = commissionRate
         }

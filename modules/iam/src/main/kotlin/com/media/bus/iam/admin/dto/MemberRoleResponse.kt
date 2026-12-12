@@ -18,8 +18,14 @@ data class MemberRoleResponse(
     @param:Schema(description = "역할에 할당된 권한 목록")
     val permissions: List<PermissionResponse>,
 ) {
+
     companion object {
-        fun of(memberId: UUID, role: RoleEntity, permissions: List<PermissionEntity>): MemberRoleResponse =
+
+        fun of(
+            memberId: UUID,
+            role: RoleEntity,
+            permissions: List<PermissionEntity>,
+        ): MemberRoleResponse =
             MemberRoleResponse(
                 memberId = memberId,
                 role = RoleResponse.of(role),

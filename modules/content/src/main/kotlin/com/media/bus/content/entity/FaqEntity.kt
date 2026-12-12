@@ -10,12 +10,18 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.util.*
 
-class FaqEntity(id: EntityID<UUID>) : DateBaseEntity(id, FaqTable) {
+class FaqEntity(
+    id: EntityID<UUID>,
+) : DateBaseEntity(id, FaqTable) {
 
     companion object : UUIDEntityClass<FaqEntity>(FaqTable) {
 
         /** FAQ를 목록 맨 뒤에 등록한다. */
-        fun create(command: FaqCommand, category: FaqCategory, sortOrder: Int): FaqEntity =
+        fun create(
+            command: FaqCommand,
+            category: FaqCategory,
+            sortOrder: Int,
+        ): FaqEntity =
             new(UuidV7.generate()) {
                 this.category = category
                 this.question = command.question.trim()

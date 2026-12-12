@@ -18,6 +18,7 @@ private const val PREMIUM_DISTRICTS_TOO_MANY = "할증 자치구는 ${MAX_PREMIU
 
 /** 요율표 판 한 장의 요율 칸. 단건 등록 요청과 묶음 등록 요청이 같은 검증을 받는다 */
 interface CommissionRateTableFields {
+
     @get:NotNull(message = "기본 요율을 입력해주세요.")
     @get:DecimalMin(value = "0.00", message = "요율은 0% 이상이어야 합니다.")
     @get:DecimalMax(value = "100.00", message = "요율은 100% 이하이어야 합니다.")
@@ -130,7 +131,9 @@ data class CommissionRateTableResponse(
     val createdBy: UUID,
     val createdAt: OffsetDateTime,
 ) {
+
     companion object {
+
         fun from(entity: CommissionRateTableEntity) = CommissionRateTableResponse(
             id = entity.id.value,
             sellerType = entity.sellerType,
@@ -193,7 +196,9 @@ data class PremiumDistrictVersionResponse(
     val createdBy: UUID,
     val createdAt: OffsetDateTime,
 ) {
+
     companion object {
+
         fun from(version: CommissionPremiumDistrictVersionEntity, districts: List<CommissionPremiumDistrictEntity>) =
             of(version, districts.map { PremiumDistrictItem(it.sidoCode, it.sigunguCode) })
 
@@ -237,7 +242,9 @@ data class SalesAgencyRateResponse(
     val createdBy: UUID,
     val createdAt: OffsetDateTime,
 ) {
+
     companion object {
+
         fun from(entity: SalesAgencyRateEntity) = SalesAgencyRateResponse(
             id = entity.id.value,
             agencyId = entity.agencyId.value,

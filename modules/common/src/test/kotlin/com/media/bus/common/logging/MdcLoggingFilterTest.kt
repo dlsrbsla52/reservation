@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicReference
 @DisplayName("MdcLoggingFilter")
 class MdcLoggingFilterTest {
 
-    private val filterChain = mockk<FilterChain>(relaxed = true)
+    private val filterChain = mockk<FilterChain>(relaxUnitFun = true)
     private val filter = MdcLoggingFilter()
 
     @BeforeEach
@@ -130,7 +130,9 @@ class MdcLoggingFilterTest {
         @Test
         fun `anonymousUser일 때 memberId를 MDC에 주입하지 않는다`() {
             val anonymousAuth = UsernamePasswordAuthenticationToken(
-                "anonymousUser", null, listOf(SimpleGrantedAuthority("ROLE_ANONYMOUS"))
+                "anonymousUser",
+                null,
+                listOf(SimpleGrantedAuthority("ROLE_ANONYMOUS")),
             )
             SecurityContextHolder.getContext().authentication = anonymousAuth
             val captured = captureFromMdc("memberId")
@@ -264,12 +266,15 @@ class MdcLoggingFilterTest {
     private fun captureFromMdc(key: String): AtomicReference<String?> {
         val ref = AtomicReference<String?>()
         every { filterChain.doFilter(any(), any()) } answers { ref.set(MDC.get(key)) }
+
         return ref
     }
 
     private fun authenticateAs(username: String) {
         val auth = UsernamePasswordAuthenticationToken(
-            username, null, listOf(SimpleGrantedAuthority("ROLE_USER"))
+            username,
+            null,
+            listOf(SimpleGrantedAuthority("ROLE_USER")),
         )
         SecurityContextHolder.getContext().authentication = auth
     }

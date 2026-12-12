@@ -16,6 +16,7 @@ data class PageResult<E>(
 ) : Serializable {
 
     companion object {
+
         private const val serialVersionUID: Long = -4202447654651104371L
 
         /** 빌더 패턴 호환을 위한 팩토리 */
@@ -24,6 +25,7 @@ data class PageResult<E>(
 
     /** Java 코드 호환성을 위한 빌더 */
     class Builder<E> {
+
         private val items = mutableListOf<E>()
         private var totalCnt: Long = 0
         private var pageRows: Int = 0

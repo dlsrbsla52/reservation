@@ -19,7 +19,9 @@ data class AdminContractResponse(
     val contractEndDate: OffsetDateTime,
     val createdAt: OffsetDateTime,
 ) {
+
     companion object {
+
         fun from(view: ContractView) = AdminContractResponse(
             id = view.id,
             stopId = view.stopId,

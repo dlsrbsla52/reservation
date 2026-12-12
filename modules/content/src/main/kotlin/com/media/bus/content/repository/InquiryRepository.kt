@@ -20,7 +20,11 @@ import java.util.*
 class InquiryRepository {
 
     @Transactional(readOnly = true)
-    fun findPage(status: InquiryStatus?, page: Int, size: Int): List<InquiryEntity> =
+    fun findPage(
+        status: InquiryStatus?,
+        page: Int,
+        size: Int,
+    ): List<InquiryEntity> =
         InquiryTable.selectAll()
             .where { predicate(status) }
             .orderBy(InquiryTable.createdAt to SortOrder.DESC, InquiryTable.id to SortOrder.DESC)

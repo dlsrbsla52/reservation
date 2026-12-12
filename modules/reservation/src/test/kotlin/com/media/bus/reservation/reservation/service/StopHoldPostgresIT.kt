@@ -90,7 +90,11 @@ class StopHoldPostgresIT {
         desiredContractStartDate = OffsetDateTime.now().toLocalDate().plusDays(30),
     )
 
-    private fun contractRequest(stop: StopInfo, start: String, end: String) = CreateContractRequest(
+    private fun contractRequest(
+        stop: StopInfo,
+        start: String,
+        end: String,
+    ) = CreateContractRequest(
         stopId = stop.id,
         contractName = "통합테스트 계약",
         totalAmount = BigDecimal("1200000.00"),
@@ -128,16 +132,20 @@ class StopHoldPostgresIT {
         val pool = Executors.newFixedThreadPool(tasks.size)
         val ready = CountDownLatch(tasks.size)
         val start = CountDownLatch(1)
+
         try {
             val futures = tasks.map { task ->
-                pool.submit(Callable {
-                    ready.countDown()
-                    start.await()
-                    runCatching(task)
-                })
+                pool.submit(
+                    Callable {
+                        ready.countDown()
+                        start.await()
+                        runCatching(task)
+                    },
+                )
             }
             ready.await(10, TimeUnit.SECONDS)
             start.countDown()
+
             return futures.map { it.get(60, TimeUnit.SECONDS) }
         } finally {
             pool.shutdownNow()
@@ -200,7 +208,9 @@ class StopHoldPostgresIT {
 
             val holding = transaction(db) { ReservationRepository().countHoldingByMember(member) }.toInt()
             assertThat(holding).isBetween(1, limit).isEqualTo(results.count { it.isSuccess })
-            assertThat(results.failureCodes()).isSubsetOf(ReservationResult.RESERVATION_LIMIT_EXCEEDED.code, ReservationResult.RESERVATION_IN_PROGRESS.code)
+            assertThat(
+                results.failureCodes(),
+            ).isSubsetOf(ReservationResult.RESERVATION_LIMIT_EXCEEDED.code, ReservationResult.RESERVATION_IN_PROGRESS.code)
         }
     }
 
@@ -297,7 +307,8 @@ class StopHoldPostgresIT {
                 {
                     transaction(db) {
                         contractService.createContract(
-                            stop, contractRequest(stop, "2027-01-01T00:00:00+09:00", "2027-12-31T23:59:59+09:00"),
+                            stop,
+                            contractRequest(stop, "2027-01-01T00:00:00+09:00", "2027-12-31T23:59:59+09:00"),
                         ).id.value
                     }
                 }

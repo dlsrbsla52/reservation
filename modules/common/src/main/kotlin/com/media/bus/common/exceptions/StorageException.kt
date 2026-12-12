@@ -14,6 +14,7 @@ class StorageException(
 ) : BaseException(result, cause) {
 
     companion object {
+
         private const val serialVersionUID: Long = 8976424805831311732L
     }
 }

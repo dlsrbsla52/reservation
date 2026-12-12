@@ -36,6 +36,7 @@ class MemberRoleRepository {
     /** 여러 회원 ID의 역할 이름을 1쿼리로 일괄 조회한다. */
     fun findRoleMapByMemberIds(memberIds: List<UUID>): Map<UUID, String> {
         if (memberIds.isEmpty()) return emptyMap()
+
         return (MemberRoleTable innerJoin RoleTable)
             .select(MemberRoleTable.memberId, RoleTable.name)
             .where { MemberRoleTable.memberId inList memberIds.map { EntityID(it, MemberTable) } }

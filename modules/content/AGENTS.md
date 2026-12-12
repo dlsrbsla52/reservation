@@ -5,14 +5,6 @@
 
 Base package: `com.media.bus.content`
 
-## Build
-
-```bash
-./gradlew :modules:content:test
-./gradlew :modules:content:busLint
-./gradlew :modules:app:bootRun --args='--spring.profiles.active=local'   # 실행은 app 모듈
-```
-
 ## Database
 
 - **Schema:** `content` (`db/changelog/content/`, `logicalFilePath`는 `db/changelog/content/<파일명>.xml`)

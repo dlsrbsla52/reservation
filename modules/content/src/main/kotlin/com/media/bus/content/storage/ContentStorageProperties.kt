@@ -21,6 +21,7 @@ data class ContentStorageProperties(
     override val apiCallTimeout: Duration = Duration.ofSeconds(5),
     override val apiCallAttemptTimeout: Duration = Duration.ofSeconds(2),
 ) : ObjectStorageProperties {
+
     override val configured: Boolean
         get() = super.configured && publicBaseUrl.isNotBlank()
 }

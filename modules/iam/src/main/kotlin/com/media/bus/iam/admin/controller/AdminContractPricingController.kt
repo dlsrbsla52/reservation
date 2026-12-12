@@ -40,11 +40,9 @@ class AdminContractPricingController(
 
     @Operation(summary = "판매 조건 판 삭제", description = "적용 시작 전(SCHEDULED) 판만 지울 수 있다.")
     @DeleteMapping("/{policyId}")
-    fun deletePolicy(
-        @CurrentMember principal: MemberPrincipal,
-        @PathVariable policyId: UUID,
-    ): ApiResponse<Unit?> {
+    fun deletePolicy(@CurrentMember principal: MemberPrincipal, @PathVariable policyId: UUID): ApiResponse<Unit?> {
         facade.deletePolicy(principal, policyId)
+
         return ApiResponse.successWithMessage("판매 조건이 삭제되었습니다.")
     }
 }

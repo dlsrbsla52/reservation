@@ -38,7 +38,9 @@ data class SalesAgencyResponse(
     val createdAt: OffsetDateTime,
     val updatedAt: OffsetDateTime,
 ) {
+
     companion object {
+
         fun from(entity: SalesAgencyEntity) = SalesAgencyResponse(
             id = entity.id.value,
             name = entity.name,

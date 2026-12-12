@@ -81,7 +81,12 @@ class AuthRateLimitTest {
             listOf("auth", "audit").forEach { TransactionManager.current().exec("CREATE SCHEMA IF NOT EXISTS $it") }
             SchemaUtils.create(MemberTable, RoleTable, PermissionTable, MemberRoleTable, RolePermissionTable, AuditLogTable)
             val member = MemberEntity.create(
-                loginId, passwordEncoder.encode(PASSWORD)!!, "$loginId@example.com", "01012345678", null, "홍길동",
+                loginId,
+                checkNotNull(passwordEncoder.encode(PASSWORD)),
+                "$loginId@example.com",
+                "01012345678",
+                null,
+                "홍길동",
             )
             val role = RoleEntity.find { RoleTable.name eq MemberType.MEMBER.name }.firstOrNull()
                 ?: RoleEntity.create(MemberType.MEMBER.name, MemberType.MEMBER.displayName)
@@ -187,7 +192,12 @@ class AuthRateLimitTest {
         assertThat(response.body()).contains("\"code\":\"A0033\"")
     }
 
-    private fun tryPassword(path: String, id: String = loginId, ip: String = IP, password: String = WRONG) = post(
+    private fun tryPassword(
+        path: String,
+        id: String = loginId,
+        ip: String = IP,
+        password: String = WRONG,
+    ) = post(
         path,
         """{"loginId":"$id","password":"$password"}""",
         siteHeader(if (path.startsWith("/admin")) LoginSite.ADMIN else LoginSite.USER),
@@ -214,12 +224,14 @@ class AuthRateLimitTest {
             .header("X-Forwarded-For", ip)
             .POST(HttpRequest.BodyPublishers.ofString(body))
         headers.forEach { (name, value) -> request.header(name, value) }
+
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString())
     }
 
     private fun <T : Any> inTransaction(block: () -> T): T = TransactionTemplate(transactionManager).execute { block() }
 
     private companion object {
+
         const val IP = "203.0.113.10"
         const val PASSWORD = "DummyPass123!"
         const val WRONG = "WrongPass123!"

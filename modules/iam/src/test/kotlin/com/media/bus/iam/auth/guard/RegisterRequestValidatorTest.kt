@@ -44,9 +44,11 @@ class RegisterRequestValidatorTest {
 
         assertThatThrownBy { validator.validate(request) }
             .isInstanceOf(BusinessException::class.java)
-            .satisfies(Consumer { ex ->
-                assertThat((ex as BusinessException).result).isEqualTo(CommonResult.USER_NOT_DENY_ADMIN)
-            })
+            .satisfies(
+                Consumer { ex ->
+                    assertThat((ex as BusinessException).result).isEqualTo(CommonResult.USER_NOT_DENY_ADMIN)
+                },
+            )
     }
 
     @Test
@@ -55,9 +57,11 @@ class RegisterRequestValidatorTest {
 
         assertThatThrownBy { validator.validate(request) }
             .isInstanceOf(BusinessException::class.java)
-            .satisfies(Consumer { ex ->
-                assertThat((ex as BusinessException).result).isEqualTo(CommonResult.BUSINESS_NUMBER_REQUIRED_FAIL)
-            })
+            .satisfies(
+                Consumer { ex ->
+                    assertThat((ex as BusinessException).result).isEqualTo(CommonResult.BUSINESS_NUMBER_REQUIRED_FAIL)
+                },
+            )
     }
 
     @Test
@@ -67,9 +71,11 @@ class RegisterRequestValidatorTest {
 
         assertThatThrownBy { validator.validate(request) }
             .isInstanceOf(BusinessException::class.java)
-            .satisfies(Consumer { ex ->
-                assertThat((ex as BusinessException).result).isEqualTo(CommonResult.DUPLICATE_USERNAME_FAIL)
-            })
+            .satisfies(
+                Consumer { ex ->
+                    assertThat((ex as BusinessException).result).isEqualTo(CommonResult.DUPLICATE_USERNAME_FAIL)
+                },
+            )
     }
 
     @Test
@@ -80,15 +86,14 @@ class RegisterRequestValidatorTest {
 
         assertThatThrownBy { validator.validate(request) }
             .isInstanceOf(BusinessException::class.java)
-            .satisfies(Consumer { ex ->
-                assertThat((ex as BusinessException).result).isEqualTo(CommonResult.DUPLICATE_EMAIL_FAIL)
-            })
+            .satisfies(
+                Consumer { ex ->
+                    assertThat((ex as BusinessException).result).isEqualTo(CommonResult.DUPLICATE_EMAIL_FAIL)
+                },
+            )
     }
 
-    private fun buildRequest(
-        memberType: MemberType,
-        businessNumber: String? = null,
-    ): RegisterRequest = RegisterRequest(
+    private fun buildRequest(memberType: MemberType, businessNumber: String? = null): RegisterRequest = RegisterRequest(
         memberName = "홍길동",
         loginId = "testuser01",
         password = "Password123!",

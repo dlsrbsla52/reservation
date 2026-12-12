@@ -10,7 +10,9 @@ import java.time.ZoneId
 import java.util.*
 
 /** 대행사(파트너사) Exposed DAO 엔티티 */
-class SalesAgencyEntity(id: EntityID<UUID>) : DateBaseEntity(id, SalesAgencyTable) {
+class SalesAgencyEntity(
+    id: EntityID<UUID>,
+) : DateBaseEntity(id, SalesAgencyTable) {
 
     companion object : UUIDEntityClass<SalesAgencyEntity>(SalesAgencyTable) {
 
@@ -29,7 +31,11 @@ class SalesAgencyEntity(id: EntityID<UUID>) : DateBaseEntity(id, SalesAgencyTabl
     var updatedBy by SalesAgencyTable.updatedBy
 
     /** 이름과 거래 상태를 바꾼다 */
-    fun change(name: String, status: SalesAgencyStatus, changedBy: UUID) {
+    fun change(
+        name: String,
+        status: SalesAgencyStatus,
+        changedBy: UUID,
+    ) {
         this.name = name
         this.status = status
         this.updatedBy = changedBy

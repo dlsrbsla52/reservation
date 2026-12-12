@@ -10,6 +10,7 @@ import java.util.*
 class MemberVerificationService(
     private val memberLookupPort: MemberLookupPort,
 ) {
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** 요청의 memberId가 실제 IAM DB에 존재하는지 검증한다. */

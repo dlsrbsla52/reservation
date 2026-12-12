@@ -17,7 +17,11 @@ class ContentImageRepository {
 
     /** 지정한 행을 뺀 다른 포트폴리오·공지 행이 이 키 중 하나라도 쓰는지 확인한다. */
     @Transactional(readOnly = true)
-    fun isInUse(keys: Collection<String>, exceptPortfolioId: UUID? = null, exceptNoticeId: UUID? = null): Boolean {
+    fun isInUse(
+        keys: Collection<String>,
+        exceptPortfolioId: UUID? = null,
+        exceptNoticeId: UUID? = null,
+    ): Boolean {
         if (keys.isEmpty()) return false
         val portfolio = PortfolioTable.selectAll()
             .where {
@@ -27,6 +31,7 @@ class ContentImageRepository {
             .limit(1)
             .any()
         if (portfolio) return true
+
         return NoticeImageTable.selectAll()
             .where {
                 (NoticeImageTable.imageKey inList keys) and

@@ -21,6 +21,7 @@ class StopPriceRepository {
     @Transactional(readOnly = true)
     fun findUnitPriceMapByStopIds(stopIds: Collection<UUID>): Map<UUID, BigDecimal> {
         if (stopIds.isEmpty()) return emptyMap()
+
         return StopPriceTable
             .select(StopPriceTable.stopId, StopPriceTable.unitPrice)
             .where { StopPriceTable.stopId inList stopIds.toList() }
