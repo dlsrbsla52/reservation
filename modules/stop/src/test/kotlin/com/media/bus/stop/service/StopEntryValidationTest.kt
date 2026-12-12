@@ -8,6 +8,7 @@ import com.media.bus.stop.guard.StopCommandGuard
 import com.media.bus.stop.guard.StopPriceCommandGuard
 import com.media.bus.stop.repository.StopPriceRepository
 import com.media.bus.stop.repository.StopRepository
+import com.media.bus.stop.result.StopResult
 import io.mockk.mockk
 import io.mockk.verify
 import org.assertj.core.api.Assertions.assertThat
@@ -51,18 +52,41 @@ class StopEntryValidationTest {
 
     @Test
     fun `단건 등록 요청이 길이 제약을 어기면 중복 검사 전에 거절한다`() {
-        val request = SimpleStopCreateRequest(
-            stopId = "1".repeat(51),
-            stopName = "강남역",
-            xCrd = "127.0276",
-            yCrd = "37.4979",
-            nodeId = "N1",
-            stopsType = StopType.CENTER_LANE,
-        )
+        val request = createRequest(stopId = "1".repeat(51))
 
         val ex = assertThrows<BusinessException> { stopService.createOneStop(UUID.randomUUID(), request) }
 
         assertThat(ex.result).isEqualTo(CommonResult.VALIDATION_FAIL)
         verify(exactly = 0) { stopCommandGuard.validateNotDuplicate(any()) }
     }
+
+    @Test
+    fun `단건 등록의 stopId 가 9자리 표준 정류소 ID가 아니면 400 S0018 이고 중복 검사 전에 거절한다`() {
+        listOf("11833", "11000066", "1100006690", "11000066a", "").forEach { stopId ->
+            val ex = assertThrows<BusinessException> { stopService.createOneStop(UUID.randomUUID(), createRequest(stopId = stopId)) }
+
+            assertThat(ex.result).isEqualTo(StopResult.INVALID_STANDARD_STOP_ID)
+            assertThat(ex.httpStatus.value()).isEqualTo(400)
+        }
+        verify(exactly = 0) { stopCommandGuard.validateNotDuplicate(any()) }
+    }
+
+    @Test
+    fun `단건 등록의 arsNo 가 5자리 숫자가 아니면 400 S0019 이고 중복 검사 전에 거절한다`() {
+        listOf("1183", "118330", "1183a", "").forEach { arsNo ->
+            val ex = assertThrows<BusinessException> { stopService.createOneStop(UUID.randomUUID(), createRequest(arsNo = arsNo)) }
+
+            assertThat(ex.result).isEqualTo(StopResult.INVALID_ARS_NO)
+        }
+        verify(exactly = 0) { stopCommandGuard.validateNotDuplicate(any()) }
+    }
+
+    private fun createRequest(stopId: String = "100000012", arsNo: String? = "11833") = SimpleStopCreateRequest(
+        stopId = stopId,
+        stopName = "강남역",
+        xCrd = "127.0276",
+        yCrd = "37.4979",
+        arsNo = arsNo,
+        stopsType = StopType.CENTER_LANE,
+    )
 }

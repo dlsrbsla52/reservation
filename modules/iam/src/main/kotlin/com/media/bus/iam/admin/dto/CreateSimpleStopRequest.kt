@@ -10,7 +10,7 @@ import jakarta.validation.constraints.Size
 data class CreateSimpleStopRequest(
     @field:NotBlank
     @field:Size(max = 50)
-    @param:Schema(description = "정류소 번호(ARS ID)", example = "12345")
+    @param:Schema(description = "표준 정류소 ID (9자리 숫자). 형식이 다르면 400 S0018", example = "110000669")
     val stopId: String,
 
     @field:NotBlank
@@ -30,22 +30,25 @@ data class CreateSimpleStopRequest(
     @get:Schema(description = "위도 WGS84", example = "37.6472686")
     val yCrd: String,
 
-    @field:NotBlank
     @field:Size(max = 50)
-    @param:Schema(description = "노드 ID", example = "110000669")
-    val nodeId: String,
+    @param:Schema(
+        description = "정류장 번호(ARS, 5자리 숫자). 생략하거나 빈 문자열이면 비워 둔다. 형식이 다르면 400 S0019",
+        example = "11833",
+        nullable = true,
+    )
+    val arsNo: String?,
 
     @field:NotBlank
     @param:Schema(description = "정류소 유형", example = "ROADSIDE_TIMED")
     val stopsType: String,
 ) {
-    /** `StopAdminPort` 입력으로 변환한다. */
+    /** `StopAdminPort` 입력으로 변환한다. 빈 정류장 번호는 null로 보낸다. */
     fun toPortRequest() = SimpleStopCreateRequest(
         stopId = stopId,
         stopName = stopName,
         xCrd = xCrd,
         yCrd = yCrd,
-        nodeId = nodeId,
+        arsNo = arsNo?.trim()?.takeIf { it.isNotEmpty() },
         stopsType = stopsType,
     )
 }

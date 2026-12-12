@@ -15,9 +15,10 @@ class AdminStopPriceFacade(
     private val stopAdminPort: StopAdminPort,
 ) {
     /** 정류소를 조회한다. */
-    fun getStop(pk: UUID?, stopId: String?, stopName: String?): List<StopInfo> = when {
+    fun getStop(pk: UUID?, stopId: String?, arsNo: String?, stopName: String?): List<StopInfo> = when {
         pk != null -> stopAdminPort.getStopByPk(pk)
         stopId != null -> stopAdminPort.getStopByStopId(stopId)
+        arsNo != null -> stopAdminPort.getStopsByArsNo(arsNo)
         stopName != null -> stopAdminPort.getStopByStopName(stopName)
         else -> throw BusinessException(AuthResult.STOP_PRICE_LOOKUP_KEY_REQUIRED)
     }

@@ -73,6 +73,14 @@ modules/iam/src/main/kotlin/com/media/bus/iam/
 - Schema: `member` (Member 엔티티)
 - ORM: Exposed DAO 패턴
 - Migration: Liquibase (`src/main/resources/db/changelog/`)
+- V012는 개발 DB에서 한 번만 도는 테스트 계약 정산 비율 오버라이드 정리다. reservation V004보다 먼저 커밋되므로 V004가 상한에 걸려 멈추면 지운 오버라이드는 수동으로 복구한다(리뷰 R1). `CommissionOverrideCleanupPostgresIT`(기본 비활성)가 상한 멈춤과 정리를 일회용 PostgreSQL에서 확인한다. 테스트마다 DB(`iam_cleanup_it*`)를 지우고 다시 만든다.
+
+```bash
+docker run -d --rm --name iam-it-pg -e POSTGRES_PASSWORD=it -p 25434:5432 postgres:18.3
+IAM_IT_JDBC_URL=jdbc:postgresql://localhost:25434/postgres \
+  ./gradlew :modules:iam:test --tests "*CommissionOverrideCleanupPostgresIT"
+docker stop iam-it-pg
+```
 
 ## 로그인 세션 정책
 

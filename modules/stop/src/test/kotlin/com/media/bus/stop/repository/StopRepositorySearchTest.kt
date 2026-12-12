@@ -52,7 +52,30 @@ class StopRepositorySearchTest {
         }
     }
 
-    private fun create(id: String, name: String) = StopEntity.createFromRequest(
-        SimpleStopCreateRequest(id, name, "127.0", "37.5", "node$id", StopType.CENTER_LANE), UUID.randomUUID(),
+    @Test
+    fun `정류장 번호 검색은 같은 번호를 쓰는 정류장을 표준 ID 순으로 모두 돌려준다`() {
+        transaction(database) {
+            create("209000202", "경기 정류장", arsNo = "10195")
+            create("109000110", "서울 정류장", arsNo = "10195")
+            create("109000111", "다른 정류장", arsNo = "10196")
+
+            assertThat(repository.findByArsNo("10195").map { it.stopId }).containsExactly("109000110", "209000202")
+            assertThat(repository.findByArsNo("99999")).isEmpty()
+        }
+    }
+
+    @Test
+    fun `목록 keyword 는 정류장 번호도 부분 일치로 찾는다`() {
+        transaction(database) {
+            create("109000110", "방학사거리", arsNo = "10195")
+            create("109000111", "다른 정류장", arsNo = null)
+
+            assertThat(repository.findListPaged("1019", null, 0, 20).map { it.stopName }).containsExactly("방학사거리")
+            assertThat(repository.countList("1019", null)).isEqualTo(1)
+        }
+    }
+
+    private fun create(id: String, name: String, arsNo: String? = null) = StopEntity.createFromRequest(
+        SimpleStopCreateRequest(id, name, "127.0", "37.5", arsNo, StopType.CENTER_LANE), UUID.randomUUID(),
     )
 }

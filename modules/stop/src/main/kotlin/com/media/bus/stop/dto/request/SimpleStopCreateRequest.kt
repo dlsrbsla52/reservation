@@ -22,9 +22,8 @@ data class SimpleStopCreateRequest(
     @field:Size(max = 50)
     val yCrd: String,
 
-    @field:NotNull
     @field:Size(max = 50)
-    val nodeId: String,
+    val arsNo: String?,
 
     @field:NotNull
     val stopsType: StopType,

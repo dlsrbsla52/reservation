@@ -13,6 +13,7 @@ import com.media.bus.stop.guard.StopCommandGuard
 import com.media.bus.stop.repository.StopPriceRepository
 import com.media.bus.stop.repository.StopRepository
 import com.media.bus.stop.result.StopResult
+import com.media.bus.stop.support.StopIdentity
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.*
@@ -24,20 +25,23 @@ class StopService(
     private val stopCommandGuard: StopCommandGuard,
 ) {
 
-    /** 정류소 단건 수기 등록 (등록자 id 직접 지정). */
+    /** 정류소 단건 수기 등록 (등록자 id 직접 지정). `stopId`는 9자리 표준 정류소 ID, `arsNo`는 5자리이거나 null. */
     @Transactional
     fun createOneStop(registeredById: UUID, request: SimpleStopCreateRequest) {
         InputValidator.validate(request)
+        StopIdentity.requireStandardStopId(request.stopId)
+        request.arsNo?.let(StopIdentity::requireArsNo)
         stopCommandGuard.validateNotDuplicate(request.stopId)
         StopEntity.createFromRequest(request, registeredById)
     }
 
-    /** pk, stopId, stopName 중 하나의 기준으로 정류소 조회. */
+    /** pk, stopId, arsNo, stopName 중 하나의 기준으로 정류소 조회. */
     @Transactional(readOnly = true)
     fun getBusStop(criteria: StopSearchCriteria): List<BusStopResponse> {
         val entities = when (criteria) {
             is StopSearchCriteria.ByPk -> stopRepository.findByIdIn(criteria.pk)
             is StopSearchCriteria.ByStopId -> listOfNotNull(stopRepository.findByStopId(criteria.stopId))
+            is StopSearchCriteria.ByArsNo -> stopRepository.findByArsNo(criteria.arsNo)
             is StopSearchCriteria.ByStopName -> stopRepository.findByStopNameStartingWith(criteria.stopName)
         }
         if (criteria is StopSearchCriteria.ByStopName && entities.size > StopRepository.MAX_NAME_RESULTS) {

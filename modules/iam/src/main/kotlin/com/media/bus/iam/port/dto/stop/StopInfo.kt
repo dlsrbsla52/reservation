@@ -11,7 +11,7 @@ data class StopInfo(
     val stopName: String,
     val xCrd: String,
     val yCrd: String,
-    val nodeId: String,
+    val arsNo: String?,
     val stopsType: String,
     val createdAt: OffsetDateTime,
     val updatedAt: OffsetDateTime,

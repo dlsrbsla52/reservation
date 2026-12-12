@@ -1,6 +1,7 @@
 package com.media.bus.stop.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.stop.client.SeoulBusApiClient
 import com.media.bus.stop.dto.response.StopBulkRegisterResult
 import com.media.bus.stop.result.StopResult
@@ -54,6 +55,7 @@ class StopRegisterService(
         var updatedCount = 0
         var skippedCount = 0
         var failedCount = 0
+        var processedCount = 0
 
         var start = 1
         while (start <= totalCount) {
@@ -61,6 +63,7 @@ class StopRegisterService(
             val rows = seoulBusApiClient.fetchStops(start, end)
 
             val result = stopBulkPersistService.persistPage(rows)
+            processedCount += rows.size
             savedCount += result.saved
             updatedCount += result.updated
             skippedCount += result.skipped
@@ -71,6 +74,14 @@ class StopRegisterService(
                 end, totalCount, result.saved, result.updated, result.skipped, result.failed,
             )
             start += pageSize
+        }
+
+        if (processedCount > 0 && failedCount == processedCount) {
+            log.error(
+                "공공 API 정류소 행이 모두 거부돼 일괄 등록을 실패로 끝냅니다 — 처리: {}건, 거부: {}건, 전체: {}건. 공공 API 칸(STOPS_NO·NODE_ID) 방향과 좌표 형식을 확인하십시오",
+                processedCount, failedCount, totalCount,
+            )
+            throw ServiceException(StopResult.BULK_REGISTER_ALL_REJECTED)
         }
 
         log.info(

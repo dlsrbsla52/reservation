@@ -28,7 +28,7 @@ data class StopBoundsResponse(
 data class StopMarkerResponse(
     @param:Schema(description = "정류소 pk(UUID)")
     val id: UUID,
-    @param:Schema(description = "정류소 번호", example = "11833")
+    @param:Schema(description = "표준 정류소 ID (9자리 숫자)", example = "110000669")
     val stopId: String,
     @param:Schema(description = "정류소 이름", example = "중계역")
     val stopName: String,
