@@ -7,6 +7,7 @@ import com.media.bus.content.dto.ImageUploadTicket
 import com.media.bus.content.entity.enums.ImagePurpose
 import com.media.bus.content.result.ContentResult
 import com.media.bus.content.storage.ContentStorage
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.util.*
 
@@ -15,6 +16,8 @@ import java.util.*
 class ContentImageService(
     private val storage: ContentStorage,
 ) {
+
+    private val log = LoggerFactory.getLogger(javaClass)
 
     /** 용도·형식·크기를 검증하고 새 객체 키로 업로드 URL을 발급한다. */
     fun issueUpload(command: ImageUploadCommand): ImageUploadTicket {
@@ -26,6 +29,7 @@ class ContentImageService(
         val suffix = if (command.thumbnail) "_thumb" else ""
         val key = "${purpose.prefix()}/${UUID.randomUUID()}$suffix.$extension"
         val presigned = storage.presignUpload(key, command.contentType, command.contentLength)
+        log.info("[ContentImageService] 이미지 업로드 URL 발급: purpose={}, key={}", purpose, key)
 
         return ImageUploadTicket(
             key = key,

@@ -1,5 +1,6 @@
 package com.media.bus.reservation.reservation.service
 
+import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.StorageException
 import com.media.bus.reservation.reservation.dto.response.StopInfo
 import com.media.bus.reservation.reservation.port.StopLookupPort
@@ -30,8 +31,15 @@ class StopResolutionService(
 
         return try {
             stopLookupPort.getStopsByPks(stopIds).associateBy { it.id }
-        } catch (e: Exception) {
+        } catch (e: BusinessException) {
             log.warn(
+                "[StopResolutionService] 일괄 정류소 조회 거절 — 빈 맵으로 fallback. requested={}, code={}",
+                stopIds.size,
+                e.result.code,
+            )
+            emptyMap()
+        } catch (e: Exception) {
+            log.error(
                 "[StopResolutionService] 일괄 정류소 조회 실패 — 빈 맵으로 fallback. requested={}",
                 stopIds.size,
                 e,

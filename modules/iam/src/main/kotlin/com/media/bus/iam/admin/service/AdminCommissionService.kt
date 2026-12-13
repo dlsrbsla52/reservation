@@ -9,6 +9,7 @@ import com.media.bus.iam.admin.repository.CommissionRateHistoryRepository
 import com.media.bus.iam.admin.repository.ContractCommissionOverrideRepository
 import com.media.bus.iam.admin.repository.ManagerCommissionRepository
 import com.media.bus.iam.auth.result.AuthResult
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -23,6 +24,8 @@ class AdminCommissionService(
     private val contractCommissionOverrideRepository: ContractCommissionOverrideRepository,
     private val commissionRateHistoryRepository: CommissionRateHistoryRepository,
 ) {
+
+    private val log = LoggerFactory.getLogger(javaClass)
 
     /** 영업사원의 기본 정산 비율을 조회한다. 없으면 [AuthResult.COMMISSION_NOT_FOUND] 예외. */
     @Transactional(readOnly = true)
@@ -72,6 +75,7 @@ class AdminCommissionService(
             changedBy = changedBy,
             reason = reason,
         )
+        log.info("[AdminCommissionService] 영업사원 기본 정산 비율 변경: memberId={}, changedBy={}", memberId, changedBy)
 
         return entity
     }
@@ -117,6 +121,12 @@ class AdminCommissionService(
             changedBy = changedBy,
             contractId = contractId,
             reason = reason,
+        )
+        log.info(
+            "[AdminCommissionService] 계약 정산 비율 오버라이드 저장: contractId={}, memberId={}, changedBy={}",
+            contractId,
+            memberId,
+            changedBy,
         )
 
         return entity

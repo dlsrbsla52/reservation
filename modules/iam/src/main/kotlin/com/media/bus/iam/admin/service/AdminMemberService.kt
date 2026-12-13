@@ -1,7 +1,7 @@
 package com.media.bus.iam.admin.service
 
-import com.media.bus.common.exceptions.BaseException
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.iam.admin.dto.*
@@ -53,7 +53,7 @@ class AdminMemberService(
         )
 
         val role = roleRepository.findByName(request.memberType.name)
-            ?: throw BaseException(AuthResult.ROLE_NOT_FOUND)
+            ?: throw ServiceException(AuthResult.ROLE_NOT_FOUND)
         MemberRoleEntity.create(member, role)
         commissionService.initManagerCommission(member.id.value)
 
@@ -75,7 +75,7 @@ class AdminMemberService(
         val memberTypeMap = roleResolutionService.resolveTypesForMembers(members.map { it.id.value })
         val items = members.map { member ->
             val memberType = memberTypeMap[member.id.value]
-                ?: throw BusinessException(AuthResult.ROLE_NOT_FOUND)
+                ?: throw ServiceException(AuthResult.ROLE_NOT_FOUND)
             AdminMemberListResponse.of(member, memberType)
         }
 
@@ -91,10 +91,10 @@ class AdminMemberService(
     @Transactional(readOnly = true)
     fun findMemberDetail(memberId: UUID): AdminMemberDetailResponse {
         val member = memberRepository.findById(memberId)
-            ?: throw BaseException(AuthResult.MEMBER_NOT_FOUND)
+            ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
 
         val memberRole = memberRoleRepository.findByMemberId(memberId)
-            ?: throw BaseException(AuthResult.MEMBER_ROLE_NOT_FOUND)
+            ?: throw ServiceException(AuthResult.MEMBER_ROLE_NOT_FOUND)
 
         val role = memberRole.role
         val memberType = MemberType.valueOf(role.name)
@@ -126,14 +126,14 @@ class AdminMemberService(
         }
 
         val member = memberRepository.findById(targetMemberId)
-            ?: throw BaseException(AuthResult.MEMBER_NOT_FOUND)
+            ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
 
         if (member.status != MemberStatus.ACTIVE && member.status != MemberStatus.INACTIVE) {
             throw BusinessException(AuthResult.MEMBER_NOT_ACTIVE)
         }
 
         val requester = memberRepository.findById(requesterId)
-            ?: throw BaseException(AuthResult.MEMBER_NOT_FOUND)
+            ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
 
         val previousStatus = member.status
         member.suspend()
@@ -159,14 +159,14 @@ class AdminMemberService(
         reason: String,
     ) {
         val member = memberRepository.findById(targetMemberId)
-            ?: throw BaseException(AuthResult.MEMBER_NOT_FOUND)
+            ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
 
         if (member.status != MemberStatus.SUSPENDED) {
             throw BusinessException(AuthResult.MEMBER_NOT_SUSPENDED)
         }
 
         val requester = memberRepository.findById(requesterId)
-            ?: throw BaseException(AuthResult.MEMBER_NOT_FOUND)
+            ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
 
         val previousStatus = member.status
         member.unsuspend()
@@ -186,7 +186,7 @@ class AdminMemberService(
     @Transactional(readOnly = true)
     fun findMemberStatusHistory(memberId: UUID): List<MemberStatusHistoryResponse> {
         memberRepository.findById(memberId)
-            ?: throw BaseException(AuthResult.MEMBER_NOT_FOUND)
+            ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
 
         return memberStatusHistoryRepository.findByMemberId(memberId)
             .map { MemberStatusHistoryResponse.of(it) }

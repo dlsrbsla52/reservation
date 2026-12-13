@@ -11,6 +11,7 @@ import com.media.bus.content.entity.enums.PortfolioCategory
 import com.media.bus.content.repository.PortfolioRepository
 import com.media.bus.content.result.ContentResult
 import com.media.bus.content.storage.ContentStorage
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.*
@@ -23,6 +24,8 @@ class PortfolioService(
     private val portfolioWriter: PortfolioWriter,
     private val storage: ContentStorage,
 ) {
+
+    private val log = LoggerFactory.getLogger(javaClass)
 
     /** 공개 목록. 노출 중인 항목만 정렬 순서대로 돌려준다. */
     @Transactional(readOnly = true)
@@ -64,7 +67,7 @@ class PortfolioService(
         contentImageService.verifyUploaded(ImagePurpose.PORTFOLIO, setOf(command.imageKey, command.thumbnailKey))
 
         return try {
-            portfolioWriter.insert(command, category)
+            portfolioWriter.insert(command, category).also { log.info("[PortfolioService] 포트폴리오 등록: id={}", it.id) }
         } catch (e: Exception) {
             command.legacyIdx?.let { portfolioWriter.findByLegacyIdx(it) } ?: throw e
         }
@@ -77,7 +80,7 @@ class PortfolioService(
         val category = parseCategory(command.category)
         contentImageService.verifyUploaded(ImagePurpose.PORTFOLIO, setOf(command.imageKey, command.thumbnailKey) - current)
 
-        return portfolioWriter.apply(id, command, category)
+        return portfolioWriter.apply(id, command, category).also { log.info("[PortfolioService] 포트폴리오 수정: id={}", id) }
     }
 
     @Transactional
@@ -86,6 +89,7 @@ class PortfolioService(
         val keys = listOf(entity.imageKey, entity.thumbnailKey)
         entity.delete()
         storage.deleteAfterCommit(keys)
+        log.info("[PortfolioService] 포트폴리오 삭제: id={}", id)
     }
 
     /** 화면에 보일 순서(앞쪽이 먼저)대로 받은 전체 ID로 정렬 순서를 다시 매긴다. */
@@ -94,6 +98,7 @@ class PortfolioService(
         val all = portfolioRepository.findAll().associateBy { it.id.value }
         ContentPaging.requireSameSet(ids, all.keys)
         ids.forEachIndexed { index, id -> all.getValue(id).sortOrder = ids.size - index }
+        log.info("[PortfolioService] 포트폴리오 정렬 변경: count={}", ids.size)
     }
 
     private fun page(

@@ -12,6 +12,7 @@ import com.media.bus.content.entity.enums.NoticeSearchType
 import com.media.bus.content.repository.NoticeRepository
 import com.media.bus.content.result.ContentResult
 import com.media.bus.content.storage.ContentStorage
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.*
@@ -24,6 +25,8 @@ class NoticeService(
     private val noticeWriter: NoticeWriter,
     private val storage: ContentStorage,
 ) {
+
+    private val log = LoggerFactory.getLogger(javaClass)
 
     /** 공개 목록. 상단 고정 글이 먼저, 그다음 게시일 역순이다. */
     @Transactional(readOnly = true)
@@ -65,7 +68,7 @@ class NoticeService(
         contentImageService.verifyUploaded(ImagePurpose.NOTICE, keys)
 
         return try {
-            noticeWriter.insert(command, keys)
+            noticeWriter.insert(command, keys).also { log.info("[NoticeService] 공지사항 등록: id={}", it.id) }
         } catch (e: Exception) {
             command.legacyIdx?.let { noticeWriter.findByLegacyIdx(it) } ?: throw e
         }
@@ -78,7 +81,7 @@ class NoticeService(
         val keys = distinctKeys(command)
         contentImageService.verifyUploaded(ImagePurpose.NOTICE, keys - previous)
 
-        return noticeWriter.apply(id, command, keys)
+        return noticeWriter.apply(id, command, keys).also { log.info("[NoticeService] 공지사항 수정: id={}", id) }
     }
 
     @Transactional
@@ -88,6 +91,7 @@ class NoticeService(
         noticeRepository.deleteImages(id)
         entity.delete()
         storage.deleteAfterCommit(keys)
+        log.info("[NoticeService] 공지사항 삭제: id={}", id)
     }
 
     private fun page(

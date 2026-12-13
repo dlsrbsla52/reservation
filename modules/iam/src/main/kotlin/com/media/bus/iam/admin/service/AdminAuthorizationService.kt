@@ -1,6 +1,6 @@
 package com.media.bus.iam.admin.service
 
-import com.media.bus.common.exceptions.BaseException
+import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.iam.admin.dto.*
 import com.media.bus.iam.auth.entity.MemberRoleEntity
 import com.media.bus.iam.auth.entity.RolePermissionEntity
@@ -38,7 +38,7 @@ class AdminAuthorizationService(
     @Transactional(readOnly = true)
     fun findRoleDetail(roleId: UUID): RoleDetailResponse {
         val role = roleRepository.findById(roleId)
-            ?: throw BaseException(AuthResult.ROLE_NOT_FOUND)
+            ?: throw BusinessException(AuthResult.ROLE_NOT_FOUND)
 
         val permissions = rolePermissionRepository.findPermissionsByRoleId(roleId)
 
@@ -54,7 +54,7 @@ class AdminAuthorizationService(
     @Transactional(readOnly = true)
     fun findPermissionsByRoleId(roleId: UUID): List<PermissionResponse> {
         roleRepository.findById(roleId)
-            ?: throw BaseException(AuthResult.ROLE_NOT_FOUND)
+            ?: throw BusinessException(AuthResult.ROLE_NOT_FOUND)
 
         return rolePermissionRepository.findPermissionsByRoleId(roleId)
             .map { PermissionResponse.of(it) }
@@ -64,13 +64,13 @@ class AdminAuthorizationService(
     @Transactional
     fun assignPermissionToRole(roleId: UUID, request: AssignPermissionRequest): String {
         val role = roleRepository.findById(roleId)
-            ?: throw BaseException(AuthResult.ROLE_NOT_FOUND)
+            ?: throw BusinessException(AuthResult.ROLE_NOT_FOUND)
 
         val permission = permissionRepository.findByName(request.permissionName)
-            ?: throw BaseException(AuthResult.PERMISSION_NOT_FOUND)
+            ?: throw BusinessException(AuthResult.PERMISSION_NOT_FOUND)
 
         rolePermissionRepository.findByRoleIdAndPermissionName(roleId, request.permissionName)
-            ?.let { throw BaseException(AuthResult.ROLE_PERMISSION_ALREADY_EXISTS) }
+            ?.let { throw BusinessException(AuthResult.ROLE_PERMISSION_ALREADY_EXISTS) }
 
         RolePermissionEntity.create(role, permission)
 
@@ -87,10 +87,10 @@ class AdminAuthorizationService(
     @Transactional
     fun revokePermissionFromRole(roleId: UUID, permissionName: String): String {
         val role = roleRepository.findById(roleId)
-            ?: throw BaseException(AuthResult.ROLE_NOT_FOUND)
+            ?: throw BusinessException(AuthResult.ROLE_NOT_FOUND)
 
         val rolePermission = rolePermissionRepository.findByRoleIdAndPermissionName(roleId, permissionName)
-            ?: throw BaseException(AuthResult.ROLE_PERMISSION_NOT_FOUND)
+            ?: throw BusinessException(AuthResult.ROLE_PERMISSION_NOT_FOUND)
 
         rolePermission.delete()
 
@@ -107,7 +107,7 @@ class AdminAuthorizationService(
     @Transactional(readOnly = true)
     fun findMemberRole(memberId: UUID): MemberRoleResponse {
         val memberRole = memberRoleRepository.findByMemberId(memberId)
-            ?: throw BaseException(AuthResult.MEMBER_ROLE_NOT_FOUND)
+            ?: throw BusinessException(AuthResult.MEMBER_ROLE_NOT_FOUND)
 
         val role = memberRole.role
         val permissions = rolePermissionRepository.findPermissionsByRoleId(role.id.value)
@@ -119,10 +119,10 @@ class AdminAuthorizationService(
     @Transactional
     fun changeMemberRole(memberId: UUID, request: ChangeMemberRoleRequest): String? {
         val member = memberRepository.findById(memberId)
-            ?: throw BaseException(AuthResult.MEMBER_ROLE_NOT_FOUND)
+            ?: throw BusinessException(AuthResult.MEMBER_ROLE_NOT_FOUND)
 
         val newRole = roleRepository.findByName(request.roleName)
-            ?: throw BaseException(AuthResult.ROLE_NOT_FOUND)
+            ?: throw BusinessException(AuthResult.ROLE_NOT_FOUND)
 
         val existingMemberRole = memberRoleRepository.findByMemberId(memberId)
         val previousRoleName = existingMemberRole?.role?.name

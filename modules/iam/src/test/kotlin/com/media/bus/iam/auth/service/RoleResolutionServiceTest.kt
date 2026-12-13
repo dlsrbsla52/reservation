@@ -1,6 +1,6 @@
 package com.media.bus.iam.auth.service
 
-import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.iam.auth.entity.MemberRoleEntity
 import com.media.bus.iam.auth.entity.RoleEntity
@@ -51,10 +51,10 @@ class RoleResolutionServiceTest {
         every { memberRoleRepository.findWithRoleByMemberId(testMemberId) } returns emptyList()
 
         assertThatThrownBy { roleResolutionService.resolveMemberType(testMemberId) }
-            .isInstanceOf(BusinessException::class.java)
+            .isInstanceOf(ServiceException::class.java)
             .satisfies(
                 Consumer { ex ->
-                    assertThat((ex as BusinessException).result).isEqualTo(AuthResult.ROLE_NOT_FOUND)
+                    assertThat((ex as ServiceException).result).isEqualTo(AuthResult.ROLE_NOT_FOUND)
                 },
             )
     }

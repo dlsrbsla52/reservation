@@ -69,11 +69,14 @@ class ContractService(
             BusinessException(ContractResult.CONTRACT_PERIOD_OVERLAP)
         }
 
-        log.debug(
-            "[ContractService] 계약 저장 완료: contractId={}, memberId={}, stopId={}",
+        log.info(
+            "[ContractService] 계약 저장 완료: contractId={}, memberId={}, stopId={}, slotNo={}, startDate={}, endDate={}",
             contract.id.value,
             request.memberId,
             stopInfo.id,
+            slotNo,
+            request.contractStartDate,
+            endDate,
         )
 
         return contract

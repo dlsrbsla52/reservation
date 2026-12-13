@@ -42,10 +42,14 @@ class ExceptionAdvisor {
      *
      * DB 커넥션 풀 고갈 방지를 위한 `TransactionalBulkheadAspect`가 퍼밋을 거부할 때 발생한다.
      * 클라이언트는 잠시 대기 후 재시도해야 하며, `Retry-After: 1` 헤더로 최소 대기 시간을 안내한다.
+     *
+     * 요청을 몰아 보내면 클라이언트가 반복해서 만들 수 있으므로 스택트레이스 없이 `log.warn`으로 남긴다.
+     * 모듈 경계를 넘은 같은 상황(`callProvider`가 `BusinessException`으로 바꾼 것)도 WARN이라 수준이 같다.
+     * 어느 Bulkhead가 찼는지는 예외 메시지에 이름이 들어 있어 그대로 남긴다.
      */
     @ExceptionHandler(BulkheadFullException::class)
     fun bulkheadFullHandler(request: HttpServletRequest, error: BulkheadFullException): ResponseEntity<ErrorView> {
-        log.error("bulkheadFullHandler: Bulkhead 동시 요청 한도 초과. uri={}", request.requestURI)
+        log.warn("bulkheadFullHandler: {} {} -> {}", request.method, request.requestURI, error.message)
         val headers = HttpHeaders()
         headers.set(HttpHeaders.RETRY_AFTER, "1")
 
@@ -186,16 +190,22 @@ class ExceptionAdvisor {
         return buildErrorResponse(HttpStatus.SERVICE_UNAVAILABLE, CommonResult.SERVICE_UNAVAILABLE_FAIL, null, request)
     }
 
+    /** 찾는 데이터가 없음(404). 없는 ID를 보내기만 하면 반복되므로 스택트레이스 없이 결과 코드만 `log.warn`으로 남긴다. */
     @ExceptionHandler(StorageException::class)
     fun storageExceptionHandler(request: HttpServletRequest, error: StorageException): ResponseEntity<ErrorView> {
-        log.error("storageExceptionHandler.error: {} {}", request.method, request.requestURI, error)
+        log.warn("storageExceptionHandler: {} {} result={}", request.method, request.requestURI, error.result.code)
 
         return buildErrorResponse(HttpStatus.NOT_FOUND, error.result, error.message, request)
     }
 
+    /**
+     * 권한 없음(403). 권한 없는 요청은 클라이언트가 얼마든지 반복할 수 있으므로 스택트레이스 없이 `log.warn`으로 남긴다.
+     *
+     * 인증 실패(401)와 같은 이유다. ERROR 스택트레이스로 남기면 반복 요청만으로 로그 보관 용량이 밀려 다른 기록이 사라진다.
+     */
     @ExceptionHandler(AccessDeniedException::class)
     fun accessDeniedHandler(request: HttpServletRequest, error: AccessDeniedException): ResponseEntity<ErrorView> {
-        log.error("accessDeniedHandler.error: {} {}", request.method, request.requestURI, error)
+        log.warn("accessDeniedHandler: {} {}", request.method, request.requestURI)
 
         return buildErrorResponse(HttpStatus.FORBIDDEN, CommonResult.AUTHORIZATION_FAIL, null, request)
     }
@@ -212,9 +222,10 @@ class ExceptionAdvisor {
         return buildErrorResponse(HttpStatus.UNAUTHORIZED, error.result, error.message, request)
     }
 
+    /** 권한 없음(403). [accessDeniedHandler]와 같은 이유로 스택트레이스 없이 결과 코드만 `log.warn`으로 남긴다. */
     @ExceptionHandler(NoAuthorizationException::class)
     fun noAuthorizationHandler(request: HttpServletRequest, error: NoAuthorizationException): ResponseEntity<ErrorView> {
-        log.error("noAuthorizationHandler.error: {} {}", request.method, request.requestURI, error)
+        log.warn("noAuthorizationHandler: {} {} result={}", request.method, request.requestURI, error.result.code)
 
         return buildErrorResponse(HttpStatus.FORBIDDEN, error.result, error.message, request)
     }

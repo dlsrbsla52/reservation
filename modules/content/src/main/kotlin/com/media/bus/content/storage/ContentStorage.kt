@@ -1,6 +1,7 @@
 package com.media.bus.content.storage
 
 import com.media.bus.common.exceptions.ServiceException
+import com.media.bus.common.logging.MdcContextUtil
 import com.media.bus.common.storage.ObjectStorageClientFactory
 import com.media.bus.content.result.ContentResult
 import org.slf4j.LoggerFactory
@@ -107,7 +108,7 @@ class ContentStorage(
 
     private fun deleteAsync(keys: List<String>) {
         try {
-            Thread.ofVirtual().name("content-storage-delete").start { deleteNow(keys) }
+            Thread.ofVirtual().name("content-storage-delete").start(MdcContextUtil.wrap { deleteNow(keys) })
         } catch (e: RuntimeException) {
             log.warn("[ContentStorage] 이미지 삭제 시작 실패: keys={}", keys, e)
         }

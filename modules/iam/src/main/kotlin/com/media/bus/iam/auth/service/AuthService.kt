@@ -120,17 +120,16 @@ class AuthService(
     private fun hashLoginId(loginId: String): String =
         MessageDigest.getInstance("SHA-256").digest("$loginIdHashSalt:$loginId".toByteArray()).toHexString().take(16)
 
-    /** 이메일 인증 처리. */
+    /** 이메일 인증 처리. 토큰은 한 번만 쓰이도록 확인과 동시에 지운다. */
     @Transactional
     fun verifyEmail(token: String) {
-        val memberId = redisTemplate.opsForValue().get(EMAIL_VERIFY_KEY_PREFIX + token)
+        val memberId = redisTemplate.opsForValue().getAndDelete(EMAIL_VERIFY_KEY_PREFIX + token)
             ?: throw NoAuthenticationException(CommonResult.EMAIL_TOKEN_INVALID_FAIL)
 
         val member = memberRepository.findById(UUID.fromString(memberId))
             ?: throw NoAuthenticationException(CommonResult.USER_NOT_FOUND_FAIL)
 
         member.verifyEmail()
-        redisTemplate.delete(EMAIL_VERIFY_KEY_PREFIX + token)
 
         log.info("[AuthService.verifyEmail] 이메일 인증 완료. memberId={}", memberId)
     }
@@ -179,7 +178,10 @@ class AuthService(
         val memberId = authMemberStore.findResettableMemberId(request)
 
         if (memberId == null || !authRateLimiter.allowPasswordResetMail(memberId)) {
-            log.debug("[AuthService.requestPasswordReset] 회원이 없거나 비활성 상태이거나 요청이 많음. 조용히 반환.")
+            log.info(
+                "[AuthService.requestPasswordReset] 토큰을 발급하지 않고 성공으로 응답. reason={}",
+                if (memberId == null) "NO_RESETTABLE_MEMBER" else "MEMBER_LIMIT",
+            )
 
             return
         }
@@ -241,15 +243,13 @@ class AuthService(
         detail = """{"reason":"$reason"}""",
     )
 
-    /** 비밀번호 초기화 확정. */
+    /** 비밀번호 초기화 확정. 토큰은 한 번만 쓰이도록 확인과 동시에 지운다. */
     fun confirmPasswordReset(request: PasswordResetConfirmRequest, clientIp: String?) {
         authRateLimiter.checkPasswordResetToken(clientIp)
-        val tokenKey = PASSWORD_RESET_KEY_PREFIX + request.token
-        val memberId = redisTemplate.opsForValue().get(tokenKey)?.let(UUID::fromString)
+        val memberId = redisTemplate.opsForValue().getAndDelete(PASSWORD_RESET_KEY_PREFIX + request.token)?.let(UUID::fromString)
             ?: throw BusinessException(AuthResult.PASSWORD_RESET_TOKEN_INVALID)
 
         authMemberStore.resetPassword(memberId, passwordVerifier.encode(request.newPassword))
-        redisTemplate.delete(tokenKey)
         loginSessionService.endAll(memberId)
 
         log.info("[AuthService.confirmPasswordReset] 비밀번호 초기화 완료. memberId={}", memberId)

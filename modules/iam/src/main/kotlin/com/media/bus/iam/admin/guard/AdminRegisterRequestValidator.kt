@@ -1,6 +1,5 @@
 package com.media.bus.iam.admin.guard
 
-import com.media.bus.common.exceptions.BaseException
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.iam.admin.dto.CreateAdminMemberRequest
@@ -16,7 +15,7 @@ class AdminRegisterRequestValidator(
 
     fun validate(request: CreateAdminMemberRequest) {
         if (!request.memberType.isAdmin) {
-            throw BaseException(AuthResult.ADMIN_TYPE_REQUIRED)
+            throw BusinessException(AuthResult.ADMIN_TYPE_REQUIRED)
         }
 
         if (memberRepository.existsByLoginId(request.loginId)) {

@@ -17,9 +17,22 @@ import org.springframework.web.util.ContentCachingResponseWrapper
  *
  * 출력 포맷:
  *   `START POST /api/v1/reservation`                                           (요청 진입)
- *   `ACCESS POST /api/v1/reservation -> 200 (12ms)`                            (성공: 본문 미기록)
- *   `ACCESS POST /api/v1/reservation -> 400 (12ms) req={...} res={"code":"...","message":"..."}`  (에러: 본문 기록)
- *   `ACCESS GET /api/v1/admin/users/search?keyword=*** -> 400 (12ms)`          (개인정보 경로: 쿼리 값과 본문 미기록)
+ *   `ACCESS POST /api/v1/reservation -> 200 (12ms) ip=203.0.113.7`             (성공: 본문 미기록)
+ *   `ACCESS POST /api/v1/reservation -> 400 (12ms) ip=... req={...} res={"code":"...","message":"..."}`  (에러: 본문 기록)
+ *   `ACCESS GET /api/v1/admin/users/search?keyword=*** -> 400 (12ms) ip=...`   (개인정보 경로: 쿼리 값과 본문 미기록)
+ *   `ACCESS GET /api/v1/stop -> 200 (1840ms) ip=... SLOW`                      (느린 요청: WARN)
+ *   `ACCESS GET /api/v1/member/me -> EXCEPTION(RedisConnectionFailureException) (3ms) ip=...`  (예외가 필터 밖으로 나감)
+ *
+ * ### 상태 코드 대신 `EXCEPTION(...)`을 남기는 경우
+ * 예외가 이 필터 밖으로 빠져나가면 응답 상태가 아직 정해지지 않아 기본값 200이 읽힌다. 실제 응답(예: 세션 저장소 장애의 503)은
+ * 더 바깥 필터가 쓰므로, 200으로 잘못 남기지 않도록 예외 종류를 대신 남긴다.
+ *
+ * ### 느린 요청
+ * 소요 시간이 [SLOW_THRESHOLD_MS] 이상이면 같은 줄을 WARN으로 올리고 끝에 `SLOW`를 붙인다. 수준만으로 걸러 볼 수 있다.
+ *
+ * ### 클라이언트 IP
+ * `ip=`는 `request.remoteAddr`다. 신뢰하는 프록시(`TRUSTED_PROXIES`)가 넘긴 `X-Forwarded-For`만 반영된 값이라 위조되지 않는다.
+ * 로그인 대입이나 요청 폭주의 출처를 접근 로그만으로 찾기 위해 남긴다.
  *
  * ### 본문 기록 정책 (비용 제어)
  * 단일 호스트 + 저예산 운영 환경을 고려하여, 성공 응답 본문은 평소 기록하지 않는다.
@@ -35,6 +48,7 @@ import org.springframework.web.util.ContentCachingResponseWrapper
  *   - `/api/v1/auth` (가입·로그인·비밀번호 재설정), `/api/v1/member` (내 정보·아이디 찾기)
  *   - `/api/v1/admin/members`·`/api/v1/admin/admins`·`/api/v1/admin/users` (관리자의 회원 조회 — 검색어가 이름·이메일이다)
  *   - `/api/v1/admin/contract` (응답에 매니저 아이디·이메일), `/api/v1/admin/reservation` (상담 메모)
+ *   - `/api/v1/admin/sales` (판매자 검색어가 아이디·이메일·이름이다)
  *   - `/api/v1/content/inquiry`·`/api/v1/admin/content/inquiry` (온라인 문의)
  *
  * 실패 원인은 `ExceptionAdvisor`가 같은 `[req:...]`로 남기는 결과 코드로 찾는다.
@@ -72,7 +86,12 @@ class AccessLoggingFilter : OncePerRequestFilter() {
         // 함께 가려지지만, 새 필드를 놓쳐 비밀번호가 남는 쪽보다 낫다.
         private val SENSITIVE_KEYWORDS = listOf("password", "token")
         private const val MASKED = "***"
+        private const val ACCESS_FORMAT = "ACCESS {} {} -> {} ({}ms) ip={}{}{}{}"
         private const val MAX_BODY_LENGTH = 2048
+        private const val MAX_CAUSE_DEPTH = 10
+
+        /** 이 시간(ms) 이상 걸린 요청은 WARN으로 남긴다. */
+        const val SLOW_THRESHOLD_MS = 1000L
 
         // 본문(요청·응답)과 쿼리 값을 로그에 남기지 않을 경로. 정확히 같거나 그 하위 경로면 해당한다.
         private val PERSONAL_DATA_PATHS = listOf(
@@ -83,6 +102,7 @@ class AccessLoggingFilter : OncePerRequestFilter() {
             "/api/v1/admin/users",
             "/api/v1/admin/contract",
             "/api/v1/admin/reservation",
+            "/api/v1/admin/sales",
             "/api/v1/content/inquiry",
             "/api/v1/admin/content/inquiry",
         )
@@ -119,32 +139,47 @@ class AccessLoggingFilter : OncePerRequestFilter() {
         log.info("START {} {}", request.method, path)
 
         val startNanos = System.nanoTime()
+        var escaped: Throwable? = null
 
         try {
             filterChain.doFilter(effectiveRequest, wrappedResponse)
+        } catch (e: Exception) {
+            escaped = e
+
+            throw e
         } finally {
             val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000
             val status = wrappedResponse.status
 
+            // 예외가 빠져나가면 상태가 아직 기본값(200)이다. 실제 응답은 바깥 필터가 쓰므로 예외 종류를 대신 남긴다.
+            val outcome = escaped?.let { "EXCEPTION(${rootCauseOf(it).javaClass.simpleName})" } ?: status.toString()
+
             // 본문 기록 여부: 에러(>=400)이거나 DEBUG 토글이 켜졌을 때만. 평상시 성공은 한 줄만.
-            val includeBody = !personalData && (status >= 400 || log.isDebugEnabled)
+            val includeBody = !personalData && (status >= 400 || escaped != null || log.isDebugEnabled)
             val reqSnippet = if (includeBody) wrappedRequest?.let { extractRequestBody(it) }.orEmpty() else ""
             val resSnippet = if (includeBody) extractResponseBody(wrappedResponse) else ""
-
-            log.info(
-                "ACCESS {} {} -> {} ({}ms){}{}",
+            val slow = elapsedMs >= SLOW_THRESHOLD_MS
+            val arguments = arrayOf(
                 request.method,
                 path,
-                status,
+                outcome,
                 elapsedMs,
+                request.remoteAddr,
                 if (reqSnippet.isBlank()) "" else " req=$reqSnippet",
                 if (resSnippet.isBlank()) "" else " res=$resSnippet",
+                if (slow) " SLOW" else "",
             )
+
+            if (slow) log.warn(ACCESS_FORMAT, *arguments) else log.info(ACCESS_FORMAT, *arguments)
 
             // 캐싱된 응답 본문을 실제 응답으로 복사한다. 누락 시 클라이언트가 빈 본문을 받게 되므로 필수.
             wrappedResponse.copyBodyToResponse()
         }
     }
+
+    /** 서블릿 예외로 감싸여 있으면 안쪽 원인을 꺼낸다. 로그에는 무엇 때문에 실패했는지가 남아야 한다. */
+    private fun rootCauseOf(error: Throwable): Throwable =
+        generateSequence(error) { it.cause }.take(MAX_CAUSE_DEPTH).last()
 
     /**
      * 헬스체크/모니터링 엔드포인트는 제외한다.

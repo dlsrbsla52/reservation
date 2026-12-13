@@ -2,6 +2,7 @@ package com.media.bus.reservation.reservation.service
 
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.StorageException
+import com.media.bus.common.result.type.CommonResult
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.reservation.reservation.dto.request.CreateStopReservationRequest
@@ -14,6 +15,8 @@ import com.media.bus.reservation.reservation.hold.StopHoldGate
 import com.media.bus.reservation.reservation.result.ReservationResult
 import com.media.bus.reservation.slot.StopSlot
 import com.media.bus.reservation.support.ValueChange
+import io.github.resilience4j.bulkhead.Bulkhead
+import io.github.resilience4j.bulkhead.BulkheadFullException
 import io.mockk.every
 import io.mockk.impl.annotations.InjectMockKs
 import io.mockk.impl.annotations.MockK
@@ -84,6 +87,22 @@ class ReservationFacadeTest {
             desiredContractStartDate = LocalDate.of(2027, 1, 1),
             createdAt = OffsetDateTime.now(),
         )
+
+    @Test
+    fun `동시 요청 한도를 넘으면 게이트를 풀고 한도 초과 코드로 실패를 돌려준다`() {
+        val req = request(stopId)
+        val entered = pass(stopId)
+        every { stopHoldGate.tryEnter(stopId, slotNo) } returns entered
+        every { stopResolutionService.resolveStop(stopId) } returns stopInfo(stopId)
+        every { reservationService.createReservation(memberId, stopInfo(stopId), req, slotNo) } throws
+            BulkheadFullException.createBulkheadFullException(Bulkhead.ofDefaults("dummy"))
+
+        val item = reservationFacade.createReservation(principal, req).results.single()
+
+        assertThat(item.success).isFalse()
+        assertThat(item.errorCode).isEqualTo(CommonResult.BULKHEAD_FULL.code)
+        verify { stopHoldGate.leave(entered) }
+    }
 
     @Test
     fun `예약 성공`() {

@@ -8,6 +8,7 @@ import com.media.bus.stop.entity.StopPriceHistoryEntity
 import com.media.bus.stop.entity.enums.StopPriceChangeType
 import com.media.bus.stop.guard.StopPriceCommandGuard
 import com.media.bus.stop.repository.StopPriceRepository
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -18,6 +19,8 @@ class StopPriceService(
     private val stopPriceRepository: StopPriceRepository,
     private val stopPriceCommandGuard: StopPriceCommandGuard,
 ) {
+
+    private val log = LoggerFactory.getLogger(javaClass)
 
     /** 정류소 단가 조회. 등록된 단가가 없으면 null을 반환한다 (미등록 상태를 예외로 취급하지 않음). */
     @Transactional(readOnly = true)
@@ -37,6 +40,7 @@ class StopPriceService(
 
         val entity = StopPriceEntity.create(stopId, unitPrice, registeredById)
         StopPriceHistoryEntity.create(stopId, null, unitPrice, StopPriceChangeType.CREATE, registeredById)
+        log.info("[StopPriceService] 정류소 단가 등록: stopId={}, registeredById={}", stopId, registeredById)
 
         return StopPriceResponse.of(entity)
     }
@@ -54,6 +58,7 @@ class StopPriceService(
 
         entity.updatePrice(unitPrice)
         StopPriceHistoryEntity.create(stopId, previousPrice, unitPrice, StopPriceChangeType.UPDATE, changedById)
+        log.info("[StopPriceService] 정류소 단가 수정: stopId={}, changedById={}", stopId, changedById)
 
         return StopPriceResponse.of(entity)
     }
@@ -66,6 +71,7 @@ class StopPriceService(
 
         StopPriceHistoryEntity.create(stopId, previousPrice, null, StopPriceChangeType.DELETE, changedById)
         entity.delete()
+        log.info("[StopPriceService] 정류소 단가 삭제: stopId={}, changedById={}", stopId, changedById)
     }
 
     /** 단가는 0보다 커야 한다. */

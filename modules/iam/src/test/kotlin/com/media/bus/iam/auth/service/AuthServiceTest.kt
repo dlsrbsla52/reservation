@@ -196,9 +196,8 @@ class AuthServiceTest {
         fun `정상 인증`() {
             val member = mockMember()
             every { redisTemplate.opsForValue() } returns valueOps
-            every { valueOps.get("email-verify:valid-token") } returns testMemberIdStr
+            every { valueOps.getAndDelete("email-verify:valid-token") } returns testMemberIdStr
             every { memberRepository.findById(testMemberId) } returns member
-            every { redisTemplate.delete("email-verify:valid-token") } returns true
 
             assertThatNoException().isThrownBy { authService.verifyEmail("valid-token") }
             verify { member.verifyEmail() }
@@ -207,7 +206,7 @@ class AuthServiceTest {
         @Test
         fun `유효하지 않은 토큰`() {
             every { redisTemplate.opsForValue() } returns valueOps
-            every { valueOps.get("email-verify:invalid-token") } returns null
+            every { valueOps.getAndDelete("email-verify:invalid-token") } returns null
 
             assertThatThrownBy { authService.verifyEmail("invalid-token") }
                 .isInstanceOf(NoAuthenticationException::class.java)
@@ -344,16 +343,15 @@ class AuthServiceTest {
         fun `confirmPasswordReset 정상`() {
             val request = PasswordResetConfirmRequest(token = "reset-token", newPassword = "NewPass123!")
             every { redisTemplate.opsForValue() } returns valueOps
-            every { valueOps.get("password-reset:reset-token") } returns testMemberIdStr
+            every { valueOps.getAndDelete("password-reset:reset-token") } returns testMemberIdStr
             every { passwordVerifier.encode("NewPass123!") } returns "newEncodedPassword"
             every { authMemberStore.resetPassword(testMemberId, "newEncodedPassword") } just Runs
-            every { redisTemplate.delete("password-reset:reset-token") } returns true
 
             assertThatNoException().isThrownBy { authService.confirmPasswordReset(request, CLIENT_IP) }
 
             verifyOrder {
+                valueOps.getAndDelete("password-reset:reset-token")
                 authMemberStore.resetPassword(testMemberId, "newEncodedPassword")
-                redisTemplate.delete("password-reset:reset-token")
                 loginSessionService.endAll(testMemberId)
             }
         }
@@ -362,7 +360,7 @@ class AuthServiceTest {
         fun `confirmPasswordReset 유효하지 않은 토큰`() {
             val request = PasswordResetConfirmRequest(token = "bad-token", newPassword = "NewPass123!")
             every { redisTemplate.opsForValue() } returns valueOps
-            every { valueOps.get("password-reset:bad-token") } returns null
+            every { valueOps.getAndDelete("password-reset:bad-token") } returns null
 
             assertThatThrownBy { authService.confirmPasswordReset(request, CLIENT_IP) }
                 .isInstanceOf(BusinessException::class.java)
@@ -371,6 +369,7 @@ class AuthServiceTest {
                         assertThat((ex as BusinessException).result).isEqualTo(AuthResult.PASSWORD_RESET_TOKEN_INVALID)
                     },
                 )
+            verify(exactly = 0) { passwordVerifier.encode(any()) }
         }
     }
 
