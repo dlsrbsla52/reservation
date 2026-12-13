@@ -4,4 +4,5 @@ dependencies {
     implementation(project(":modules:common"))
     implementation(project(":modules:auth-contract"))
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
+    testRuntimeOnly("com.h2database:h2")
 }
