@@ -1,0 +1,18 @@
+name: pr-label
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # 바뀐 경로에 맞는 "확인: ..." 라벨을 붙이고, 더는 해당하지 않으면 뗀다(.github/labeler.yml).
+      - uses: actions/labeler@v7
+        with:
+          sync-labels: true

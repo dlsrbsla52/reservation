@@ -43,6 +43,14 @@
             "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/lint-guard.sh",
             "args": [],
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/spec-lock.sh",
+            "args": [
+              "pre"
+            ],
+            "timeout": 10
           }
         ]
       },
@@ -53,6 +61,14 @@
             "type": "command",
             "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/lint-guard.sh",
             "args": [],
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/spec-lock.sh",
+            "args": [
+              "pre"
+            ],
             "timeout": 10
           }
         ]
@@ -97,6 +113,19 @@
             ],
             "timeout": 20,
             "statusMessage": "lint 설정 변경 확인 중"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/spec-lock.sh",
+            "args": [
+              "verify"
+            ],
+            "timeout": 10,
+            "statusMessage": "잠긴 테스트 변경 확인 중"
           }
         ]
       },
