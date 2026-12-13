@@ -9,9 +9,6 @@ interface StopLookupPort {
     /** pk(UUID) 기준으로 정류소를 조회한다. 없으면 빈 리스트. */
     fun getStopByPk(pk: Set<UUID>): List<StopInfo>
 
-    /** stopId(정류소 번호) 기준으로 정류소를 조회한다. 없으면 빈 리스트. */
-    fun getStopByStopId(stopId: String): List<StopInfo>
-
     /** pk(UUID) 복수 일괄 조회. 누락된 id는 결과에 포함되지 않고, 빈 입력이면 빈 리스트. */
     fun getStopsByPks(pks: Collection<UUID>): List<StopInfo>
 }

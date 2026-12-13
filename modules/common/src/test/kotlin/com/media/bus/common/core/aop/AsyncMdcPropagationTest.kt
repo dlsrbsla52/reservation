@@ -42,8 +42,8 @@ import java.util.concurrent.TimeUnit
         "jwt.claim-encryption-key=dGVzdC1vbmx5LWR1bW15LWNsYWltLWtleS0zMmJ5dGU=",
     ],
 )
-@DisplayName("AsyncMdcAspect")
-class AsyncMdcAspectTest {
+@DisplayName("@Async MDC 전파(mdcTaskDecorator)")
+class AsyncMdcPropagationTest {
 
     @Autowired
     private lateinit var asyncTestService: AsyncTestService
@@ -80,7 +80,7 @@ class AsyncMdcAspectTest {
 
         asyncTestService.captureMdc().get(5, TimeUnit.SECONDS)
 
-        // Aspect finally 블록이 호출 스레드 MDC를 복원해야 한다
+        // 비동기 실행이 호출 스레드 MDC를 바꾸지 않아야 한다
         assertThat(MDC.get("requestId")).isEqualTo("caller-req-restore-test")
         assertThat(MDC.get("memberId")).isEqualTo("caller-user")
     }

@@ -117,17 +117,11 @@ class ReservationFacade(
     private fun enrichWithStops(raw: PageResult<MyReservationResponse>): PageResult<MyReservationResponse> {
         val stopIds = raw.items.map { it.stopId }.toSet()
         val stopMap = stopResolutionService.resolveStops(stopIds)
-        val enriched = raw.items.map { row ->
+
+        return raw.map { row ->
             val info = stopMap[row.stopId]
             row.copy(stopNumber = info?.stopId, stopName = info?.stopName)
         }
-
-        return PageResult(
-            items = enriched,
-            totalCnt = raw.totalCnt,
-            pageRows = raw.pageRows,
-            pageNum = raw.pageNum,
-        )
     }
 
     /** 본인 예약 상세에 정류소 정보를 결합하고, 관리자만 보는 값을 뺀 응답으로 바꾼다. */

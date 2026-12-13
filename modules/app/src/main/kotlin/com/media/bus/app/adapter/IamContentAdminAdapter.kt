@@ -44,7 +44,7 @@ class IamContentAdminAdapter(
         page: Int,
         size: Int,
     ): PageResult<AdminPortfolio> =
-        callProvider { portfolioService.getAdminPage(category, keyword, page, size).mapItems(::toAdminPortfolio) }
+        callProvider { portfolioService.getAdminPage(category, keyword, page, size).map(::toAdminPortfolio) }
 
     override fun getPortfolio(id: UUID): AdminPortfolio = callProvider { toAdminPortfolio(portfolioService.get(id)) }
 
@@ -64,7 +64,7 @@ class IamContentAdminAdapter(
         page: Int,
         size: Int,
     ): PageResult<AdminNoticeSummary> =
-        callProvider { noticeService.getAdminPage(keyword, searchType, page, size).mapItems(::toAdminNoticeSummary) }
+        callProvider { noticeService.getAdminPage(keyword, searchType, page, size).map(::toAdminNoticeSummary) }
 
     override fun getNotice(id: UUID): AdminNotice = callProvider { toAdminNotice(noticeService.get(id)) }
 
@@ -92,7 +92,7 @@ class IamContentAdminAdapter(
         page: Int,
         size: Int,
     ): PageResult<AdminInquiry> =
-        callProvider { inquiryService.getAdminPage(status, page, size).mapItems(::toAdminInquiry) }
+        callProvider { inquiryService.getAdminPage(status, page, size).map(::toAdminInquiry) }
 
     override fun getInquiry(id: UUID): AdminInquiry = callProvider { toAdminInquiry(inquiryService.get(id)) }
 
@@ -104,9 +104,6 @@ class IamContentAdminAdapter(
         callProvider { toAdminInquiry(inquiryService.changeStatus(id, InquiryStatusCommand(request.status, request.memo), adminId)) }
 
     override fun deleteInquiry(id: UUID) = callProvider { inquiryService.delete(id) }
-
-    private fun <T, R> PageResult<T>.mapItems(transform: (T) -> R): PageResult<R> =
-        PageResult(items = items.map(transform), totalCnt = totalCnt, pageRows = pageRows, pageNum = pageNum)
 
     private fun toPortfolioCommand(request: AdminPortfolioRequest) = PortfolioCommand(
         title = request.title,

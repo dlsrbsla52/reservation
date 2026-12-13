@@ -53,15 +53,7 @@ class AdminStopPriceController(
             val list = adminStopPriceFacade.getStop(pk = pk, stopId = stopId, arsNo = arsNo, stopName = stopName).map(StopResponse::of)
             ApiResponse.success(PageResult(items = list, totalCnt = list.size.toLong(), pageRows = size, pageNum = 0))
         } else {
-            val result = adminStopPriceFacade.getStopPage(page, size, keyword, stopsType)
-            ApiResponse.success(
-                PageResult(
-                    items = result.items.map(StopResponse::of),
-                    totalCnt = result.totalCnt,
-                    pageRows = result.pageRows,
-                    pageNum = result.pageNum,
-                ),
-            )
+            ApiResponse.success(adminStopPriceFacade.getStopPage(page, size, keyword, stopsType).map(StopResponse::of))
         }
     }
 
