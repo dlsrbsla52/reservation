@@ -1,0 +1,47 @@
+# PR에서 바뀐 경로로 "사람이 직접 봐야 하는 영역"을 라벨로 표시한다(.github/workflows/pr-label.yml).
+# 라벨이 하나도 없고 CI가 통과하면 코드 리뷰 없이 병합해도 되는 PR이다.
+# 영역을 더하거나 뺄 때는 이 파일만 고친다. 기준은 "틀리면 돈·권한·데이터가 잘못되거나, 검사 장치 자체가 약해지는 곳"이다.
+
+"확인: 인증·보안":
+  - changed-files:
+      - any-glob-to-any-file:
+          - modules/app/src/main/kotlin/com/media/bus/app/security/**
+          - modules/iam/src/main/kotlin/com/media/bus/iam/auth/**
+          - modules/auth-contract/src/main/**
+          - modules/common/src/main/kotlin/com/media/bus/common/logging/**
+
+"확인: 금액·정산":
+  - changed-files:
+      - any-glob-to-any-file:
+          - modules/settlement/src/main/**
+          - modules/reservation/src/main/kotlin/com/media/bus/reservation/contract/pricing/**
+          - modules/iam/src/main/kotlin/com/media/bus/iam/sales/**
+          - modules/iam/src/main/kotlin/com/media/bus/iam/admin/service/AdminCommissionService.kt
+
+"확인: DB 스키마":
+  - changed-files:
+      - any-glob-to-any-file:
+          - modules/*/src/main/resources/db/changelog/**
+
+"확인: 설정·배포":
+  - changed-files:
+      - any-glob-to-any-file:
+          - modules/app/src/main/resources/application*.yml
+          - Dockerfile
+          - docker-compose*.yml
+          - .env.example
+
+"확인: 검사 장치":
+  - changed-files:
+      - any-glob-to-any-file:
+          - .claude/hooks/**
+          - .claude/settings.json
+          - .github/**
+          - lint/**
+          - .editorconfig
+          - build.gradle.kts
+          - settings.gradle.kts
+          - gradle.properties
+          - gradle/**
+          - modules/app/src/test/kotlin/com/media/bus/app/**/*ArchitectureTest.kt
+          - modules/app/src/test/kotlin/com/media/bus/app/**/ModuleBoundaryTest.kt
