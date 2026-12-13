@@ -8,7 +8,7 @@
 코드를 저장한다 ─ IntelliJ ─────────────▶ .editorconfig + ktlint 플러그인(규칙 jar) → 저장 시 자동 정리
 Claude가 파일을 고친다 ─ PreToolUse ────▶ .claude/hooks/lint-guard.sh → lint 설정·예외 주석 변경이면 사용자 확인
 Claude가 턴을 끝낸다 ─ Stop ─────────────▶ lint-guard.sh verify → 승인 없이 바뀐 lint 설정·예외 표시가 있으면 막는다
-                                         compile-gate.sh → :modules:<m>:busLint → forbiddenapis + ktlint (셸로 고친 파일 포함)
+                                         compile-gate.sh → :modules:<m>:test + :modules:<m>:busLint → 테스트 + forbiddenapis + ktlint (셸로 고친 파일 포함)
 빌드·CI ─ ./gradlew check ──────────────▶ 같은 검사 + 테스트
 ```
 
@@ -69,7 +69,7 @@ Claude가 턴을 끝낸다 ─ Stop ─────────────▶ l
 | `.claude/hooks/lint-guard.sh` | Claude가 lint를 우회하려는 변경을 하면 사용자 확인을 받는다. 대상: `lint/**`·`.editorconfig`·루트 bus-lint 블록 수정, `// 예외:` 주석이나 `@Suppress` 추가, 셸로 lint 파일 수정. `.claude/settings.json`에 등록돼 있고 Claude Code를 다시 시작하면 적용된다 |
 | `.codex/hooks.json` | Codex용 hook 등록. 위 스크립트와 `compile-gate.sh`·`ddl-guard.sh`를 Codex에서도 부른다. `.git/info/exclude`로 git에서 빠지는 이 맥 전용 파일이라 목록(24개)에 없다. Codex에서 `/hooks`로 한 번 승인해야 실행된다 |
 
-기존 파일 중 hook 관련 변경: `compile-gate.sh`가 컴파일 뒤 `busLint`도 돌리고, 위반 줄을 Claude에게 돌려준다.
+기존 파일 중 hook 관련 변경: `compile-gate.sh`가 바뀐 모듈의 테스트와 `busLint`를 돌리고, 위반 줄과 실패한 테스트 이름을 Claude에게 돌려준다.
 
 ## 5. 코드
 

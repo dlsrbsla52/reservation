@@ -24,6 +24,8 @@ plugins {
     id("io.sentry.jvm.gradle") version "4.11.0" apply false
     id("com.bmuschko.docker-spring-boot-application") version "10.0.0" apply false
     id("org.springdoc.openapi-gradle-plugin") version "1.9.0" apply false
+    // 테스트 커버리지. 루트가 모든 모듈의 결과를 합친다(:koverHtmlReport, :koverLog).
+    id("org.jetbrains.kotlinx.kover") version "0.9.11"
     // >>> bus-lint
     id("de.thetaphi.forbiddenapis") version "3.11" apply false
     // <<< bus-lint
@@ -38,8 +40,13 @@ allprojects {
     }
 }
 
+dependencies {
+    subprojects.filter { it.file("src").isDirectory }.forEach { kover(it) }
+}
+
 subprojects {
     apply(plugin = "kotlin")
+    apply(plugin = "org.jetbrains.kotlinx.kover")
     apply(plugin = "kotlin-spring") // open class 자동화: @Component, @Service, @Transactional 등
     apply(plugin = "org.springframework.boot")
     apply(plugin = "io.spring.dependency-management")
@@ -98,6 +105,8 @@ subprojects {
 
     tasks.named<Test>("test") {
         useJUnitPlatform()
+        // 모듈끼리는 gradle.properties의 parallel 설정으로 동시에 돈다. 모듈 안에서 JVM을 나누는 maxParallelForks는
+        // fork마다 Spring 컨텍스트를 다시 띄워 전체 시간이 늘어서(77초 → 약 120초) 쓰지 않는다.
         // 테스트 에이전트가 부트스트랩 경로를 확장하므로 테스트 JVM에서만 CDS를 끈다.
         // Byte Buddy의 Unsafe 접근을 비활성화해 지원되는 클래스 주입 경로를 사용한다.
         jvmArgs("-Xshare:off", "-Dnet.bytebuddy.safe=true")

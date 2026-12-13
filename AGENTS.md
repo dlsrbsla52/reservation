@@ -7,7 +7,7 @@
 - 모든 설명, 주석, 커밋 메시지는 한국어로 작성한다.
 - 코드 주석은 `app`·`iam`·`stop`·`reservation`·`content`·`settlement`·`campaign`에서 쓰지 않는다(함수·클래스의 한 줄 KDoc만 허용, 진짜 예외 케이스는 `// 예외: <이유>`이고 사용자 승인이 필요하다). `common`·`auth-contract`는 설명 주석을 둔다. 근거·범위는 `docs/agents/rules.md`.
 - 구현 배경, 설계 의도, 잠재적 사이드 이펙트는 코드 주석이 아니라 작업 보고와 커밋 메시지로 설명한다. 작업을 마치면 영향 범위와 검증 결과를 함께 보고한다.
-- AWS 환경(Aurora, Secrets Manager)과 CI/CD(GitLab, Docker) 파이프라인을 고려한 아키텍처 관점의 조언을 병행한다.
+- AWS 환경(Aurora, Secrets Manager)과 CI/CD(GitHub Actions, Docker) 파이프라인을 고려한 아키텍처 관점의 조언을 병행한다.
 
 ## 개요
 
@@ -84,8 +84,10 @@ docker compose -f docker-compose-local.yml up -d database valkey   # 앱은 IDE�
 
 - 바꾼 모듈마다 `./gradlew :modules:<module>:test`를 실행한다. `:modules:app:test`(아키텍처·보안·어댑터 테스트)와 `:modules:app:bootJar`도 확인한다.
 - 여러 모듈이나 공유 모듈(`common`, `auth-contract`)을 바꿨으면 `./gradlew clean build`로 전체를 확인한다.
+- 커버리지는 `./gradlew :koverLog`(합계)·`:koverHtmlReport`(`build/reports/kover/html`)로 본다. 전체 테스트를 돌린다.
+- GitHub Actions(`.github/workflows/ci.yml`)가 PR과 main push마다 `check`·`:modules:app:bootJar`·커버리지를 돌린다.
 - lint는 `check`에 묶여 있다(`./gradlew check`). 모듈 하나만 볼 때는 `./gradlew :modules:<module>:busLint`, 자동 수정은 `./gradlew ktlintFormat`. 규칙·메시지·우회 방지 장치는 `docs/agents/rules.md`에 있다. lint 위반은 코드를 고쳐 통과시키고 `lint/`·`.editorconfig`·`@Suppress`로 피하지 않는다.
-- Claude Code(`.claude/settings.json`)와 Codex(`.codex/hooks.json`, 이 맥 전용) 모두 같은 hook 스크립트(`.claude/hooks/`)로 편집 후 턴 종료 시 `busLint`를 돌리고 lint 우회를 막는다. Codex는 사용자 확인(ask)을 지원하지 않아 우회 시도는 거절된다.
+- Claude Code(`.claude/settings.json`)와 Codex(`.codex/hooks.json`, 이 맥 전용) 모두 같은 hook 스크립트(`.claude/hooks/`)로 편집 후 턴 종료 시 바뀐 모듈의 테스트와 `busLint`를 돌리고 lint 우회를 막는다. 도메인 모듈만 바꾸면 `app` 테스트는 돌지 않으니 직접 실행한다. Codex는 사용자 확인(ask)을 지원하지 않아 우회 시도는 거절된다.
 
 ## 비밀값
 
