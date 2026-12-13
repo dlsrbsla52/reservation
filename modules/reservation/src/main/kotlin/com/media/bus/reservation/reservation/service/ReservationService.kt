@@ -80,6 +80,12 @@ class ReservationService(
 
             expire(holder, now)
             holder.flush()
+            log.info(
+                "[ReservationService] 만료된 선점 정리: reservationId={}, stopId={}, slotNo={}",
+                holder.id.value,
+                stopInfo.id,
+                slotNo,
+            )
         }
 
         val reservation = ReservationEntity.create(
@@ -96,7 +102,7 @@ class ReservationService(
             BusinessException(ReservationResult.STOP_ALREADY_HELD)
         }
 
-        log.debug(
+        log.info(
             "[ReservationService] 예약 저장 완료: reservationId={}, memberId={}, stopId={}, holdExpiresAt={}",
             reservation.id.value,
             memberId,
@@ -149,10 +155,11 @@ class ReservationService(
         }
 
         transition(reservation, ReservationStatus.CANCELLED, note = null, now = now())
-        log.debug(
-            "[ReservationService] 예약 취소 처리: reservationId={}, memberId={}",
+        log.info(
+            "[ReservationService] 예약 취소 처리: reservationId={}, memberId={}, stopId={}",
             reservation.id.value,
             memberId,
+            reservation.stopId,
         )
 
         return reservation.slot
@@ -183,7 +190,12 @@ class ReservationService(
 
         val previousAssigneeId = reservation.assigneeId
         reservation.assigneeId = assigneeId
-        log.info("[ReservationService] 예약 담당자 배정 완료: reservationId={}, assigneeId={}", reservationId, assigneeId)
+        log.info(
+            "[ReservationService] 예약 담당자 배정 완료: reservationId={}, fromAssigneeId={}, toAssigneeId={}",
+            reservationId,
+            previousAssigneeId,
+            assigneeId,
+        )
 
         return ValueChange(
             before = mapOf("assigneeId" to previousAssigneeId?.toString()),
@@ -257,7 +269,13 @@ class ReservationService(
         )
         val contract = contractService.createContract(stopInfo, contractRequest, reservation.slotNo)
 
-        log.info("[ReservationService] 예약 완료 및 계약 생성: reservationId={}, stopId={}", reservationId, stopInfo.id)
+        log.info(
+            "[ReservationService] 예약 완료 및 계약 생성: reservationId={}, contractId={}, memberId={}, stopId={}",
+            reservationId,
+            contract.id.value,
+            reservation.memberId,
+            stopInfo.id,
+        )
 
         return ReservationChange(
             values = ValueChange(
@@ -286,7 +304,12 @@ class ReservationService(
 
         val previousExpiresAt = reservation.holdExpiresAt
         reservation.extendHold(holdExpiresAt, now)
-        log.info("[ReservationService] 선점 기간 연장: reservationId={}, holdExpiresAt={}", reservationId, holdExpiresAt)
+        log.info(
+            "[ReservationService] 선점 기간 연장: reservationId={}, fromExpiresAt={}, toExpiresAt={}",
+            reservationId,
+            previousExpiresAt,
+            holdExpiresAt,
+        )
 
         return ValueChange(
             before = mapOf("holdExpiresAt" to previousExpiresAt?.toString()),
@@ -302,7 +325,7 @@ class ReservationService(
         overdue.forEach { expire(it, now) }
 
         if (overdue.isNotEmpty()) {
-            log.info("[ReservationService] 선점 만료 처리: count={}", overdue.size)
+            log.info("[ReservationService] 선점 만료 처리: count={}, reservationIds={}", overdue.size, overdue.map { it.id.value })
         }
 
         return overdue.map { it.slot }

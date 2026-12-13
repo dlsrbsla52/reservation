@@ -80,7 +80,7 @@ class MemberService(
         member.withdraw()
         loginSessionService.endAll(member.id.value)
         authService.clearVerification(memberId)
-        log.debug("[MemberService.withdraw] 회원 탈퇴 처리 완료. memberId={}", memberId)
+        log.info("[MemberService.withdraw] 회원 탈퇴 처리 완료. memberId={}", memberId)
     }
 
     /** 회원 정보를 수정한다. 이메일은 바꿀 수 없다. */
@@ -96,7 +96,7 @@ class MemberService(
         }
 
         member.changePhoneNumber(request.phoneNumber)
-        log.debug("[MemberService.modify] 회원 정보 수정 완료. memberId={}", memberId)
+        log.info("[MemberService.modify] 회원 정보 수정 완료. memberId={}", memberId)
     }
 
     /** 사용자가 스스로 계정을 일시 비활성화한다. */

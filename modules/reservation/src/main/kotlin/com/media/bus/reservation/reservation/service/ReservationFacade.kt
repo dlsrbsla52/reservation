@@ -19,6 +19,7 @@ import com.media.bus.reservation.reservation.hold.StopHoldGate
 import com.media.bus.reservation.reservation.result.ReservationResult
 import com.media.bus.reservation.slot.StopSlot
 import com.media.bus.reservation.support.ValueChange
+import io.github.resilience4j.bulkhead.BulkheadFullException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.OffsetDateTime
@@ -46,7 +47,7 @@ class ReservationFacade(
         val slotNo = StopSlot.DEFAULT_NO
 
         val pass = stopHoldGate.tryEnter(stopId, slotNo)
-            ?: return failure(stopId, ReservationResult.STOP_ALREADY_HELD)
+            ?: return rejected(stopId, memberId, ReservationResult.STOP_ALREADY_HELD)
 
         return try {
             val stop = stopResolutionService.resolveStop(stopId)
@@ -65,8 +66,11 @@ class ReservationFacade(
                 stopHoldGate.leave(pass)
             }
 
-            log.debug("[ReservationFacade] 예약 실패: stopId={}, memberId={}, code={}", stopId, memberId, e.result.code)
-            failure(stopId, e.result, e.message)
+            rejected(stopId, memberId, e.result)
+        } catch (e: BulkheadFullException) {
+            stopHoldGate.leave(pass)
+            log.warn("[ReservationFacade] 동시 요청 한도 초과로 예약 실패: stopId={}, memberId={}", stopId, memberId)
+            failure(stopId, CommonResult.BULKHEAD_FULL)
         } catch (e: Exception) {
             stopHoldGate.leave(pass)
             log.error("[ReservationFacade] 예약 처리 중 예기치 못한 오류: stopId={}, memberId={}", stopId, memberId, e)
@@ -74,12 +78,19 @@ class ReservationFacade(
         }
     }
 
-    private fun failure(
+    /** 응답이 200이어도 정류소별 실패를 로그로 구분할 수 있게 결과 코드를 남긴다. */
+    private fun rejected(
         stopId: UUID,
+        memberId: UUID,
         result: Result,
-        message: String = result.message,
-    ) =
-        CreateReservationResponse.Item(stopId = stopId, success = false, errorCode = result.code, message = message)
+    ): CreateReservationResponse.Item {
+        log.info("[ReservationFacade] 예약 실패: stopId={}, memberId={}, code={}", stopId, memberId, result.code)
+
+        return failure(stopId, result)
+    }
+
+    private fun failure(stopId: UUID, result: Result) =
+        CreateReservationResponse.Item(stopId = stopId, success = false, errorCode = result.code, message = result.message)
 
     /** 예약을 취소하고, 커밋 후 풀린 광고면의 점유 캐시를 지운다. */
     fun cancelReservation(principal: MemberPrincipal, reservationId: UUID) {

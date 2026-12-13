@@ -1,10 +1,12 @@
 #!/bin/bash
-# 컴파일·lint 게이트
+# 컴파일·lint·테스트 게이트
 #   baseline: SessionStart에서 세션 시작 커밋과 그때의 작업 트리 상태를 기록한다.
 #   record: PostToolUse(Edit|Write)에서 바뀐 Kotlin·Gradle·lint 설정 파일 경로를 세션별로 기록한다.
-#   check : Stop에서 기록된 파일과, 세션 시작 뒤 git 기준으로 바뀐 파일(셸·다른 도구로 고친 것 포함)이 속한 모듈만 컴파일하고 busLint(루트 build.gradle.kts의 lint 묶음)를 돌린다. 실패하면 decision:block으로 오류를 돌려줘
+#   check : Stop에서 기록된 파일과, 세션 시작 뒤 git 기준으로 바뀐 파일(셸·다른 도구로 고친 것 포함)이 속한 모듈만 컴파일·테스트하고 busLint(루트 build.gradle.kts의 lint 묶음)를 돌린다. 실패하면 decision:block으로 오류를 돌려줘
 #           Claude가 고치고 다시 마치게 한다. 공유 모듈(common, auth-contract), 루트 빌드 스크립트, lint 설정이
 #           바뀌면 전체 모듈을 검사한다. 검사 도구 목록은 busLint가 정하므로 도구를 늘려도 이 파일은 그대로 둔다.
+#           테스트는 바뀐 모듈 것만 돈다. 도메인 모듈만 바뀌면 app 테스트(아키텍처·어댑터)는 돌지 않으므로 CI와 수동 검증이 맡는다.
+#           바뀌지 않은 모듈의 테스트 결과는 Gradle 빌드 캐시에서 가져온다.
 # Claude Code(.claude/settings.json)와 Codex(.codex/hooks.json)가 같이 쓴다. 입력 형식 차이는 아래에서 흡수한다.
 #   Claude: tool_input.file_path / Codex: apply_patch의 tool_input.command(패치 텍스트) 안 "*** Update File: <경로>"
 # 끄기: CLAUDE_SKIP_COMPILE_GATE=1 로 에이전트를 시작하거나 /hooks에서 비활성화한다.
@@ -51,6 +53,21 @@ signature() {
   done | shasum | cut -d' ' -f1
 }
 
+# 실패한 테스트의 클래스·이름·메시지를 테스트 결과 XML에서 뽑는다(gradle -q 출력에는 테스트 이름이 없다).
+failed_tests() {
+  grep -lE '<(failure|error) ' "$project_dir"/modules/*/build/test-results/test/*.xml 2>/dev/null | head -10 | while IFS= read -r f; do
+    awk '
+      /<testcase /{ tc = $0 }
+      /<(failure|error) /{
+        n = ""; c = ""; m = ""
+        if (match(tc, /name="[^"]*"/)) n = substr(tc, RSTART + 6, RLENGTH - 7)
+        if (match(tc, /classname="[^"]*"/)) c = substr(tc, RSTART + 11, RLENGTH - 12)
+        if (match($0, /message="[^"]*"/)) m = substr($0, RSTART + 9, RLENGTH - 10)
+        print "테스트 실패: " c " > " n ": " substr(m, 1, 300)
+      }' "$f"
+  done | sed -e 's/&#10;/ /g' -e 's/&quot;/"/g' -e 's/&lt;/</g' -e 's/&gt;/>/g' -e 's/&amp;/\&/g' | head -20
+}
+
 case "$mode" in
   baseline)
     [ -f "$base" ] && exit 0
@@ -80,11 +97,11 @@ case "$mode" in
       rel="${f#"$project_dir"/}"
       case "$rel" in
         modules/common/*|modules/auth-contract/*) full=1 ;;
-        modules/*/*) m="${rel#modules/}"; tasks="$tasks :modules:${m%%/*}:testClasses :modules:${m%%/*}:busLint" ;;
+        modules/*/*) m="${rel#modules/}"; tasks="$tasks :modules:${m%%/*}:test :modules:${m%%/*}:busLint" ;;
         *) full=1 ;;
       esac
     done <<< "$targets"
-    [ "$full" = "1" ] && tasks="testClasses busLint"
+    [ "$full" = "1" ] && tasks="test busLint"
     tasks="$(printf '%s\n' $tasks | sort -u | tr '\n' ' ')"
 
     cd "$project_dir" || exit 0
@@ -100,12 +117,15 @@ case "$mode" in
     echo "$n" > "$fails"
     if [ "$n" -ge 3 ]; then
       rm -f "$fails"
-      jq -n --arg m "컴파일·lint 게이트: ${tasks}검사가 3회 연속 실패해 더 막지 않습니다. 직접 확인해 주세요." '{systemMessage: $m}'
+      jq -n --arg m "컴파일·lint·테스트 게이트: ${tasks}검사가 3회 연속 실패해 더 막지 않습니다. 직접 확인해 주세요." '{systemMessage: $m}'
       exit 0
     fi
-    errors="$(printf '%s\n' "$out" | grep -E '^e: |error:|What went wrong|^> |^Forbidden |^  in |^[^ ]+\.kts?:[0-9]+:[0-9]+: |\[bus:' | head -60)"
+    errors="$(printf '%s\n' "$out" | grep -E '^e: |error:|What went wrong|^> |^Forbidden |^  in |^[^ ]+\.kts?:[0-9]+:[0-9]+: |\[bus:| FAILED$|^    [A-Za-z0-9_.$]+(Exception|Error)|^        at .*Test\.kt:[0-9]+' | head -60)"
     [ -z "$errors" ] && errors="$(printf '%s\n' "$out" | tail -40)"
-    jq -n --arg r "컴파일·lint 게이트 실패 (${tasks% }). 아래 오류를 고친 뒤 다시 마치세요. [bus:*] 위반은 메시지의 '대신 할 것'과 참고 파일을 따르고, 규칙·설정 파일을 고쳐 통과시키지 않는다:
+    tests="$(failed_tests)"
+    [ -n "$tests" ] && errors="${tests}
+${errors}"
+    jq -n --arg r "컴파일·lint·테스트 게이트 실패 (${tasks% }). 아래 오류를 고친 뒤 다시 마치세요. 테스트 실패는 테스트를 지우거나 느슨하게 하지 말고 원인을 고친다. [bus:*] 위반은 메시지의 '대신 할 것'과 참고 파일을 따르고, 규칙·설정 파일을 고쳐 통과시키지 않는다:
 ${errors}" '{decision: "block", reason: $r}'
     exit 0
     ;;

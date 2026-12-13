@@ -167,7 +167,7 @@ class PasswordHashLoadTest {
 
     @Test
     fun `비밀번호를 다루는 API는 계산하는 동안 트랜잭션을 열지 않는다`() {
-        every { valueOps.get("password-reset:token") } returns memberId.toString()
+        every { valueOps.getAndDelete("password-reset:token") } returns memberId.toString()
         val session = session()
 
         val responses = listOf(

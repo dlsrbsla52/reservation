@@ -35,6 +35,7 @@ class AuditLogService(
                 "[AuditLogService.record] 트랜잭션 안에서 감사 기록을 요청해 남기지 않음. 서비스가 끝난 뒤(Facade)에서 부른다. action={}, actorId={}",
                 action,
                 actorId,
+                IllegalStateException(),
             )
 
             return

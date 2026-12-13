@@ -7,6 +7,8 @@ import jakarta.servlet.ServletException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.*
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.slf4j.MDC
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
@@ -59,6 +61,29 @@ class MdcLoggingFilterTest {
             assertThat(captured.get())
                 .isNotNull()
                 .matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = ["a b", "id\nERROR 위조한 줄", "한글", "x;y"])
+        fun `형식이 다른 X-Request-ID 헤더는 버리고 UUID를 생성한다`(value: String) {
+            val request = MockHttpServletRequest()
+            request.addHeader("X-Request-ID", value)
+            val captured = captureFromMdc("requestId")
+
+            filter.doFilter(request, MockHttpServletResponse(), filterChain)
+
+            assertThat(captured.get()).matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+        }
+
+        @Test
+        fun `65자 이상인 X-Request-ID 헤더는 버리고 UUID를 생성한다`() {
+            val request = MockHttpServletRequest()
+            request.addHeader("X-Request-ID", "a".repeat(65))
+            val captured = captureFromMdc("requestId")
+
+            filter.doFilter(request, MockHttpServletResponse(), filterChain)
+
+            assertThat(captured.get()).hasSize(36)
         }
 
         @Test

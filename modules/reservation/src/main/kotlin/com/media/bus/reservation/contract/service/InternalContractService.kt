@@ -101,6 +101,8 @@ class InternalContractService(
             contract.status = status
         }
 
+        log.info("[InternalContractService] 계약 상태 변경: contractId={}, fromStatus={}, toStatus={}", contractId, previous, status)
+
         return change
     }
 
@@ -127,6 +129,12 @@ class InternalContractService(
         }
 
         detail.paymentStatus = status
+        log.info(
+            "[InternalContractService] 계약 결제 상태 변경: contractId={}, fromStatus={}, toStatus={}",
+            contractId,
+            before["paymentStatus"],
+            status,
+        )
 
         return ValueChange(before, paymentValues(detail))
     }

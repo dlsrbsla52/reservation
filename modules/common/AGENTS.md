@@ -89,10 +89,14 @@ UUID v7은 시간 정렬 가능한 monotonically increasing UUID. B-tree 인덱�
 ## 로깅
 
 - **Log4j2** + **LMAX Disruptor 4.0** — `AsyncRoot` 락프리 비동기 로깅 (Virtual Thread 핀닝 방지)
-- **`MdcLoggingFilter`** — `requestId` MDC 주입, 요청 끝에 `requestId`·`memberId` 제거. `memberId`는 `app` 인증 필터가 로그인 세션 확인 후 `MDC_MEMBER_ID`로 넣는다(헤더를 읽지 않는다)
+- **`MdcLoggingFilter`** — 모든 필터 중 가장 바깥(`HIGHEST_PRECEDENCE + 10`)에서 돈다. Spring Session 필터와 세션 저장소 장애 필터가 남기는 로그에도 `requestId`가 붙어야 하기 때문이다(`MdcFilterOrderTest`). `X-Request-ID` 헤더는 영숫자·`.`·`_`·`-` 64자 이내일 때만 쓰고 아니면 새로 만든다. `requestId` MDC 주입, 요청 끝에 `requestId`·`memberId` 제거. `memberId`는 `app` 인증 필터가 로그인 세션 확인 후 `MDC_MEMBER_ID`로 넣는다(헤더를 읽지 않는다)
 - **개인정보를 로그에 남기지 않는다.** 이름·연락처·이메일·메모를 주고받는 API를 만들면 `AccessLoggingFilter.PERSONAL_DATA_PATHS`에 경로를 추가한다. 그 경로는 4xx·DEBUG에서도 본문을 남기지 않고 쿼리 값을 `***`로 가린다
 
+- **`AccessLoggingFilter`** — `ACCESS` 줄에 상태 코드·소요 시간·`ip=`(신뢰 프록시를 반영한 `remoteAddr`)를 남긴다. 1초 이상이면 WARN과 `SLOW`, 예외가 필터 밖으로 나가면 상태 코드 대신 `EXCEPTION(종류)`다
+- **요청 밖 작업**(`@Scheduled` 등)은 `MdcContextUtil.withJob("이름") { }`로 감싼다. `requestId` 칸에 `이름-난수`가 들어가 한 실행의 로그가 묶인다
+- **로그 수준** — 클라이언트가 반복해서 만들 수 있는 상황(4xx, 429)은 스택트레이스 없이 WARN, 서버 잘못·장애·데이터 불일치는 예외 객체와 함께 ERROR다. 4xx 상황에 `BaseException`을 직접 던지면 500 + ERROR가 되므로 `BusinessException`을 쓴다
+
 MDC는 ThreadLocal 기반이므로 새 스레드에서 자동 전파 안 됨.
-`@Async` 메서드는 `mdcTaskDecorator`가 자동 처리. 수동 스레드 생성 시 `MdcContextUtil.wrap()` 사용.
+`@Async` 메서드는 `mdcTaskDecorator`가 자동 처리. 수동 스레드 생성(`Thread.ofVirtual()` 포함) 시 `MdcContextUtil.wrap()` 사용.
 
 로그 포맷: 모든 프로파일에서 Docker logs로 바로 읽을 수 있는 플레인 패턴 출력

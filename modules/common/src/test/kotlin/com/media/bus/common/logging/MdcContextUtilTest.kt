@@ -1,6 +1,7 @@
 package com.media.bus.common.logging
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.*
 import org.slf4j.MDC
 import java.util.concurrent.Callable
@@ -14,6 +15,31 @@ class MdcContextUtilTest {
     @BeforeEach fun setUp() { MDC.clear() }
 
     @AfterEach fun tearDown() { MDC.clear() }
+
+    @Nested
+    @DisplayName("withJob()")
+    inner class WithJobTest {
+
+        @Test
+        fun `실행하는 동안 requestId 칸에 작업 이름으로 시작하는 실행 ID를 넣고 끝나면 지운다`() {
+            val during = MdcContextUtil.withJob("hold-expiry") { MDC.get("requestId") }
+
+            assertThat(during).matches("hold-expiry-[0-9a-f]{8}")
+            assertThat(MDC.get("requestId")).isNull()
+        }
+
+        @Test
+        fun `실행할 때마다 다른 ID를 쓰고 예외가 나도 이전 값으로 되돌린다`() {
+            MDC.put("requestId", "req-001")
+            val first = MdcContextUtil.withJob("job") { MDC.get("requestId") }
+            val second = MdcContextUtil.withJob("job") { MDC.get("requestId") }
+
+            assertThatThrownBy { MdcContextUtil.withJob("job") { throw IllegalStateException() } }
+                .isInstanceOf(IllegalStateException::class.java)
+            assertThat(first).isNotEqualTo(second)
+            assertThat(MDC.get("requestId")).isEqualTo("req-001")
+        }
+    }
 
     @Nested
     @DisplayName("capture()")

@@ -71,7 +71,7 @@ class LoginSessionService(
     /** 요청의 세션에서 로그인한 회원을 찾는다. 로그인 상태가 아니면 null이다. */
     fun findMember(request: HttpServletRequest, site: LoginSite): MemberPrincipal? {
         val session = request.getSession(false) ?: return null
-        val login = loginOf(session) ?: return null
+        val login = loginOf(session) ?: return unreadable(session)
         if (login.principal.site != site) return null
 
         val now = Instant.now()
@@ -87,7 +87,11 @@ class LoginSessionService(
         val latest = memberPrincipalService.findLoginable(login.principal.id, site)
 
         if (latest == null || latest.passwordRevision != login.principal.passwordRevision) {
-            log.info("[LoginSessionService.findMember] 로그인을 유지할 수 없는 회원의 세션 종료. memberId={}", login.principal.id)
+            log.info(
+                "[LoginSessionService.findMember] 로그인을 유지할 수 없는 회원의 세션 종료. memberId={}, reason={}",
+                login.principal.id,
+                if (latest == null) "NOT_LOGINABLE" else "PASSWORD_CHANGED",
+            )
             session.invalidate()
 
             return null
@@ -123,9 +127,10 @@ class LoginSessionService(
 
     /** 본인의 세션 하나를 로그아웃한다. */
     fun revoke(member: MemberPrincipal, displayId: String) {
-        sessionsOf(member.id).filter { it.login.displayId == displayId }.forEach { sessionRepository.deleteById(it.sessionId) }
+        val targets = sessionsOf(member.id).filter { it.login.displayId == displayId }
+        targets.forEach { sessionRepository.deleteById(it.sessionId) }
 
-        log.info("[LoginSessionService.revoke] 세션 로그아웃. memberId={}, sessionId={}", member.id, displayId)
+        log.info("[LoginSessionService.revoke] 세션 로그아웃. memberId={}, sessionId={}, revoked={}", member.id, displayId, targets.size)
         auditLogService.success(
             actorId = member.id,
             actorType = actorTypeOf(member.memberType),
@@ -167,6 +172,15 @@ class LoginSessionService(
                 MemberSession(session.id, it, session.creationTime, session.lastAccessedTime)
             }
         }.filter { Instant.now() < it.login.expiresAt }
+
+    /** 로그인한 회원이 적혀 있는데 읽지 못한 세션이면 흔적을 남긴다. 세션 형식을 바꾼 배포 뒤의 대량 로그아웃을 알아채기 위해서다. */
+    private fun unreadable(session: HttpSession): MemberPrincipal? {
+        if (session.getAttribute(FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME) != null) {
+            log.warn("[LoginSessionService.findMember] 형식이 맞지 않아 읽지 못한 로그인 세션. 로그인하지 않은 것으로 처리한다.")
+        }
+
+        return null
+    }
 
     private fun currentDisplayId(request: HttpServletRequest): String? =
         request.getSession(false)?.let(::loginOf)?.displayId

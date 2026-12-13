@@ -1,12 +1,14 @@
 package com.media.bus.common.logging
 
 import jakarta.servlet.FilterChain
+import jakarta.servlet.ServletException
 import org.apache.logging.log4j.Level
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.core.LogEvent
 import org.apache.logging.log4j.core.Logger
 import org.apache.logging.log4j.core.appender.AbstractAppender
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
@@ -145,6 +147,7 @@ class AccessLoggingFilterRequestTest {
         "GET, /api/v1/admin/members/search",
         "GET, /api/v1/admin/admins/search",
         "GET, /api/v1/admin/users/search",
+        "GET, /api/v1/admin/sales/sellers",
         "GET, /api/v1/admin/contract/member/0190aaaa-0000-7000-8000-000000000000",
         "PUT, /api/v1/admin/reservation/reservations/0190aaaa-0000-7000-8000-000000000000/status",
     )
@@ -164,6 +167,30 @@ class AccessLoggingFilterRequestTest {
         val messages = exchange(MockHttpServletRequest("GET", "/api/v1/admin/users/search").apply { queryString = query })
 
         assertThat(messages.joinToString()).contains("***").doesNotContain("홍길동", "%ED%99%8D")
+    }
+
+    @Test
+    fun `예외가 필터 밖으로 나가면 상태 코드 대신 예외 종류를 남긴다`() {
+        capture { messages, complete ->
+            assertThatThrownBy {
+                AccessLoggingFilter().doFilter(
+                    MockHttpServletRequest("GET", "/api/v1/stop"),
+                    MockHttpServletResponse(),
+                    FilterChain { _, _ -> throw ServletException(IllegalStateException()) },
+                )
+            }.isInstanceOf(ServletException::class.java)
+            assertThat(complete.await(2, TimeUnit.SECONDS)).isTrue()
+            assertThat(messages.single { it.startsWith("ACCESS ") })
+                .contains("-> EXCEPTION(IllegalStateException)")
+                .doesNotContain("-> 200")
+        }
+    }
+
+    @Test
+    fun `접근 로그에 클라이언트 IP를 남긴다`() {
+        val messages = exchange(MockHttpServletRequest("GET", "/api/v1/stop").apply { remoteAddr = "203.0.113.7" })
+
+        assertThat(messages.single { it.startsWith("ACCESS ") }).contains("-> 200", "ip=203.0.113.7").doesNotContain("SLOW")
     }
 
     @Test

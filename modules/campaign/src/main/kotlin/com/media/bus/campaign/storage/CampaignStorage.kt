@@ -3,6 +3,7 @@ package com.media.bus.campaign.storage
 import com.media.bus.campaign.result.CampaignResult
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.ServiceException
+import com.media.bus.common.logging.MdcContextUtil
 import com.media.bus.common.storage.ObjectStorageClientFactory
 import org.slf4j.LoggerFactory
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -179,7 +180,7 @@ class CampaignStorage(
 
     private fun deleteAsync(keys: List<String>) {
         try {
-            Thread.ofVirtual().name("campaign-storage-delete").start { deleteNow(keys) }
+            Thread.ofVirtual().name("campaign-storage-delete").start(MdcContextUtil.wrap { deleteNow(keys) })
         } catch (e: RuntimeException) {
             log.warn("[CampaignStorage] 객체 삭제 시작 실패: keys={}", keys, e)
         }

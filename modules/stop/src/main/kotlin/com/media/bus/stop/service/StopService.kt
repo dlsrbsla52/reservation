@@ -14,6 +14,7 @@ import com.media.bus.stop.repository.StopPriceRepository
 import com.media.bus.stop.repository.StopRepository
 import com.media.bus.stop.result.StopResult
 import com.media.bus.stop.support.StopIdentity
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.*
@@ -25,6 +26,8 @@ class StopService(
     private val stopCommandGuard: StopCommandGuard,
 ) {
 
+    private val log = LoggerFactory.getLogger(javaClass)
+
     /** 정류소 단건 수기 등록 (등록자 id 직접 지정). `stopId`는 9자리 표준 정류소 ID, `arsNo`는 비었거나 공백뿐이면 null로 저장하고 아니면 5자리여야 한다. */
     @Transactional
     fun createOneStop(registeredById: UUID, request: SimpleStopCreateRequest) {
@@ -33,6 +36,7 @@ class StopService(
         val normalized = request.copy(arsNo = StopIdentity.normalizeArsNo(request.arsNo))
         stopCommandGuard.validateNotDuplicate(normalized.stopId)
         StopEntity.createFromRequest(normalized, registeredById)
+        log.info("[StopService] 정류소 수기 등록: stopId={}, registeredById={}", normalized.stopId, registeredById)
     }
 
     /** pk, stopId, arsNo, stopName 중 하나의 기준으로 정류소 조회. */

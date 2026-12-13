@@ -9,6 +9,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.stereotype.Component
 import org.springframework.web.client.RestClient
+import org.springframework.web.client.RestClientException
+import org.springframework.web.client.RestClientResponseException
 
 /** 서울 열린데이터광장 버스 정류소 공공 API 클라이언트. 응답의 Content-Encoding이 잘못돼 있어 이를 무시하는 JDK 클라이언트로 고정한다. */
 @Component
@@ -38,10 +40,7 @@ class SeoulBusApiClient(
     private fun callBody(start: Int, end: Int): SeoulBusStopApiResponse.Body {
         log.debug("서울 공공 API 호출: start={}, end={}", start, end)
 
-        val response = restClient.get()
-            .uri("/{apiKey}/json/busStopLocationXyInfo/{start}/{end}/", apiKey, start, end)
-            .retrieve()
-            .body(SeoulBusStopApiResponse::class.java)
+        val response = request(start, end)
             ?: throw ServiceException(StopResult.SEOUL_API_PARSE_FAIL)
 
         val body = response.busStopInfo
@@ -56,6 +55,26 @@ class SeoulBusApiClient(
 
         return body
     }
+
+    /** 호출 주소에 API 키가 들어가므로, 주소가 담긴 원래 예외는 로그와 원인에 넘기지 않고 상태 코드나 예외 종류만 남긴다. */
+    private fun request(start: Int, end: Int): SeoulBusStopApiResponse? =
+        try {
+            restClient.get()
+                .uri("/{apiKey}/json/busStopLocationXyInfo/{start}/{end}/", apiKey, start, end)
+                .retrieve()
+                .body(SeoulBusStopApiResponse::class.java)
+        } catch (e: RestClientResponseException) {
+            log.error("[SeoulBusApiClient] 서울 공공 API 응답 오류: status={}, start={}, end={}", e.statusCode.value(), start, end)
+            throw ServiceException(StopResult.SEOUL_API_ERROR)
+        } catch (e: RestClientException) {
+            log.error(
+                "[SeoulBusApiClient] 서울 공공 API 호출 실패: cause={}, start={}, end={}",
+                (e.cause ?: e).javaClass.simpleName,
+                start,
+                end,
+            )
+            throw ServiceException(StopResult.SEOUL_API_ERROR)
+        }
 
     companion object {
 

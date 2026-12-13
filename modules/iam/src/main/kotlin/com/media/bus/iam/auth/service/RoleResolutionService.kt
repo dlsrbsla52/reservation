@@ -1,7 +1,6 @@
 package com.media.bus.iam.auth.service
 
-import com.media.bus.common.exceptions.BaseException
-import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.iam.auth.repository.MemberRoleRepository
 import com.media.bus.iam.auth.result.AuthResult
@@ -21,7 +20,7 @@ class RoleResolutionService(
     fun resolveTypesForMembers(memberIds: List<UUID>): Map<UUID, MemberType> =
         memberRoleRepository.findRoleMapByMemberIds(memberIds)
             .mapValues { (_, roleName) ->
-                MemberType.fromName(roleName) ?: throw BusinessException(AuthResult.ROLE_NOT_FOUND)
+                MemberType.fromName(roleName) ?: throw ServiceException(AuthResult.ROLE_NOT_FOUND)
             }
 
     /** 회원 ID로 역할을 조회하여 MemberType을 반환한다. */
@@ -29,7 +28,7 @@ class RoleResolutionService(
         val memberRoles = memberRoleRepository.findWithRoleByMemberId(memberId)
 
         if (memberRoles.isEmpty()) {
-            throw BusinessException(AuthResult.ROLE_NOT_FOUND)
+            throw ServiceException(AuthResult.ROLE_NOT_FOUND)
         }
 
         if (memberRoles.size > 1) {
@@ -37,6 +36,6 @@ class RoleResolutionService(
         }
 
         return MemberType.fromName(memberRoles.first().role.name)
-            ?: throw BusinessException(AuthResult.ROLE_NOT_FOUND)
+            ?: throw ServiceException(AuthResult.ROLE_NOT_FOUND)
     }
 }
