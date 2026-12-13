@@ -18,10 +18,6 @@ class ReservationStopLookupAdapter(
         stopService.getBusStop(StopSearchCriteria.ByPk(pk)).map(::toStopInfo)
     }
 
-    override fun getStopByStopId(stopId: String): List<StopInfo> = callProvider {
-        stopService.getBusStop(StopSearchCriteria.ByStopId(stopId)).map(::toStopInfo)
-    }
-
     override fun getStopsByPks(pks: Collection<UUID>): List<StopInfo> {
         if (pks.isEmpty()) return emptyList()
 

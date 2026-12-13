@@ -11,10 +11,10 @@ Base package: `com.media.bus.common`
 
 | Auto-config 클래스 | 조건 | 등록 빈 |
 |---|---|---|
-| `CommonCoreAutoConfiguration` | `@ConditionalOnClass(Aspect.class)` | `TransactionalBulkheadAspect`, `BoundedConcurrencyAspect`, `AsyncMdcAspect` |
+| `CommonCoreAutoConfiguration` | `@ConditionalOnClass(Aspect.class)` | `TransactionalBulkheadAspect` |
 | `CommonWebMvcAutoConfiguration` | Servlet 환경 | `ExceptionAdvisor` |
 | `CommonLoggingAutoConfiguration` | Servlet 환경 | `MdcLoggingFilter` (requestId + memberId → MDC), `AccessLoggingFilter` |
-| `ThreadPoolConfig` | 항상 | 공유 Executor 설정 (`getForkJoinPoolExecutor`, `getIoBoundExecutor`) |
+| `ThreadPoolConfig` | 항상 | `mdcTaskDecorator`(`@Async` 기본 실행기에 MDC 전파) |
 
 보안 필터 체인은 등록하지 않는다. 체인은 `modules/app`의 `SecurityConfig` 하나뿐이다. 예전에 두던 "체인이 없으면 permitAll" 기본 체인은 `app` 체인이 빠졌을 때 인증 없이 열리는 구조라 지웠다.
 
@@ -28,7 +28,7 @@ hig:
 
 ## 응답과 예외
 
-- 컨트롤러는 `ApiResponse<T>`를 직접 반환한다(`ApiResponse.success(data)`, `ApiResponse.page(list)`). 래핑 인프라(ResponseBodyAdvice)는 없다.
+- 컨트롤러는 `ApiResponse<T>`를 직접 반환한다(`ApiResponse.success(data)`). 페이지는 `PageResult<T>`를 `data`로 넣고, 항목만 바꿀 때는 `PageResult.map { }`을 쓴다. 래핑 인프라(ResponseBodyAdvice)는 없다.
 - 예외별 HTTP 상태와 결과 코드는 `web/advisor/ExceptionAdvisor`가 정한다.
 - 새 예외는 `BaseException(result, cause)`를 상속한다. 예외 클래스에는 `message` 파라미터가 없고 메시지는 항상 `Result.message`다. 모듈별 Result enum과 코드 접두는 `docs/agents/rules.md`에 있다.
 
@@ -46,19 +46,9 @@ hig:
 **`REQUIRES_NEW`는 쓰지 않는다(`bus:no-requires-new`).** 바깥 트랜잭션의 DB 연결을 쥔 채 연결을 하나 더 꺼내는데, 재진입 추적 때문에 이 aspect가 퍼밋을 더 받지 않는다. 그래서 퍼밋 수만큼만 연결을 쓴다는 전제가 깨진다(커밋 뒤 콜백 `afterCommit`도 바깥 퍼밋 안에서 돈다).
 따로 커밋해야 하는 작업(감사 로그 등)은 바깥 트랜잭션이 끝난 뒤(Facade 등)에 기본 `@Transactional` 메서드로 부른다. 트랜잭션을 겹치지 않고 순서대로 나누면 연결은 한 번에 하나만 쓴다.
 
-### @BoundedConcurrency
-`@Async` + `CompletableFuture<T>` 반환 메서드에 적용. `Semaphore` 빈 이름을 지정.
-```kotlin
-@BoundedConcurrency("myTaskSemaphore")
-@Async("myTaskExecutor")
-fun doAsync(): CompletableFuture<String> { ... }
-```
-self-invocation (`this.method()`)은 AOP 우회 → 비동기 메서드는 별도 빈으로 분리.
-
 ### ThreadPoolConfig
-- `getForkJoinPoolExecutor` — CPU-bound 작업용 ForkJoinPool (work-stealing)
-- `getIoBoundExecutor` — IO-bound 작업용 Virtual Thread 실행기
-- 두 실행기 모두 `MdcContextUtil.wrap()`으로 MDC 컨텍스트를 자동 전파
+- `mdcTaskDecorator` — Spring Boot가 기본 `@Async` 실행기에 적용한다. 호출 시점 MDC를 실행 스레드로 넘긴다(`MdcContextUtil.wrap()`)
+- 전용 실행기(CPU·IO)와 `@BoundedConcurrency`는 쓰는 곳이 없어 지웠다. `@Async`가 필요해지면 기본 실행기를 쓴다
 
 ## 진입점 입력 검증 (`InputValidator`)
 

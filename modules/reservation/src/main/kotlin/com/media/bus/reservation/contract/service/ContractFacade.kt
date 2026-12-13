@@ -23,17 +23,11 @@ class ContractFacade(
         val raw = contractService.getMyContracts(principal.id, page.coerceAtLeast(0), size.coerceIn(1, MAX_PAGE_SIZE))
         val stopIds = raw.items.map { it.stopId }.toSet()
         val stopMap = stopResolutionService.resolveStops(stopIds)
-        val enriched = raw.items.map { row ->
+
+        return raw.map { row ->
             val info = stopMap[row.stopId]
             row.copy(stopNumber = info?.stopId, stopName = info?.stopName)
         }
-
-        return PageResult(
-            items = enriched,
-            totalCnt = raw.totalCnt,
-            pageRows = raw.pageRows,
-            pageNum = raw.pageNum,
-        )
     }
 
     /** 본인 계약 단건 상세 + 정류소 정보 결합. 단건이어도 fallback을 위해 resolveStops 재사용. */

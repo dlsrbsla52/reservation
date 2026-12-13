@@ -245,11 +245,7 @@ log.error("처리 실패", exception)
 
 ### `@Async` 비동기 MDC 자동 전파
 
-`@Async` 메서드는 별도 스레드에서 실행되어 MDC가 전파되지 않습니다. 세 레이어에서 자동 처리합니다.
-
-1. **`AsyncMdcAspect`** — `@Async` 메서드 호출 시 호출 스레드 MDC 스냅샷을 캡처·복원
-2. **`ThreadPoolConfig.mdcTaskDecorator`** — Executor 제출 시점 MDC를 실행 스레드에 주입
-3. **`AsyncConfigurer.getAsyncExecutor()`** — executor 미지정 `@Async`도 위 두 레이어가 적용된 `IoBoundExecutor`를 기본으로 사용
+`@Async` 메서드는 별도 스레드에서 실행되어 MDC가 전파되지 않습니다. **`ThreadPoolConfig.mdcTaskDecorator`**가 Executor 제출 시점의 MDC를 실행 스레드에 주입합니다(Spring Boot가 기본 `@Async` 실행기에 자동 적용).
 
 ### 수동 비동기 MDC 전파 (`CompletableFuture.runAsync` 등)
 
@@ -279,8 +275,7 @@ CompletableFuture.runAsync(MdcContextUtil.wrap {
 | `app/security/SessionAuthenticationFilter.kt` | 로그인한 회원 ID → MDC `memberId` |
 | `common/logging/MdcContextUtil.kt` | 수동 비동기 MDC 전파 유틸 (`wrap(Runnable)`, `wrap(Callable)`), 요청 밖 작업 묶기(`withJob`) |
 | `common/logging/AccessLoggingFilter.kt` | 접근 로그(상태 코드·소요 시간·IP·`SLOW`), 개인정보 경로의 본문·쿼리 가림 |
-| `common/core/aop/AsyncMdcAspect.kt` | `@Async` 자동 MDC 전파 Aspect |
-| `common/configuration/ThreadPoolConfig.kt` | MDC `TaskDecorator` + 기본 Executor (`AsyncConfigurer`) |
+| `common/configuration/ThreadPoolConfig.kt` | `@Async` 기본 실행기용 MDC `TaskDecorator` |
 
 ## 관측성(Observability) 현황
 

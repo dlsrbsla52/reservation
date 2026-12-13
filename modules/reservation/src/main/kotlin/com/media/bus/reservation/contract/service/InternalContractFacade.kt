@@ -64,10 +64,6 @@ class InternalContractFacade(
     private fun enrichStops(raw: PageResult<AdminContractView>, memberId: UUID? = null): PageResult<AdminContractView> {
         val stopIds = raw.items.map { it.stopId }.toSet()
         val stopMap = stopResolutionService.resolveStops(stopIds)
-        val enriched = raw.items.map { row ->
-            val info = stopMap[row.stopId]
-            row.copy(stopNumber = info?.stopId, stopName = info?.stopName)
-        }
         log.debug(
             "[InternalContractFacade] 정류소 정보 결합 완료: memberId={}, stopCnt={}, resolved={}",
             memberId,
@@ -75,12 +71,10 @@ class InternalContractFacade(
             stopMap.size,
         )
 
-        return PageResult(
-            items = enriched,
-            totalCnt = raw.totalCnt,
-            pageRows = raw.pageRows,
-            pageNum = raw.pageNum,
-        )
+        return raw.map { row ->
+            val info = stopMap[row.stopId]
+            row.copy(stopNumber = info?.stopId, stopName = info?.stopName)
+        }
     }
 
     /** 계약 상세에 정류소 정보를 결합하여 반환한다. */

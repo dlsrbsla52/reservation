@@ -266,14 +266,7 @@ class ExceptionAdvisor {
         result: Result,
         message: String?,
         request: HttpServletRequest,
-    ): ResponseEntity<ErrorView> = buildErrorResponse(status, result, message, request, null)
-
-    private fun buildErrorResponse(
-        status: HttpStatus,
-        result: Result,
-        message: String?,
-        request: HttpServletRequest,
-        errors: List<ErrorView.FieldErrorDetail>?,
+        errors: List<ErrorView.FieldErrorDetail>? = null,
     ): ResponseEntity<ErrorView> =
         ResponseEntity.status(status)
             .contentType(MediaType.APPLICATION_JSON)

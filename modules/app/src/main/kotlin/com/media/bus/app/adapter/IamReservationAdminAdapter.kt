@@ -55,7 +55,7 @@ class IamReservationAdminAdapter(
         val condition = AdminContractSearchCondition(
             memberId = memberId,
             stopId = stopId,
-            status = parseOptionalCode(status, "status", ContractStatus::fromName),
+            status = parseOptionalCode(status, ContractStatus::fromName),
             keyword = keyword,
             contractStartFrom = contractStartFrom,
             contractStartTo = contractStartTo,
@@ -70,8 +70,8 @@ class IamReservationAdminAdapter(
                 contractName = request.contractName,
                 totalAmount = request.totalAmount,
                 payAmount = request.payAmount,
-                paymentCycle = parseCode(request.paymentCycle, "paymentCycle", PaymentCycle::fromName),
-                paymentMethod = parseCode(request.paymentMethod, "paymentMethod", PaymentMethod::fromName),
+                paymentCycle = parseCode(request.paymentCycle, PaymentCycle::fromName),
+                paymentMethod = parseCode(request.paymentMethod, PaymentMethod::fromName),
                 memberId = request.memberId,
                 note = request.note,
                 contractStartDate = request.contractStartDate,
@@ -103,7 +103,7 @@ class IamReservationAdminAdapter(
         internalContractFacade.updateContractStatus(
             contractId,
             requiredManagerId,
-            parseCode(status, "status", ContractStatus::fromName),
+            parseCode(status, ContractStatus::fromName),
             cancelReason,
         ).toAdminValueChange()
     }
@@ -118,7 +118,7 @@ class IamReservationAdminAdapter(
         internalContractFacade.updateContractPaymentStatus(
             contractId,
             requiredManagerId,
-            parseCode(status, "paymentStatus", PaymentStatus::fromName),
+            parseCode(status, PaymentStatus::fromName),
             paidAmount,
             paidAt,
         ).toAdminValueChange()
@@ -144,11 +144,11 @@ class IamReservationAdminAdapter(
         size: Int,
     ): AdminReservationPage = callProvider {
         val result = reservationFacade.searchAdminReservations(
-            parseOptionalCode(status, "status", ReservationStatus::fromName),
+            parseOptionalCode(status, ReservationStatus::fromName),
             assigneeId,
             stopId,
-            parseDateTime(createdFrom, "createdFrom"),
-            parseDateTime(createdTo, "createdTo"),
+            parseDateTime(createdFrom),
+            parseDateTime(createdTo),
             page,
             size,
         )
@@ -173,7 +173,7 @@ class IamReservationAdminAdapter(
     ): AdminValueChange = callProvider {
         reservationFacade.updateReservationStatus(
             reservationId,
-            parseCode(status, "status", ReservationStatus::fromName),
+            parseCode(status, ReservationStatus::fromName),
             note,
         ).toAdminValueChange()
     }
@@ -188,8 +188,8 @@ class IamReservationAdminAdapter(
                 contractName = request.contractName,
                 totalAmount = request.totalAmount,
                 payAmount = request.payAmount,
-                paymentCycle = parseCode(request.paymentCycle, "paymentCycle", PaymentCycle::fromName),
-                paymentMethod = parseCode(request.paymentMethod, "paymentMethod", PaymentMethod::fromName),
+                paymentCycle = parseCode(request.paymentCycle, PaymentCycle::fromName),
+                paymentMethod = parseCode(request.paymentMethod, PaymentMethod::fromName),
                 contractStartDate = request.contractStartDate,
                 contractEndDate = request.contractEndDate,
                 note = request.note,
@@ -213,7 +213,7 @@ class IamReservationAdminAdapter(
                 billingMonthsAfterTermination = request.billingMonthsAfterTermination,
                 plans = request.plans.map { plan ->
                     ReservationCreatePricingPolicyRequest.Plan(
-                        paymentPlan = parseCode(plan.paymentPlan, "paymentPlan", PaymentPlan::fromName),
+                        paymentPlan = parseCode(plan.paymentPlan, PaymentPlan::fromName),
                         bonusMonths = plan.bonusMonths,
                         discountTiers = plan.discountTiers.map { DiscountTier(it.minPaidStops, it.discountRate) },
                     )
@@ -258,7 +258,7 @@ class IamReservationAdminAdapter(
     private fun ValueChange.toAdminValueChange() = AdminValueChange(before, after)
 
     /** ISO-8601 일시 문자열. 예전 `@DateTimeFormat(iso = DATE_TIME)` 파라미터 변환처럼 형식 오류는 400. */
-    private fun parseDateTime(raw: String?, field: String): OffsetDateTime? {
+    private fun parseDateTime(raw: String?): OffsetDateTime? {
         val value = raw?.takeIf { it.isNotBlank() } ?: return null
 
         return try {

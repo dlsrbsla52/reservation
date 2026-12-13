@@ -218,7 +218,7 @@ class AccessLoggingFilter : OncePerRequestFilter() {
      * (필터 체인이 끝난 finally 시점에 호출되므로 통상 채워져 있음)
      */
     private fun extractRequestBody(wrapper: ContentCachingRequestWrapper): String =
-        snippetOf(wrapper.contentAsByteArray, wrapper.characterEncoding)
+        snippetOf(wrapper.contentAsByteArray)
 
     /**
      * 캐싱된 응답 본문에서 마스킹된 스니펫을 추출한다.
@@ -228,14 +228,14 @@ class AccessLoggingFilter : OncePerRequestFilter() {
         val contentType = wrapper.contentType?.lowercase().orEmpty()
         if (LOGGABLE_RESPONSE_TYPES.none { contentType.startsWith(it) }) return ""
 
-        return snippetOf(wrapper.contentAsByteArray, wrapper.characterEncoding)
+        return snippetOf(wrapper.contentAsByteArray)
     }
 
     /**
      * 바이트 본문을 한 줄 + 마스킹 + 길이 제한된 로그 스니펫으로 변환하는 공통 로직.
      * 요청/응답 본문이 동일한 규칙으로 처리되도록 하나로 모았다.
      */
-    private fun snippetOf(bytes: ByteArray, @Suppress("UNUSED_PARAMETER") encoding: String?): String {
+    private fun snippetOf(bytes: ByteArray): String {
         if (bytes.isEmpty()) return ""
 
         // Content-Type에 charset이 없으면 서블릿 기본값(ISO-8859-1)이 반환되어 한글이 깨지므로 항상 UTF-8로 고정

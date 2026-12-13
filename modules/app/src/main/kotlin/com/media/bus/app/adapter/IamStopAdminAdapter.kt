@@ -51,13 +51,7 @@ class IamStopAdminAdapter(
         stopsType: String?,
     ): PageResult<StopInfo> =
         callProvider {
-            val result = stopService.getBusStopPage(page, size, keyword, stopsType)
-            PageResult(
-                items = result.items.map(::toStopInfo),
-                totalCnt = result.totalCnt,
-                pageRows = result.pageRows,
-                pageNum = result.pageNum,
-            )
+            stopService.getBusStopPage(page, size, keyword, stopsType).map(::toStopInfo)
         }
 
     override fun getStopPrice(stopId: UUID): StopPriceInfo? =
@@ -114,7 +108,7 @@ class IamStopAdminAdapter(
             xCrd = request.xCrd,
             yCrd = request.yCrd,
             arsNo = request.arsNo,
-            stopsType = parseCode(request.stopsType, "stopsType", StopType::fromName),
+            stopsType = parseCode(request.stopsType, StopType::fromName),
         )
         stopService.createOneStop(registeredById, stopRequest)
     }
@@ -131,7 +125,7 @@ class IamStopAdminAdapter(
     }
 
     override fun getRegions(level: String?, parentCode: String?): List<RegionInfo> = callProvider {
-        regionService.findAll(parseOptionalCode(level, "level", RegionLevel::fromName), parentCode).map(::toRegionInfo)
+        regionService.findAll(parseOptionalCode(level, RegionLevel::fromName), parentCode).map(::toRegionInfo)
     }
 
     override fun getRegionsByCodes(codes: Collection<String>): List<RegionInfo> {
