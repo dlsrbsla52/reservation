@@ -1,0 +1,78 @@
+### 공지사항 목록 (공개 — 로그인·X-Site 불필요)
+GET {{domain-gateway}}/api/v1/content/notice?page=0&size=10
+
+### 공지사항 상세 (조회수가 1 오른다)
+GET {{domain-gateway}}/api/v1/content/notice/detail?id={{noticeId}}
+
+### FAQ 목록 (공개)
+GET {{domain-gateway}}/api/v1/content/faq
+
+### 포트폴리오 목록 (공개)
+GET {{domain-gateway}}/api/v1/content/portfolio?page=0&size=12
+
+### 온라인 문의 접수 (공개) — privacyAgreed 가 true 여야 접수된다
+POST {{domain-gateway}}/api/v1/content/inquiry
+Content-Type: {{json}}
+
+{
+    "name" : "테스트",
+    "phone" : "010-0000-0000",
+    "email" : "inquiry@example.com",
+    "content" : "문의 내용",
+    "privacyAgreed" : true
+}
+
+### 관리자 로그인
+POST {{domain-gateway}}/api/v1/auth/admin/login
+X-Site: admin
+Content-Type: {{json}}
+
+{
+    "loginId" : "vhkdrb521",
+    "password" : "{{password}}"
+}
+
+### 관리자 공지사항 목록 (숨김 포함)
+GET {{domain-gateway}}/api/v1/admin/content/notice?page=0&size=20
+X-Site: admin
+
+### 관리자 공지사항 등록 — pinned·visible·publishedAt·imageKeys 는 생략할 수 있다
+POST {{domain-gateway}}/api/v1/admin/content/notice
+X-Site: admin
+Content-Type: {{json}}
+
+{
+    "title" : "테스트 공지",
+    "body" : "본문",
+    "visible" : false
+}
+
+> {% client.global.set("noticeId", response.body.data.id) %}
+
+### 관리자 공지사항 삭제
+DELETE {{domain-gateway}}/api/v1/admin/content/notice/{{noticeId}}
+X-Site: admin
+
+### 관리자 FAQ 목록
+GET {{domain-gateway}}/api/v1/admin/content/faq
+X-Site: admin
+
+### 관리자 FAQ 등록 — category 는 MEDIA | HOSPITAL
+POST {{domain-gateway}}/api/v1/admin/content/faq
+X-Site: admin
+Content-Type: {{json}}
+
+{
+    "category" : "MEDIA",
+    "question" : "테스트 질문",
+    "answer" : "테스트 답변",
+    "visible" : false
+}
+
+### 관리자 온라인 문의 목록 — status 는 RECEIVED | DONE
+GET {{domain-gateway}}/api/v1/admin/content/inquiry?page=0&size=20
+X-Site: admin
+
+### 관리자 포트폴리오 목록
+GET {{domain-gateway}}/api/v1/admin/content/portfolio?page=0&size=20
+X-Site: admin
