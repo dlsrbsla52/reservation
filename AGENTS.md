@@ -80,6 +80,12 @@ docker compose -f docker-compose-local.yml up -d database valkey   # 앱은 IDE�
 - **DB 마이그레이션** — Liquibase changelog만 사용, 수동 DDL 금지. 모듈별 `db/changelog/{iam,stop,reservation,content,settlement}/`에 두고 `app`의 루트 master가 include한다. 새 changelog 파일의 `logicalFilePath`는 모듈 경로(`db/changelog/{module}/<파일명>.xml`)로 지정한다(V001 등 전환 전 파일은 예전 이력 경로 `db/changelog/<파일명>.xml`을 유지한다)
 - **스키마 격리** — DataSource는 하나지만 모듈별 schema를 쓴다(`auth`·`audit` iam / `stop` / `reservation` / `content` / `settlement`). 다른 모듈 스키마의 테이블을 조인하지 않는다
 
+## 구현 작업과 PR
+
+- **기능 구현·동작 변경은 테스트를 먼저 쓰고 잠근 뒤 구현한다.** 완료 조건만 받은 별도 에이전트가 테스트를 쓰고, `.claude/hooks/spec-lock.sh lock`으로 잠근다. 잠긴 테스트는 고치지 않고 구현을 맞춘다. 순서는 `implement-task` 스킬(`.claude/skills/implement-task/SKILL.md`)에 있다. 오타·문서·포맷·설정 변경과 동작이 그대로인 리팩터링은 해당하지 않는다.
+- **작업 보고는 `.github/pull_request_template.md`의 칸을 채워서 낸다.** 동작이 바뀐 곳과 확인하지 못한 것을 빼지 않는다. 주제가 다른 변경(예: 로그 정리와 토큰 처리 방식 변경)은 한 커밋에 섞지 않는다.
+- PR에서 `.github/labeler.yml`의 경로(인증·보안, 금액·정산, DB 스키마, 설정·배포, 검사 장치)를 바꾸면 "확인: ..." 라벨이 붙는다. 라벨이 붙을 변경은 보고의 "사람이 봐야 할 곳"에 파일과 이유를 적는다.
+
 ## 검증
 
 - 바꾼 모듈마다 `./gradlew :modules:<module>:test`를 실행한다. `:modules:app:test`(아키텍처·보안·어댑터 테스트)와 `:modules:app:bootJar`도 확인한다.

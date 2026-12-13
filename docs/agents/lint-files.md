@@ -67,6 +67,7 @@ Claude가 턴을 끝낸다 ─ Stop ─────────────▶ l
 | 파일 | 무엇 |
 |---|---|
 | `.claude/hooks/lint-guard.sh` | Claude가 lint를 우회하려는 변경을 하면 사용자 확인을 받는다. 대상: `lint/**`·`.editorconfig`·루트 bus-lint 블록 수정, `// 예외:` 주석이나 `@Suppress` 추가, 셸로 lint 파일 수정. `.claude/settings.json`에 등록돼 있고 Claude Code를 다시 시작하면 적용된다 |
+| `.claude/hooks/spec-lock.sh` | 구현 전에 써 둔 완료 조건 테스트를 잠근다(`implement-task` 스킬). 잠긴 파일의 편집을 거절하고(PreToolUse), 셸로 바꾼 것은 턴이 끝날 때 막는다(Stop). 잠금은 브랜치 단위로 `.git/bus-spec-lock/`에 두고, 푸는 것은 사용자만 한다. Codex에는 등록하지 않았다 |
 | `.codex/hooks.json` | Codex용 hook 등록. 위 스크립트와 `compile-gate.sh`·`ddl-guard.sh`를 Codex에서도 부른다. `.git/info/exclude`로 git에서 빠지는 이 맥 전용 파일이라 목록(24개)에 없다. Codex에서 `/hooks`로 한 번 승인해야 실행된다 |
 
 기존 파일 중 hook 관련 변경: `compile-gate.sh`가 바뀐 모듈의 테스트와 `busLint`를 돌리고, 위반 줄과 실패한 테스트 이름을 Claude에게 돌려준다.
