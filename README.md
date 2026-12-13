@@ -4,7 +4,7 @@
 
 ## 시스템 아키텍처 (모듈러 모놀리스)
 
-애플리케이션 하나(`app`, JVM 1개, 포트 8080)가 도메인 모듈 세 개를 함께 실행합니다. 도메인 모듈은 Gradle 모듈로 분리되어 있고 **서로 컴파일 의존하지 않습니다.** 모듈 사이의 호출은 소비 모듈이 정의한 **포트(인터페이스)** 를 `app`의 **어댑터**가 구현하는 방식으로만 연결됩니다.
+애플리케이션 하나(`app`, JVM 1개, 포트 8080)가 도메인 모듈 여섯 개를 함께 실행합니다. 도메인 모듈은 Gradle 모듈로 분리되어 있고 **서로 컴파일 의존하지 않습니다.** 모듈 사이의 호출은 소비 모듈이 정의한 **포트(인터페이스)** 를 `app`의 **어댑터**가 구현하는 방식으로만 연결됩니다.
 
 > 2026-11 MSA(Spring Cloud Gateway + 서비스 3개, HTTP S2S 호출)에서 전환했습니다. 트래픽 대비 JVM 4개의 메모리 비용, S2S 부분 실패·오류 변환 관리, 배포 순서 맞추기 부담을 줄이기 위해서입니다. 스키마 분리·모듈 경계·URL 계약은 그대로 두어 다시 쪼갤 때 어댑터만 HTTP 구현으로 바꾸면 되게 했습니다. 배경과 단계: [`docs/modular-monolith-migration-plan.md`](docs/modular-monolith-migration-plan.md), 모듈 간 호출 대응표: [`docs/modular-monolith-s2s-mapping.md`](docs/modular-monolith-s2s-mapping.md)
 
@@ -14,6 +14,9 @@
 | **iam** | 도메인 | 로그인 세션, 인증·인가, 회원 라이프사이클(가입·조회·수정·제재·탈퇴), 관리자 API |
 | **stop** | 도메인 | 정류소·단가 관리, 서울 열린데이터광장 일괄 등록, 지도 조회 |
 | **reservation** | 도메인 | 예약 생성·변경·취소, 정류소 광고면 선점, 계약 |
+| **content** | 도메인 | 홈페이지 콘텐츠(포트폴리오·공지·FAQ·온라인 문의), 이미지 저장소(S3) |
+| **settlement** | 도메인 | 판매자 수수료 월 정산(급여형 순위·요율 결정). HTTP API는 아직 없다 |
+| **campaign** | 도메인 | 송출리포트·게첨 일정·소재. 지금은 키트 설정 변환기와 비공개 저장소(S3)만 있다 |
 | **auth-contract** | 라이브러리 | `MemberPrincipal`, `LoginSite`, `@Authorize`·`@CurrentMember` |
 | **common** | 라이브러리 | `ApiResponse`, 글로벌 예외 처리, Exposed 기반 엔티티, Bulkhead, 로깅, 진입점 입력 검증 |
 
@@ -21,18 +24,18 @@
                      ┌──────────────────────── app (8080) ────────────────────────┐
  Client ──HTTPS──▶   │ SecurityFilter → SessionAuthenticationFilter → Controller  │
                      │                                                            │
-                     │   iam  ◀──port──  adapter  ──port──▶  stop                 │
-                     │   reservation ──port──▶ adapter ──▶ stop / iam            │
+                     │   iam ──port──▶ adapter ──▶ stop / reservation / content   │
+                     │   reservation ──port──▶ adapter ──▶ stop / iam             │
                      └───────────────┬───────────────────────────┬────────────────┘
                                      │ DataSource 1개             │
-                          PostgreSQL (schema: auth·audit·stop·reservation)   Valkey
+                          PostgreSQL (schema: auth·audit·stop·reservation·content·settlement)   Valkey
 ```
 
 의존 방향:
 
 ```
-app ──► iam, stop, reservation ──► auth-contract ──► common
-iam ✕ stop, iam ✕ reservation, reservation ✕ stop   (서로 컴파일 의존 금지 — ModuleBoundaryTest)
+app ──► iam, stop, reservation, content, settlement, campaign ──► auth-contract ──► common
+도메인 모듈끼리는 서로 컴파일 의존 금지 (ModuleBoundaryTest)
 ```
 
 ## 기술 스택 요약
@@ -46,20 +49,24 @@ iam ✕ stop, iam ✕ reservation, reservation ✕ stop   (서로 컴파일 의�
 | **프레임워크** | Spring Boot 4.1.2 (Spring Framework 7) | Boot 4 BOM 통합, 최신 Auto-Configuration |
 | **웹** | Spring MVC (Tomcat) + Virtual Thread | 블로킹 코드 그대로 높은 동시성 |
 | **ORM** | Exposed 1.6.1 (DAO + DSL) | Kotlin 친화적 type-safe SQL, JPA 대비 가벼움 |
-| **DB** | PostgreSQL 18.3 | DataSource 1개, 모듈별 schema 격리 (`auth`·`audit` / `stop` / `reservation`) |
+| **DB** | PostgreSQL 18.3 | DataSource 1개, 모듈별 schema 격리 (`auth`·`audit` / `stop` / `reservation` / `content` / `settlement`) |
 | **캐시/세션** | Valkey 8.1.6 (Redis 호환) | Redis BSL 라이선스 회피, BSD-3-Clause |
 | **인증** | Spring Session + Valkey (HttpOnly 쿠키) | 로그아웃·정지가 바로 적용되고, 서버를 늘려도 세션을 공유 |
 | **회복성** | Resilience4j 2.4.0 (Bulkhead, Semaphore) | DB connection pool 고갈 사전 차단 |
 | **로깅** | Log4j2 + LMAX Disruptor 4.0 | 비동기 락프리 로깅, Virtual Thread 핀닝 회피 |
 | **API 문서** | springdoc-openapi 3.2.0 | 통합 OpenAPI 3 명세 + Swagger UI |
 | **마이그레이션** | Liquibase | 모듈별 changelog를 루트 master가 include |
-| **테스트** | JUnit 5 + MockK 1.13.10 | Kotlin 친화적 Mock |
-| **빌드/배포** | Gradle 9.8.2 (Kotlin DSL) + Docker BuildKit | 멀티 스테이지 + `--mount=type=cache` 캐시 마운트, 실행 이미지 1개 |
+| **테스트** | JUnit 5 + MockK 1.13.10 + Kover 0.9.11 | Kotlin 친화적 Mock, 전 모듈 합산 커버리지 |
+| **정적 검사** | forbiddenapis 3.11 + ktlint 1.8.0(전용 규칙 포함) | 금지 API와 코드 규칙을 빌드에서 강제 |
+| **CI** | GitHub Actions | PR·main push마다 lint, 전체 테스트, 실행 JAR, 커버리지 |
+| **빌드/배포** | Gradle 9.9.0 (Kotlin DSL) + Docker BuildKit | 멀티 스테이지 + `--mount=type=cache` 캐시 마운트, 실행 이미지 1개 |
 
 ## 빌드와 실행
 
 ```bash
 ./gradlew clean build                                          # 전체 빌드 + 테스트
+./gradlew check                                                # lint(forbiddenapis·ktlint) + 전체 테스트
+./gradlew :koverLog                                            # 전 모듈 합산 커버리지
 ./gradlew :modules:app:bootJar                                 # modules/app/build/libs/app.jar
 ./gradlew :modules:app:bootRun --args='--spring.profiles.active=local'
 ```
@@ -116,7 +123,8 @@ docker compose up -d --build --no-deps app                 # 앱만 재배포
 |------------------|----------------|---------------------------|
 | `reservation…StopLookupPort` | `ReservationStopLookupAdapter` | `StopService` |
 | `reservation…MemberLookupPort` | `ReservationMemberLookupAdapter` | `MemberService` |
-| `iam.port.StopAdminPort` | `IamStopAdminAdapter` | `StopService`, `StopPriceService`, `StopMapQueryService`, `StopRegisterService` |
+| `iam.port.StopAdminPort` | `IamStopAdminAdapter` | `StopService`, `StopPriceService`, `StopMapQueryService`, `StopRegisterService`, `RegionService` |
+| `iam.port.ContentAdminPort` | `IamContentAdminAdapter` | `PortfolioService`, `NoticeService`, `FaqService`, `InquiryService`, `ContentImageService` |
 | `iam.port.ReservationAdminPort` | `IamReservationAdminAdapter` | `InternalContractFacade`, `ReservationFacade` |
 
 ```kotlin
@@ -222,7 +230,7 @@ AOP(`@Around`)는 내부적으로 `RequestContextHolder`(ThreadLocal 기반)를 
 
 | 필드 | 주입 주체 | 설명 |
 |------|-----------|------|
-| `requestId` | `MdcLoggingFilter` | HTTP 요청 단위 고유 ID (`X-Request-ID` 헤더 또는 UUID 자동 생성, 응답 헤더로도 반환) |
+| `requestId` | `MdcLoggingFilter` | HTTP 요청 단위 고유 ID. `X-Request-ID` 헤더가 영숫자·`.`·`_`·`-` 64자 이내면 그 값을, 아니면 새 UUID를 쓴다. 응답 헤더로도 반환. 스케줄러 등 요청 밖 작업은 `MdcContextUtil.withJob("이름")`이 `이름-난수`를 넣는다 |
 | `memberId` | `SessionAuthenticationFilter` | 로그인한 회원 ID. 클라이언트 헤더로는 바뀌지 않는다. 요청 끝에 `MdcLoggingFilter`가 제거 |
 
 ### 실제 사용법
@@ -256,8 +264,12 @@ CompletableFuture.runAsync(MdcContextUtil.wrap {
 ### 로그 포맷
 
 ```text
-2026-11-17 20:34:56.631 INFO  [tomcat-handler-26] [req:32d1c138-...] [user:01a1e949-...] c.m.b.c.l.AccessLoggingFilter - ACCESS GET /api/v1/member/me
+2026-11-17 20:34:56.631 INFO  [tomcat-handler-26] [req:32d1c138-...] [user:01a1e949-...] c.m.b.c.l.AccessLoggingFilter - ACCESS GET /api/v1/member/me -> 200 (12ms) ip=203.0.113.7
 ```
+
+- `MdcLoggingFilter`는 모든 필터 중 가장 바깥에서 돌아, 세션 저장소 장애처럼 바깥 필터가 남기는 로그에도 `requestId`가 붙습니다.
+- 접근 로그는 상태 코드·소요 시간·클라이언트 IP를 남기고, 1초 이상이면 WARN과 `SLOW`로 표시합니다.
+- 클라이언트가 반복해서 만들 수 있는 상황(4xx, 429)은 스택트레이스 없이 WARN, 서버 잘못·장애는 예외와 함께 ERROR입니다.
 
 ### 참조 파일
 
@@ -265,7 +277,8 @@ CompletableFuture.runAsync(MdcContextUtil.wrap {
 |------|------|
 | `common/logging/MdcLoggingFilter.kt` | requestId MDC 주입, 요청 끝에 MDC 정리 |
 | `app/security/SessionAuthenticationFilter.kt` | 로그인한 회원 ID → MDC `memberId` |
-| `common/logging/MdcContextUtil.kt` | 수동 비동기 MDC 전파 유틸 (`wrap(Runnable)`, `wrap(Callable)`) |
+| `common/logging/MdcContextUtil.kt` | 수동 비동기 MDC 전파 유틸 (`wrap(Runnable)`, `wrap(Callable)`), 요청 밖 작업 묶기(`withJob`) |
+| `common/logging/AccessLoggingFilter.kt` | 접근 로그(상태 코드·소요 시간·IP·`SLOW`), 개인정보 경로의 본문·쿼리 가림 |
 | `common/core/aop/AsyncMdcAspect.kt` | `@Async` 자동 MDC 전파 Aspect |
 | `common/configuration/ThreadPoolConfig.kt` | MDC `TaskDecorator` + 기본 Executor (`AsyncConfigurer`) |
 
@@ -304,12 +317,118 @@ Prometheus, Tempo, Loki, Alloy, Grafana는 현재 Compose 구성에 포함하지
 
 ---
 
+## 코드 구조와 규칙
+
+### 계층
+
+| 층 | 역할 |
+|----|------|
+| Controller | 요청 변환, `@Authorize`, `ApiResponse<T>` 반환 |
+| Facade | 여러 Service·포트를 묶는 흐름, 감사 로그 기록 |
+| Service | 입력 검증(`InputValidator`), 트랜잭션(`@Transactional`), 업무 규칙 |
+| Repository | Exposed 쿼리 |
+| 포트 → 어댑터(`app`) | 모듈 사이 호출, DTO·오류 변환 |
+
+- Exposed Entity는 모듈 밖으로 나가지 않습니다. HTTP 응답과 포트는 DTO를 주고받고, 포트의 DTO는 소비 모듈이 정의합니다(enum은 문자열).
+- 모듈 안에서는 Service가 Repository를 직접 씁니다.
+
+### 도메인 모델
+
+- 엔티티는 정적 팩토리(`create`)로 만듭니다.
+- 상태는 엔티티 메서드로만 바꿉니다. `ReservationEntity.status`는 `private set`이고 `changeStatus()`가 상태·선점 만료·수정 시각을 함께 바꿉니다. 가능한 전이는 `ReservationStatus.canTransitionTo()`에 있습니다.
+- 경우가 나뉘는 값은 `sealed interface`로 둡니다: 조회 조건 `StopSearchCriteria`(`ByPk`·`ByStopId`·`ByArsNo`·`ByStopName`), 판매자 유형별 수수료 규칙 `StaffRateRule`(`SalariedRule`·`IncentiveRule`·`AgencyRule`), 요율 결정 결과 `RateResolution`(`Resolved`·`OnHold`).
+- 코드성 Enum은 `BaseEnum`을 구현하고 `fromName()`을 둡니다.
+
+### 예외와 결과 코드
+
+- 모듈마다 Result enum이 코드·메시지·HTTP 상태를 갖습니다.
+
+  | 모듈 | enum | 접두사 |
+  |------|------|--------|
+  | iam | `AuthResult` | `A` |
+  | stop | `StopResult` | `S` |
+  | reservation | `ReservationResult`, `ContractResult` | `R`, `C` |
+  | content | `ContentResult` | `W` |
+  | settlement | `SettlementResult` | `P` |
+  | campaign | `CampaignResult` | `G` |
+  | 공통 | `CommonResult` | 숫자 5자리 |
+
+- 4xx는 `BusinessException(XxxResult.Y)`, 5xx는 `ServiceException(XxxResult.Y)`로 던집니다. 예외 메시지 문자열(`error()`·`require {}` 포함)은 lint가 막습니다.
+- `ExceptionAdvisor`가 모든 예외를 `code`·`message` 형식으로 응답합니다.
+- 4xx·429는 스택트레이스 없이 WARN, 5xx는 예외와 함께 ERROR로 남깁니다.
+- 모듈 경계는 `callProvider`가, 서울 공공 API는 `SeoulBusApiClient`가 예외를 바꿉니다. 공공 API 호출 주소에는 키가 들어가므로 원래 예외를 로그와 원인에 넘기지 않습니다.
+
+### 트랜잭션
+
+- `@Transactional`은 Service의 public 함수에 둡니다. private 함수와 같은 클래스 안 호출에 붙이는 것은 lint가 막습니다.
+- `TransactionalBulkheadAspect`가 트랜잭션을 여는 호출의 동시 실행 수를 제한합니다(커넥션 풀 20, 퍼밋 19).
+- 감사 로그는 업무 트랜잭션이 끝난 뒤 Facade에서 별도 트랜잭션으로 씁니다. 기록에 실패해도 업무 결과는 그대로입니다(`AuditLogService`).
+- 의존성은 생성자로 주입하고, 설정값은 `@ConfigurationProperties` data class로 받습니다.
+
+### Valkey 사용처
+
+| 용도 | 키 | 만료 | Valkey 장애 시 |
+|------|----|------|----------------|
+| 로그인 세션 (Spring Session) | Spring Session 기본 | 일반 7일·관리자 30분(미사용 기준) | 로그인이 필요한 API는 503, 공개 API는 동작 |
+| 예약 선점 게이트·점유 캐시 | `reservation:hold:*` | 5초 / 30초 | 통과(정합성은 DB 제약) |
+| 정류소 일괄 등록 락 | `stop:bulk-register:lock` | 30분 | — |
+| 이메일 인증·비밀번호 재설정 토큰 | `email-verify:*`, `password-reset:*` | 발급 시 지정 | — |
+| 호출 제한 | 로그인·아이디 찾기·공개 문의 | 창 길이 | — |
+
+- 일회용 토큰은 `getAndDelete`로 확인과 동시에 지웁니다.
+
+### DB 제약·잠금·인덱스
+
+| 대상 | 방식 |
+|------|------|
+| 광고면당 진행 중 예약 1건 | 부분 유니크 인덱스 (`WHERE status IN ('PENDING','CONSULTING')`). 위반은 409 `R0007` |
+| 계약 기간 겹침 | 제외 제약 |
+| 예약 상태 변경 | 대상 행 `SELECT ... FOR UPDATE` |
+| 회원별 동시 예약 | `pg_try_advisory_xact_lock`. 잡지 못하면 409 `R0014` |
+| 선점 만료 배치 | `FOR UPDATE SKIP LOCKED`, 100건씩 |
+| 지도 범위 조회 | `(y_crd, x_crd)` 복합 인덱스 `idx_stop_coord` |
+| 정류소 ID·정류장 번호 형식 | CHECK 제약(9자리·5자리). 코드의 패턴과 일치하는지 `StopChangelogPatternTest`가 확인 |
+
+- 다른 모듈의 데이터는 포트의 묶음 조회(`getStopsByPks`)로 한 번에 가져옵니다.
+- 정류소 이름 조회는 전방 일치이고 최대 100건입니다.
+
+### 외부 연동과 스케줄러
+
+- 외부 API는 서울 열린데이터광장 정류소 API 하나입니다(`RestClient`). 관리자의 일괄 등록에서 부르고, Redis 락으로 동시에 하나만 실행합니다. 형식이 맞지 않는 행은 건너뛰고 건수를 세며, 모든 행이 거부되면 저장하지 않습니다.
+- 스케줄러는 선점 만료(`ReservationHoldExpiryScheduler`)와 오래된 문의 삭제(`InquiryPurgeScheduler`) 두 개입니다. 실행마다 `MdcContextUtil.withJob`으로 로그를 묶습니다.
+
+### 빌드
+
+- 라이브러리 버전은 Spring Boot BOM을 따르고, BOM에 없는 것만 버전을 적습니다.
+- ktlint 전용 규칙은 포함 빌드(`includeBuild("lint/ktlint-rules")`)입니다.
+- Gradle 데몬과 ktlint 실행 JVM은 JDK 25로 고정돼 있습니다(`gradle/gradle-daemon-jvm.properties`).
+
+---
+
 ## 테스트 현황
 
-> 단위 테스트는 MockK, 일부 Repository는 in-memory H2 기반입니다. PostgreSQL 전용 기능(부분 유니크 인덱스, 제외 제약)은 기본 비활성 `StopHoldPostgresIT`로 확인합니다.
+> 단위 테스트는 MockK, DB가 필요한 검증은 in-memory H2에 실제로 씁니다. 전 모듈 합산 라인 커버리지는 약 86%입니다(`./gradlew :koverLog`).
+> PostgreSQL 전용 기능(부분 유니크 인덱스, 제외 제약, 잠금, changelog의 정규식·`DO` 블록)은 기본 비활성 `*PostgresIT`로 확인합니다. CI에서는 아직 돌지 않습니다.
 
 | 모듈 | 테스트 파일 | 주요 대상 |
 |------|------------|-----------|
+| `app` | 38 | 앱 전체 기동, 인증 필터(헤더 위조·사이트·라우트), 실제 Valkey 로그인 세션(Testcontainers), **웹 표면 아키텍처**(internal 매핑 0개·관리자 `@Authorize`·`X-User-*` 헤더 금지·스키마 이름 중복), **모듈 경계**, 어댑터 계약, 회원 간 접근·개인정보 로그 |
+| `common` | 14 | AOP(Bulkhead·Async MDC), MDC·접근 로그 필터, 예외 로그 수준, 입력 검증, 저장소 클라이언트 |
+| `auth-contract` | 3 | MemberType, Interceptor / ArgumentResolver |
+| `iam` | 33 | AuthService, 역할·권한, Repository, 회원·관리자 서비스, 수수료 비율·요율 판, 관리자 컨트롤러 `@Authorize` 커버리지 |
+| `stop` | 25 | Seoul Bus API Client(API 키 노출 방지 포함), Entity 변경 이력, Guard, Service, 지역 기준 데이터, changelog 패턴 |
+| `reservation` | 16 | 예약 서비스·Facade(선점·만료·부분 실패), 계약 금액 계산, 계약 Facade 입력 검증, PostgreSQL IT |
+| `content` | 10 | 공지·FAQ·포트폴리오·문의 서비스, 문의 호출 제한, 이미지 저장소 |
+| `settlement` | 4 | 급여형 순위·요율 결정, 인센티브형·대행사 요율, 원 단위 수수료 계산 |
+| `campaign` | 3 | 키트 설정 변환, 비공개 저장소 |
+
+```bash
+./gradlew test                                                # 전체 (모듈별 병렬, 바뀌지 않은 모듈은 빌드 캐시에서 가져온다)
+./gradlew :modules:app:test                                   # 아키텍처·보안·어댑터
+./gradlew :modules:iam:test --tests "패키지.클래스.메서드"
+```
+
+------|------------|-----------|
 | `app` | 6 | 인증 필터(헤더 위조·발급처·라우트), 경로 정책, **웹 표면 아키텍처**(internal 매핑 0개·관리자 `@Authorize`·`X-User-*` 헤더 금지·스키마 이름 중복), **모듈 경계**, 어댑터 계약 |
 | `common` | 7 | AOP(Bulkhead·Async MDC), MDC Filter, 입력 검증, PageResult |
 | `auth-contract` | 4 | MemberType, Interceptor / ArgumentResolver |
@@ -357,29 +476,36 @@ Prometheus, Tempo, Loki, Alloy, Grafana는 현재 Compose 구성에 포함하지
 
 ### 5. 프록시 뒤 클라이언트 IP
 
-- 지금 앱은 `X-Forwarded-For`를 신뢰하지 않는다(`forward-headers-strategy` 미설정). TLS 리버스 프록시를 앞에 둘 때 `server.tomcat.remoteip.internal-proxies`를 프록시 주소 하나로 좁혀 설정하고, 앱 8080은 호스트에 공개하지 않는다([배포 가이드](docs/infra/docker-compose-deployment.md))
+- `X-Forwarded-For`는 신뢰 프록시가 보낼 때만 반영한다(`forward-headers-strategy: native`, `internal-proxies: ${TRUSTED_PROXIES}`, 기본값은 루프백). 운영에서는 `TRUSTED_PROXIES`를 프록시 주소 하나로 좁히고, 앱 8080은 호스트에 공개하지 않는다([배포 가이드](docs/infra/docker-compose-deployment.md))
 
-### 6. CI/CD 파이프라인 미구성
+### 6. CI는 있고 CD는 없다
 
-- 로컬 + Docker Compose만 구성. `.gitlab-ci.yml` / `.github/workflows` 없음
+- GitHub Actions(`.github/workflows/ci.yml`)가 PR과 main push마다 `check`(lint + 전체 테스트)·실행 JAR·커버리지를 돌린다. PR에서 바뀐 경로에 따라 "확인: ..." 라벨을 붙여 사람이 봐야 하는 변경을 표시한다(`pr-label.yml`)
+- Docker 이미지 빌드와 배포는 파이프라인에 없다. CI 통과를 병합 조건으로 거는 브랜치 규칙도 없다
 
-### 7. AWS Aurora / Secrets Manager 통합 미적용
+### 7. 비밀값은 Secrets Manager, DB는 Aurora 미적용
 
-- `POSTGRES_PASSWORD`·`REDIS_PASSWORD` 등 시크릿이 환경변수(`.env`) 의존
+- 운영(`prod` 프로필)은 AWS Secrets Manager의 `bus/prod`를 시작할 때 읽는다(EC2 IAM 역할). 로컬과 compose는 `.env`를 쓴다
+- Aurora IAM 인증은 적용하지 않았다
 
 ### 8. 부하/내구성 테스트 도구 미포함
 
 - 동시성·Bulkhead 공유·VT 효과 검증용 도구(k6 / Gatling 등) 미설정
 - **권장**: 정류소 조회 폭주 중 예약 생성 시나리오를 k6 스크립트로 확보
 
+### 9. 외부 API 호출 보호 미적용
+
+- 서울 공공 API 호출에 timeout·재시도·서킷 브레이커가 없다. 지금은 관리자의 일괄 등록에서만 부르고 Redis 락으로 하나씩만 실행한다
+- **회수 시점**: 사용자 요청 경로에서 외부 API를 부르게 되면 연결·응답 timeout과 서킷 브레이커를 넣는다
+
 ---
 
 ## 로드맵(우선순위)
 
 1. **메모리 실측** — 유휴·일반 요청·정류소 일괄 등록 중 RSS와 `jcmd VM.flags`로 `mem_limit`·`-Xmx` 확정
-2. **GitHub Actions 1장** — build + test + docker build 검증을 PR 게이트로
+2. **CI 보강** — Docker 이미지 빌드 검증, `*PostgresIT`를 CI에서 실행, CI 통과를 병합 조건으로
 3. **TLS 리버스 프록시(Caddy)** — HTTPS, 프록시 신뢰 범위, 앱 8080 비공개
 4. **부하 시나리오(k6)** — 공유 Bulkhead 퍼밋 아래에서 조회·예약 혼합 부하
 5. **응답 불능 감시** — `restart: unless-stopped`는 프로세스 종료만 복구하므로 외부 업타임 모니터 + 알림
 6. **Testcontainers 전환** — H2 → PostgreSQL 18 (PostgreSQL 전용 기능 상시 검증)
-7. **AWS 시크릿 관리 PoC** — Secrets Manager + Aurora IAM 인증
+7. **Aurora IAM 인증** — Secrets Manager 연동은 적용됨
