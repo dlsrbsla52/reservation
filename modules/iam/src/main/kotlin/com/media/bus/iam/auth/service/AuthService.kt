@@ -5,6 +5,7 @@ import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.NoAuthenticationException
 import com.media.bus.common.result.Result
 import com.media.bus.common.result.type.CommonResult
+import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.iam.audit.AuditAction
@@ -204,7 +205,11 @@ class AuthService(
     }
 
     /** 로그인 상태에서 사용자가 직접 비밀번호를 변경한다. */
-    fun changePassword(memberId: String, request: PasswordChangeRequest) {
+    fun changePassword(
+        memberId: String,
+        request: PasswordChangeRequest,
+        memberType: MemberType = MemberType.MEMBER,
+    ) {
         val id = UUID.fromString(memberId)
         authRateLimiter.checkPassword(id)
         val credential = authMemberStore.findCredential(id)
