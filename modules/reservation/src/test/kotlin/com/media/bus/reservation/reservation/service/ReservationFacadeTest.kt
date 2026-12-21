@@ -54,7 +54,7 @@ class ReservationFacadeTest {
     private val slotNo = StopSlot.DEFAULT_NO
     private val principal = mockk<MemberPrincipal>().also { every { it.id } returns memberId }
 
-    private fun stopInfo(id: UUID) = StopInfo(id = id, stopId = "STOP-001", stopName = "강남역")
+    private fun stopInfo(id: UUID) = StopInfo(id = id, stopId = "STOP-001", stopName = "강남역", arsNo = "01234", bookable = true)
 
     private fun request(vararg stopIds: UUID) = CreateStopReservationRequest(
         stopId = linkedSetOf(*stopIds),
@@ -247,7 +247,7 @@ class ReservationFacadeTest {
         every { reservationService.getMyReservations(memberId, 0, 20) } returns
             PageResult(items = listOf(rawReservation()), totalCnt = 1, pageRows = 20, pageNum = 0)
         every { stopResolutionService.resolveStops(setOf(stopId)) } returns
-            mapOf(stopId to StopInfo(id = stopId, stopId = "STOP-001", stopName = "강남역"))
+            mapOf(stopId to StopInfo(id = stopId, stopId = "STOP-001", stopName = "강남역", arsNo = "01234", bookable = true))
 
         val result = reservationFacade.getMemberReservations(memberId, 0, 20)
 

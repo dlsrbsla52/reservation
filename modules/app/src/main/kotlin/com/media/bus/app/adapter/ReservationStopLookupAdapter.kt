@@ -28,6 +28,8 @@ class ReservationStopLookupAdapter(
         id = stop.id,
         stopId = stop.stopId,
         stopName = stop.stopName,
+        arsNo = stop.arsNo,
+        bookable = true,
         unitPrice = stop.unitPrice,
     )
 }

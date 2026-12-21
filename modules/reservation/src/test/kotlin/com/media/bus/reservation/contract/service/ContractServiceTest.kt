@@ -25,6 +25,8 @@ class ContractServiceTest {
         id = UUID.randomUUID(),
         stopId = "STOP-001",
         stopName = "강남역",
+        arsNo = "01234",
+        bookable = true,
     )
 
     private fun request(start: OffsetDateTime, end: OffsetDateTime) = CreateContractRequest(

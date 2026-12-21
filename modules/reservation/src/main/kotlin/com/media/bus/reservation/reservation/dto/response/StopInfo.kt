@@ -8,5 +8,7 @@ data class StopInfo(
     val id: UUID,
     val stopId: String,
     val stopName: String,
+    val arsNo: String?,
+    val bookable: Boolean,
     val unitPrice: BigDecimal? = null,
 )

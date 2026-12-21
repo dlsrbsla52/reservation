@@ -46,7 +46,7 @@ class ReservationServiceTest {
     private val service = ReservationService(reservationRepository, ReservationConsultationRepository(), contractService, holdProperties)
 
     private val memberId: UUID = UUID.randomUUID()
-    private val stop = StopInfo(id = UUID.randomUUID(), stopId = "100000012", stopName = "테스트정류소")
+    private val stop = StopInfo(id = UUID.randomUUID(), stopId = "100000012", stopName = "테스트정류소", arsNo = "01234", bookable = true)
     private val request = CreateStopReservationRequest(
         stopId = setOf(stop.id),
         consultationRequestedAt = OffsetDateTime.parse("2026-12-20T10:00:00+09:00"),

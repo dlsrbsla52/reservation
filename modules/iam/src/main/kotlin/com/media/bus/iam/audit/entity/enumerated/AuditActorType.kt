@@ -9,6 +9,7 @@ enum class AuditActorType(
 ) : BaseEnum {
     MEMBER("일반 회원"),
     ADMIN("관리자"),
+    PARTNER("파트너"),
     SYSTEM("시스템"),
     ANONYMOUS("미인증"),
     ;

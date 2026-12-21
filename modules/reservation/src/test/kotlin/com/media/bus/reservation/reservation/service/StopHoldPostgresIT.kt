@@ -82,7 +82,7 @@ class StopHoldPostgresIT {
         holdProperties = HoldProperties(duration = holdDuration, maxActivePerMember = maxActivePerMember),
     )
 
-    private fun stop() = StopInfo(id = UUID.randomUUID(), stopId = "IT-STOP", stopName = "통합테스트 정류소")
+    private fun stop() = StopInfo(id = UUID.randomUUID(), stopId = "IT-STOP", stopName = "통합테스트 정류소", arsNo = "01234", bookable = true)
 
     private fun reservationRequest(stop: StopInfo) = CreateStopReservationRequest(
         stopId = setOf(stop.id),

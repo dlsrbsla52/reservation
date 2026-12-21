@@ -24,6 +24,9 @@ enum class ReservationResult(
     STOP_NOT_FOUND("R0012", "요청한 정류소를 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
     STOP_ID_BLANK("R0013", "stopId 에 빈 값이 있습니다."),
     RESERVATION_IN_PROGRESS("R0014", "다른 예약 요청을 처리하고 있습니다. 잠시 후 다시 시도해주세요.", HttpStatus.CONFLICT),
+    STOP_NOT_BOOKABLE("R0015", "부킹할 수 없는 정류장입니다.", HttpStatus.CONFLICT),
+    STOP_ALREADY_BOOKED("R0016", "이미 부킹된 정류장입니다.", HttpStatus.CONFLICT),
+    BOOKING_NOT_FOUND("R0017", "부킹을 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
     ;
 
     override fun httpStatus(): HttpStatus = httpStatus
