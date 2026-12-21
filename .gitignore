@@ -42,3 +42,8 @@ out/
 .env.*
 !.env.example
 HTTP/env/http-client.private.env.json
+
+### 업무 자료 (정류장 등급·판매 목록. 관리자 화면에서 올린다) ###
+*.xlsx
+*.xls
+*.tsv
