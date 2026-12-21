@@ -17,6 +17,7 @@ enum class StopType(
     CENTER_LANE("중앙차로"),
     GENERAL_LANE("일반차로"),
     HANGANG_DOCK("한강선착장"),
+    UNCLASSIFIED("미분류"),
     ;
 
     companion object {
