@@ -1,0 +1,104 @@
+package com.media.bus.iam.port.dto.booking
+
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.util.*
+
+/** 파트너 부킹 신청 (`ReservationPartnerPort` 입력) */
+data class PartnerBookingCreateCommand(
+    val agencyId: UUID,
+    val requesterId: UUID,
+    val stopIds: List<UUID>,
+    val desiredStartDate: LocalDate,
+    val advertiserName: String?,
+    val memo: String?,
+)
+
+/** 신청 결과 (`ReservationPartnerPort` 응답). results는 요청 순서다 */
+data class PartnerBookingCreateInfo(
+    val bookingGroupId: UUID,
+    val results: List<PartnerBookingCreateResult>,
+)
+
+/** 정류장 하나의 신청 결과 */
+data class PartnerBookingCreateResult(
+    val stopId: UUID,
+    val success: Boolean,
+    val bookingId: UUID?,
+    val holdExpiresAt: OffsetDateTime?,
+    val errorCode: String?,
+    val message: String?,
+)
+
+/** 희망 시작일 기준의 정류장 상태. state는 AVAILABLE | BOOKED | OURS이고 booking은 OURS일 때만 있다 */
+data class StopSlotStateInfo(
+    val state: String,
+    val booking: PartnerStopBooking?,
+)
+
+/** 우리 회사가 잡은 부킹의 요약 */
+data class PartnerStopBooking(
+    val bookingId: UUID,
+    val status: String,
+    val holdExpiresAt: OffsetDateTime,
+)
+
+/** 현황판의 한 줄. 다른 값을 더하지 않는다 */
+data class BookingBoardStop(
+    val stopId: UUID,
+    val arsNo: String?,
+    val stopName: String,
+    val ours: Boolean,
+)
+
+/** 파트너 부킹. 회사와 직원의 이름은 iam이 채운다 */
+data class PartnerBookingInfo(
+    val bookingId: UUID,
+    val bookingGroupId: UUID,
+    val agencyId: UUID,
+    val requesterId: UUID,
+    val stopId: UUID,
+    val arsNo: String?,
+    val stopName: String,
+    val status: String,
+    val desiredStartDate: LocalDate,
+    val advertiserName: String?,
+    val memo: String?,
+    val createdAt: OffsetDateTime,
+    val holdExpiresAt: OffsetDateTime?,
+    val decisionReason: String?,
+)
+
+/** 부킹 이력의 한 줄 */
+data class BookingHistoryInfo(
+    val action: String,
+    val fromStatus: String?,
+    val toStatus: String,
+    val reason: String?,
+    val holdExpiresAt: OffsetDateTime?,
+    val actorType: String,
+    val actorId: UUID?,
+    val createdAt: OffsetDateTime,
+)
+
+/** 부킹 상세 */
+data class PartnerBookingDetailInfo(
+    val booking: PartnerBookingInfo,
+    val history: List<BookingHistoryInfo>,
+)
+
+/** 회사의 동시 부킹 한도와 지금 쓰는 수 */
+data class BookingQuotaInfo(
+    val limit: Int,
+    val used: Long,
+)
+
+/** 부킹 관리 검색 조건 (`PartnerBookingAdminPort` 입력). status는 부킹 상태 이름이다 */
+data class PartnerBookingSearch(
+    val status: String?,
+    val agencyId: UUID?,
+    val bookingGroupId: UUID?,
+    val keyword: String?,
+    val createdFrom: LocalDate?,
+    val createdTo: LocalDate?,
+)

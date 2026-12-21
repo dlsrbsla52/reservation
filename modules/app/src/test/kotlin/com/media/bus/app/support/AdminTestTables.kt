@@ -9,12 +9,17 @@ import com.media.bus.iam.auth.entity.PermissionTable
 import com.media.bus.iam.auth.entity.RolePermissionTable
 import com.media.bus.iam.auth.entity.RoleTable
 import com.media.bus.iam.member.entity.MemberTable
+import com.media.bus.iam.partner.entity.SalesAgencyMemberTable
 import com.media.bus.iam.sales.entity.CommissionPremiumDistrictTable
 import com.media.bus.iam.sales.entity.CommissionPremiumDistrictVersionTable
 import com.media.bus.iam.sales.entity.CommissionRateTableTable
 import com.media.bus.iam.sales.entity.SalesAgencyRateTable
 import com.media.bus.iam.sales.entity.SalesAgencyTable
 import com.media.bus.iam.sales.entity.SellerTypePeriodTable
+import com.media.bus.iam.sales.zone.entity.SalesZoneDistrictTable
+import com.media.bus.iam.sales.zone.entity.SalesZoneTable
+import com.media.bus.reservation.booking.entity.BookingLockTable
+import com.media.bus.reservation.booking.entity.ReservationHistoryTable
 import com.media.bus.reservation.contract.entity.ContractDetailTable
 import com.media.bus.reservation.contract.entity.ContractPricingDiscountTierTable
 import com.media.bus.reservation.contract.entity.ContractPricingPlanRuleTable
@@ -24,6 +29,9 @@ import com.media.bus.reservation.reservation.entity.ReservationConsultationTable
 import com.media.bus.reservation.reservation.entity.ReservationTable
 import com.media.bus.stop.entity.StopPriceTable
 import com.media.bus.stop.entity.StopTable
+import com.media.bus.stop.grade.entity.GradeTableTable
+import com.media.bus.stop.grade.entity.ManagedStopTable
+import com.media.bus.stop.grade.entity.StopGradeTable
 import org.jetbrains.exposed.v1.jdbc.SchemaUtils
 import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
 
@@ -56,5 +64,13 @@ fun createAdminTestTables() {
         CommissionPremiumDistrictVersionTable,
         CommissionPremiumDistrictTable,
         SalesAgencyRateTable,
+        SalesAgencyMemberTable,
+        SalesZoneTable,
+        SalesZoneDistrictTable,
+        ManagedStopTable,
+        GradeTableTable,
+        StopGradeTable,
+        BookingLockTable,
+        ReservationHistoryTable,
     )
 }
