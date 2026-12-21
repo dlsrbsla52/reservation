@@ -14,6 +14,7 @@ data class StopBoundsCriteria(
     val neLng: BigDecimal,
     val limit: Int,
     val stopsType: StopType? = null,
+    val bookableOnly: Boolean = false,
 ) {
 
     companion object {
@@ -30,6 +31,7 @@ data class StopBoundsCriteria(
             neLng: String,
             limit: Int?,
             stopsType: String? = null,
+            bookableOnly: Boolean = false,
         ): StopBoundsCriteria {
             val parsedSwLat = Coordinate.parseLatitude(swLat)
             val parsedSwLng = Coordinate.parseLongitude(swLng)
@@ -51,6 +53,7 @@ data class StopBoundsCriteria(
                 neLng = parsedNeLng,
                 limit = (limit?.takeIf { it > 0 } ?: DEFAULT_LIMIT).coerceAtMost(MAX_LIMIT),
                 stopsType = StopType.parseFilter(stopsType),
+                bookableOnly = bookableOnly,
             )
         }
     }

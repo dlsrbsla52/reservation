@@ -134,6 +134,16 @@ class IamStopAdminAdapter(
         return callProvider { regionService.findByCodes(codes).map(::toRegionInfo) }
     }
 
+    override fun getBookableStopPage(
+        keyword: String?,
+        page: Int,
+        size: Int,
+    ): PageResult<BookableStopInfo> = TODO()
+
+    override fun getManagedStopInfos(stopIds: Collection<UUID>): Map<UUID, ManagedStopInfo> = TODO()
+
+    override fun getRegionChains(stopIds: Collection<UUID>): Map<UUID, List<String>> = TODO()
+
     private fun search(criteria: StopSearchCriteria): List<StopInfo> =
         callProvider { stopService.getBusStop(criteria).map(::toStopInfo) }
 

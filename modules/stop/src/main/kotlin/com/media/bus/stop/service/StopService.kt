@@ -63,6 +63,7 @@ class StopService(
         size: Int,
         keyword: String?,
         stopsType: String? = null,
+        bookableOnly: Boolean = false,
     ): PageResult<BusStopResponse> {
         if (page < 0 || size !in 1..100 || (keyword?.length ?: 0) > 200) {
             throw BusinessException(StopResult.INVALID_PAGE_REQUEST)
