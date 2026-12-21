@@ -4,6 +4,7 @@ import com.media.bus.stop.entity.StopEntity
 import com.media.bus.stop.entity.StopTable
 import com.media.bus.stop.entity.enums.StopType
 import org.jetbrains.exposed.v1.core.*
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
@@ -44,6 +45,15 @@ class StopRepository {
         return StopEntity.find { StopTable.id inList pks.toList() }.toList()
     }
 
+    /** 정류장 ID들 가운데 DB에 있는 것의 PK·번호·이름을 한 번에 읽는다. ID마다 묻지 않고 묶음으로 조회한다. */
+    @Transactional(readOnly = true)
+    fun findKeysByStopIds(stopIds: Collection<String>): Map<String, StopKey> =
+        stopIds.distinct().chunked(LOOKUP_CHUNK).flatMap { chunk ->
+            StopTable.select(StopTable.id, StopTable.stopId, StopTable.arsNo, StopTable.stopName)
+                .where { StopTable.stopId inList chunk }
+                .map { StopKey(it[StopTable.id].value, it[StopTable.stopId], it[StopTable.arsNo], it[StopTable.stopName]) }
+        }.associateBy { it.stopId }
+
     /** 목록 조회 술어를 한 곳에서 만든다. */
     private fun listPredicate(keyword: String?, stopsType: StopType?): Op<Boolean> {
         val conditions = mutableListOf<Op<Boolean>>()
@@ -79,9 +89,18 @@ class StopRepository {
     companion object {
 
         const val MAX_NAME_RESULTS = 100
+        private const val LOOKUP_CHUNK = 1_000
 
         /** PostgreSQL의 기본 LIKE 이스케이프 문자부터 처리하여 리터럴 접두·부분 검색을 보장한다. */
         internal fun escapeLike(value: String): String =
             value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     }
 }
+
+/** 정류소의 키 칸(PK, 정류장 ID, 정류장 번호, 이름) */
+data class StopKey(
+    val id: UUID,
+    val stopId: String,
+    val arsNo: String?,
+    val stopName: String,
+)
