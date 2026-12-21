@@ -7,7 +7,7 @@ import com.media.bus.contract.entity.member.MemberType
  * ## 로그인한 사이트
  *
  * 같은 브라우저에서 일반 사이트와 관리자 사이트에 따로 로그인할 수 있으므로, 세션마다 어느 사이트의 로그인인지 남긴다.
- * - 관리자 계정은 관리자 사이트에서만, 그 밖의 계정은 일반 사이트에서만 로그인한다([accepts]).
+ * - 관리자와 파트너 계정은 관리자 사이트에서만, 그 밖의 계정은 일반 사이트에서만 로그인한다([accepts]).
  * - `/api/v1/admin` 하위 경로는 관리자 사이트 세션만 받는다.
  *
  * 클라이언트는 [HEADER] 헤더에 [headerValue]를 담아 어느 세션을 쓸지 알린다.
@@ -24,7 +24,7 @@ enum class LoginSite(
     ;
 
     /** 이 사이트에 로그인할 수 있는 회원 유형인지 확인한다. */
-    fun accepts(memberType: MemberType): Boolean = memberType.isAdmin == (this == ADMIN)
+    fun accepts(memberType: MemberType): Boolean = (memberType.isAdmin || memberType.isPartner) == (this == ADMIN)
 
     companion object {
 

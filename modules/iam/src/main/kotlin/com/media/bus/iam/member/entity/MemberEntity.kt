@@ -88,6 +88,13 @@ class MemberEntity(
         passwordChangeRequired = false
     }
 
+    /** 관리자가 다시 발급한 비밀번호로 바꾸고, 다음 로그인 때 변경을 강제한다 */
+    fun reissuePassword(encodedPassword: String) {
+        password = encodedPassword
+        passwordRevision = UUID.randomUUID()
+        passwordChangeRequired = true
+    }
+
     /** 계정 정지 해제 — SUSPENDED → ACTIVE */
     fun unsuspend() {
         status = MemberStatus.ACTIVE

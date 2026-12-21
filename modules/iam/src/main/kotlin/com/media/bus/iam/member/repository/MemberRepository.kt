@@ -54,6 +54,16 @@ class MemberRepository {
             .firstOrNull()
             ?.let { MemberEntity.wrapRow(it) }
 
+    /** 회원을 한 번에 읽는다. 없는 회원은 빠진다 */
+    fun findAllByIds(ids: Collection<UUID>): List<MemberEntity> =
+        if (ids.isEmpty()) emptyList() else MemberEntity.find { MemberTable.id inList ids }.toList()
+
+    /** 회원 이름을 한 번에 읽는다. 없는 회원은 빠진다 */
+    fun findNamesByIds(ids: Collection<UUID>): Map<UUID, String> =
+        MemberTable.selectAll()
+            .where { MemberTable.id inList ids }
+            .associate { it[MemberTable.id].value to it[MemberTable.memberName] }
+
     /** 전체 회원 수 조회 */
     fun count(): Long = MemberTable.selectAll().count()
 

@@ -15,6 +15,7 @@ import com.media.bus.common.entity.common.BaseEnum
  * - ADMIN_USER      : 관리회원 일반
  * - ADMIN_MASTER    : 관리회원 마스터
  * - ADMIN_DEVELOPER : 관리회원 개발자
+ * - PARTNER         : 파트너 회사 직원. 관리자 사이트에 로그인하지만 관리자는 아니다([isAdmin]은 false)
  */
 @Suppress("unused")
 enum class MemberType(
@@ -26,6 +27,7 @@ enum class MemberType(
     ADMIN_USER("관리회원 일반 유저", MemberCategory.ADMIN),
     ADMIN_MASTER("관리회원 마스터(대부분의 권한을 가지고 있음)", MemberCategory.ADMIN),
     ADMIN_DEVELOPER("관리회원 개발자", MemberCategory.ADMIN),
+    PARTNER("파트너", MemberCategory.PARTNER),
     ;
 
     /** ADMIN 카테고리 여부 */
@@ -36,6 +38,9 @@ enum class MemberType(
 
     /** BUSINESS 카테고리 여부 */
     val isBusiness: Boolean get() = category == MemberCategory.BUSINESS
+
+    /** PARTNER 카테고리 여부 */
+    val isPartner: Boolean get() = category == MemberCategory.PARTNER
 
     companion object {
 

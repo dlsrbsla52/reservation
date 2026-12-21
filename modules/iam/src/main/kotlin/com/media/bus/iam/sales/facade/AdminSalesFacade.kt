@@ -4,6 +4,8 @@ import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.iam.audit.AuditAction
 import com.media.bus.iam.audit.AuditTargetType
 import com.media.bus.iam.audit.service.AuditLogService
+import com.media.bus.iam.auth.session.LoginSessionService
+import com.media.bus.iam.partner.service.PartnerAccountService
 import com.media.bus.iam.sales.dto.*
 import com.media.bus.iam.sales.entity.enums.SalesAgencyStatus
 import com.media.bus.iam.sales.service.SalesAgencyService
@@ -20,6 +22,8 @@ class AdminSalesFacade(
     private val sellerTypeService: SellerTypeService,
     private val auditLogService: AuditLogService,
     private val salesCalendar: SalesCalendar,
+    private val partnerAccountService: PartnerAccountService,
+    private val loginSessionService: LoginSessionService,
 ) {
 
     fun findAgencies(status: SalesAgencyStatus?): List<SalesAgencyResponse> = salesAgencyService.findAll(status)
@@ -43,6 +47,11 @@ class AdminSalesFacade(
         request: UpdateSalesAgencyRequest,
     ): SalesAgencyResponse {
         val change = salesAgencyService.update(agencyId, request.name, request.status, adminId)
+
+        if (change.after.status == SalesAgencyStatus.INACTIVE && change.before?.status != SalesAgencyStatus.INACTIVE) {
+            partnerAccountService.findMemberIds(agencyId).forEach(loginSessionService::endAll)
+        }
+
         auditLogService.adminChange(
             adminId,
             AuditAction.SALES_AGENCY_CHANGE,

@@ -5,6 +5,7 @@ import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.NoAuthenticationException
 import com.media.bus.common.result.Result
 import com.media.bus.common.result.type.CommonResult
+import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.iam.audit.AuditAction
@@ -204,19 +205,23 @@ class AuthService(
     }
 
     /** 로그인 상태에서 사용자가 직접 비밀번호를 변경한다. */
-    fun changePassword(memberId: String, request: PasswordChangeRequest) {
+    fun changePassword(
+        memberId: String,
+        request: PasswordChangeRequest,
+        memberType: MemberType = MemberType.MEMBER,
+    ) {
         val id = UUID.fromString(memberId)
         authRateLimiter.checkPassword(id)
         val credential = authMemberStore.findCredential(id)
             ?: throw BaseException(AuthResult.MEMBER_NOT_FOUND)
 
         if (!passwordVerifier.matches(request.currentPassword, credential.passwordHash)) {
-            auditPasswordChangeFailure(credential.memberId, "CURRENT_PASSWORD_MISMATCH")
+            auditPasswordChangeFailure(credential.memberId, memberType, "CURRENT_PASSWORD_MISMATCH")
             throw NoAuthenticationException(AuthResult.CURRENT_PASSWORD_MISMATCH)
         }
 
         if (request.newPassword == request.currentPassword) {
-            auditPasswordChangeFailure(credential.memberId, "SAME_AS_CURRENT")
+            auditPasswordChangeFailure(credential.memberId, memberType, "SAME_AS_CURRENT")
             throw BusinessException(AuthResult.NEW_PASSWORD_SAME_AS_CURRENT)
         }
 
@@ -227,16 +232,20 @@ class AuthService(
         log.info("[AuthService.changePassword] 비밀번호 변경 완료. memberId={}", memberId)
         auditLogService.success(
             actorId = credential.memberId,
-            actorType = AuditActorType.MEMBER,
+            actorType = AuditActorType.of(memberType),
             action = AuditAction.PASSWORD_CHANGE,
             targetType = AuditTargetType.MEMBER,
             targetId = memberId,
         )
     }
 
-    private fun auditPasswordChangeFailure(memberId: UUID, reason: String) = auditLogService.failure(
+    private fun auditPasswordChangeFailure(
+        memberId: UUID,
+        memberType: MemberType,
+        reason: String,
+    ) = auditLogService.failure(
         actorId = memberId,
-        actorType = AuditActorType.MEMBER,
+        actorType = AuditActorType.of(memberType),
         action = AuditAction.PASSWORD_CHANGE,
         targetType = AuditTargetType.MEMBER,
         targetId = memberId.toString(),
@@ -273,7 +282,7 @@ class AuthService(
         log.info("[AuthService.reactivate] 계정 재활성화 완료. memberId={}", principal.id)
         auditLogService.success(
             actorId = principal.id,
-            actorType = if (principal.memberType.isAdmin) AuditActorType.ADMIN else AuditActorType.MEMBER,
+            actorType = AuditActorType.of(principal.memberType),
             action = AuditAction.MEMBER_REACTIVATE,
             targetType = AuditTargetType.MEMBER,
             targetId = principal.id.toString(),
