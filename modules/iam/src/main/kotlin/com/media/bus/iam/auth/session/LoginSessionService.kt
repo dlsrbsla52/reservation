@@ -1,6 +1,5 @@
 package com.media.bus.iam.auth.session
 
-import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.iam.audit.AuditAction
@@ -60,7 +59,7 @@ class LoginSessionService(
         )
         auditLogService.success(
             actorId = principal.id,
-            actorType = actorTypeOf(principal.memberType),
+            actorType = AuditActorType.of(principal.memberType),
             action = AuditAction.LOGIN,
             targetType = AuditTargetType.MEMBER,
             targetId = principal.id.toString(),
@@ -111,7 +110,7 @@ class LoginSessionService(
         log.info("[LoginSessionService.end] 로그아웃. memberId={}, sessionId={}", member.id, displayId)
         auditLogService.success(
             actorId = member.id,
-            actorType = actorTypeOf(member.memberType),
+            actorType = AuditActorType.of(member.memberType),
             action = AuditAction.LOGOUT,
             targetType = AuditTargetType.SESSION,
             targetId = displayId,
@@ -133,7 +132,7 @@ class LoginSessionService(
         log.info("[LoginSessionService.revoke] 세션 로그아웃. memberId={}, sessionId={}, revoked={}", member.id, displayId, targets.size)
         auditLogService.success(
             actorId = member.id,
-            actorType = actorTypeOf(member.memberType),
+            actorType = AuditActorType.of(member.memberType),
             action = AuditAction.SESSION_REVOKE,
             targetType = AuditTargetType.SESSION,
             targetId = displayId,
@@ -154,7 +153,7 @@ class LoginSessionService(
         )
         auditLogService.success(
             actorId = member.id,
-            actorType = actorTypeOf(member.memberType),
+            actorType = AuditActorType.of(member.memberType),
             action = AuditAction.SESSION_REVOKE_OTHERS,
             targetType = AuditTargetType.SESSION,
             detail = """{"revokedCount":${others.size},"currentSessionId":"$currentId"}""",
@@ -186,9 +185,6 @@ class LoginSessionService(
         request.getSession(false)?.let(::loginOf)?.displayId
 
     private fun loginOf(session: HttpSession): LoginSession? = LoginSession.from(session::getAttribute)
-
-    private fun actorTypeOf(memberType: MemberType): AuditActorType =
-        if (memberType.isAdmin) AuditActorType.ADMIN else AuditActorType.MEMBER
 
     /** 세션 저장소에서 읽은 로그인 세션 */
     private data class MemberSession(

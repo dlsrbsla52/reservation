@@ -106,6 +106,24 @@ class SessionAuthenticationFilter(
             return
         }
 
+        val partnerRuleKept = if (principal.memberType.isPartner) {
+            ApiPathPolicy.isAllowedForPartner(method, path)
+        } else {
+            !ApiPathPolicy.isPartner(path)
+        }
+
+        if (!partnerRuleKept) {
+            log.warn(
+                "[SessionAuthenticationFilter] 파트너 접근 규칙 위반 차단. memberId={}, memberType={}, path={}",
+                principal.id,
+                principal.memberType,
+                path,
+            )
+            errorResponseWriter.write(request, response, HttpStatus.FORBIDDEN, CommonResult.AUTHORIZATION_FAIL)
+
+            return
+        }
+
         if (principal.passwordChangeRequired && !ApiPathPolicy.isAllowedBeforePasswordChange(method, path)) {
             errorResponseWriter.write(request, response, HttpStatus.FORBIDDEN, AuthResult.PASSWORD_CHANGE_REQUIRED)
 

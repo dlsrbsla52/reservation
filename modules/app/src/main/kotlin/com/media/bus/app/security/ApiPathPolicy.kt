@@ -9,6 +9,7 @@ object ApiPathPolicy {
         "/api/v1/auth",
         "/api/v1/member",
         "/api/v1/admin",
+        "/api/v1/partner",
         "/api/v1/stop",
         "/api/v1/reservation",
         "/api/v1/contract",
@@ -53,6 +54,9 @@ object ApiPathPolicy {
 
     private const val ADMIN_PREFIX = "/api/v1/admin"
     private const val ADMIN_AUTH_PREFIX = "/api/v1/auth/admin"
+    private const val PARTNER_PREFIX = "/api/v1/partner"
+    private const val AUTH_PREFIX = "/api/v1/auth"
+    private const val MY_INFO_ENDPOINT = "GET /api/v1/member/me"
 
     fun isRoutable(path: String, exposeApiDocs: Boolean): Boolean =
         ROUTED_PREFIXES.any { matchesPrefix(path, it) } || (exposeApiDocs && isApiDoc(path))
@@ -63,6 +67,12 @@ object ApiPathPolicy {
     fun isPublic(method: String, path: String): Boolean = "$method $path" in PUBLIC_ENDPOINTS
 
     fun isAdmin(path: String): Boolean = matchesPrefix(path, ADMIN_PREFIX)
+
+    fun isPartner(path: String): Boolean = matchesPrefix(path, PARTNER_PREFIX)
+
+    /** 파트너가 부를 수 있는 API인지 확인한다. 여기에 없는 경로는 새로 생겨도 막힌다. */
+    fun isAllowedForPartner(method: String, path: String): Boolean =
+        isPartner(path) || matchesPrefix(path, AUTH_PREFIX) || "$method $path" == MY_INFO_ENDPOINT
 
     /** 비밀번호를 바꿔야 하는 회원도 부를 수 있는 API인지 확인한다. */
     fun isAllowedBeforePasswordChange(method: String, path: String): Boolean = "$method $path" in BEFORE_PASSWORD_CHANGE_ENDPOINTS
@@ -80,7 +90,7 @@ object ApiPathPolicy {
         path: String,
         site: LoginSite,
     ): Boolean = when {
-        isAdmin(path) || matchesPrefix(path, ADMIN_AUTH_PREFIX) -> site == LoginSite.ADMIN
+        isAdmin(path) || isPartner(path) || matchesPrefix(path, ADMIN_AUTH_PREFIX) -> site == LoginSite.ADMIN
         startsSession(method, path) -> site == LoginSite.USER
         else -> true
     }

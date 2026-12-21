@@ -98,7 +98,7 @@ class AuthController(
     @Operation(summary = "비밀번호 변경", description = "로그인된 사용자가 현재 비밀번호 확인 후 새 비밀번호로 변경합니다.")
     @PostMapping("/password/change")
     fun changePassword(@CurrentMember member: MemberPrincipal, @RequestBody @Valid request: PasswordChangeRequest): ApiResponse<Unit?> {
-        authService.changePassword(member.id.toString(), request)
+        authService.changePassword(member.id.toString(), request, member.memberType)
 
         return ApiResponse.successWithMessage("비밀번호가 변경되었습니다. 새 비밀번호로 다시 로그인해주세요.")
     }
