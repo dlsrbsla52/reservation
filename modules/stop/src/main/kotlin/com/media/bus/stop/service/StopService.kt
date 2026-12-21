@@ -73,8 +73,8 @@ class StopService(
         val type = StopType.parseFilter(stopsType)
 
         return PageResult(
-            items = withUnitPrice(stopRepository.findListPaged(kw, type, page, size)),
-            totalCnt = stopRepository.countList(kw, type),
+            items = withUnitPrice(stopRepository.findListPaged(kw, type, page, size, bookableOnly)),
+            totalCnt = stopRepository.countList(kw, type, bookableOnly),
             pageRows = size,
             pageNum = page,
         )

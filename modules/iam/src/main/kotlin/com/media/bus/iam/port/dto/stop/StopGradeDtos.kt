@@ -52,7 +52,7 @@ data class GradeTableRow(
 )
 
 /** 등급표 줄 올리기 결과 */
-data class GradeAppendResponse(
+data class GradeTableRowsResponse(
     val receivedCount: Int,
     val rowCount: Int,
 )

@@ -2,6 +2,7 @@ package com.media.bus.app
 
 import com.media.bus.app.adapter.IamReservationAdminAdapter
 import com.media.bus.app.adapter.IamStopAdminAdapter
+import com.media.bus.app.adapter.IamStopGradeAdminAdapter
 import com.media.bus.app.adapter.ReservationMemberLookupAdapter
 import com.media.bus.app.adapter.ReservationStopLookupAdapter
 import com.media.bus.app.security.ApiPathPolicy
@@ -13,6 +14,7 @@ import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.iam.port.ReservationAdminPort
 import com.media.bus.iam.port.StopAdminPort
+import com.media.bus.iam.port.StopGradeAdminPort
 import com.media.bus.reservation.contract.port.MemberLookupPort
 import com.media.bus.reservation.reservation.port.StopLookupPort
 import org.assertj.core.api.Assertions.assertThat
@@ -101,6 +103,7 @@ class BusApplicationContextTest {
         assertThat(context.getBean(StopLookupPort::class.java)).isInstanceOf(ReservationStopLookupAdapter::class.java)
         assertThat(context.getBean(MemberLookupPort::class.java)).isInstanceOf(ReservationMemberLookupAdapter::class.java)
         assertThat(context.getBean(StopAdminPort::class.java)).isInstanceOf(IamStopAdminAdapter::class.java)
+        assertThat(context.getBean(StopGradeAdminPort::class.java)).isInstanceOf(IamStopGradeAdminAdapter::class.java)
         assertThat(context.getBean(ReservationAdminPort::class.java)).isInstanceOf(IamReservationAdminAdapter::class.java)
     }
 

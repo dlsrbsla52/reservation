@@ -1,5 +1,6 @@
 package com.media.bus.stop.grade.service
 
+import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.stop.grade.dto.BookableStopView
 import com.media.bus.stop.grade.dto.GradeCandidate
@@ -12,6 +13,7 @@ import com.media.bus.stop.grade.repository.ManagedStopPage
 import com.media.bus.stop.grade.repository.ManagedStopRepository
 import com.media.bus.stop.region.entity.RegionEntity
 import com.media.bus.stop.region.repository.RegionRepository
+import com.media.bus.stop.result.StopResult
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.*
@@ -31,6 +33,7 @@ class ManagedStopQueryService(
         page: Int,
         size: Int,
     ): PageResult<ManagedStopView> {
+        requireValidPage(keyword, page, size)
         val result = managedStopRepository.findPage(gradeTableRepository.findCurrentId(), normalize(keyword), grade?.name, page, size)
         val regionNames = regionNames(result.items.mapNotNull { it.regionCode })
 
@@ -54,6 +57,7 @@ class ManagedStopQueryService(
         page: Int,
         size: Int,
     ): PageResult<BookableStopView> {
+        requireValidPage(keyword, page, size)
         val currentId = gradeTableRepository.findCurrentId() ?: return PageResult(emptyList(), 0L, size, page)
 
         return page(managedStopRepository.findBookablePage(currentId, normalize(keyword), page, size), page, size).map {
@@ -106,6 +110,16 @@ class ManagedStopQueryService(
         }
     }
 
+    private fun requireValidPage(
+        keyword: String?,
+        page: Int,
+        size: Int,
+    ) {
+        if (page < 0 || size !in 1..MAX_PAGE_SIZE || (keyword?.length ?: 0) > MAX_KEYWORD_LENGTH) {
+            throw BusinessException(StopResult.INVALID_PAGE_REQUEST)
+        }
+    }
+
     private fun page(
         result: ManagedStopPage,
         page: Int,
@@ -136,5 +150,11 @@ class ManagedStopQueryService(
         }
 
         return loaded
+    }
+
+    private companion object {
+
+        const val MAX_PAGE_SIZE = 100
+        const val MAX_KEYWORD_LENGTH = 200
     }
 }

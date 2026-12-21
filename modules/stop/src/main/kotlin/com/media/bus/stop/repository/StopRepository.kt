@@ -3,6 +3,7 @@ package com.media.bus.stop.repository
 import com.media.bus.stop.entity.StopEntity
 import com.media.bus.stop.entity.StopTable
 import com.media.bus.stop.entity.enums.StopType
+import com.media.bus.stop.grade.repository.bookableStopPredicate
 import org.jetbrains.exposed.v1.core.*
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -55,21 +56,30 @@ class StopRepository {
         }.associateBy { it.stopId }
 
     /** 목록 조회 술어를 한 곳에서 만든다. */
-    private fun listPredicate(keyword: String?, stopsType: StopType?): Op<Boolean> {
+    private fun listPredicate(
+        keyword: String?,
+        stopsType: StopType?,
+        bookableOnly: Boolean,
+    ): Op<Boolean> {
         val conditions = mutableListOf<Op<Boolean>>()
         keyword?.let {
             val pattern = "%${escapeLike(it)}%"
             conditions += (StopTable.stopName like pattern) or (StopTable.stopId like pattern) or (StopTable.arsNo like pattern)
         }
         stopsType?.let { conditions += StopTable.stopsType eq it }
+        if (bookableOnly) conditions += bookableStopPredicate()
 
         return conditions.reduceOrNull { acc, op -> acc and op } ?: Op.TRUE
     }
 
     /** 목록 조건에 맞는 정류소 수. [findListPaged] 와 동일한 술어를 쓴다. */
     @Transactional(readOnly = true)
-    fun countList(keyword: String?, stopsType: StopType?): Long =
-        StopTable.selectAll().where { listPredicate(keyword, stopsType) }.count()
+    fun countList(
+        keyword: String?,
+        stopsType: StopType?,
+        bookableOnly: Boolean = false,
+    ): Long =
+        StopTable.selectAll().where { listPredicate(keyword, stopsType, bookableOnly) }.count()
 
     /** 목록 조건에 맞는 정류소를 페이지네이션으로 조회 (이름 오름차순). */
     @Transactional(readOnly = true)
@@ -78,9 +88,10 @@ class StopRepository {
         stopsType: StopType?,
         page: Int,
         size: Int,
+        bookableOnly: Boolean = false,
     ): List<StopEntity> =
         StopTable.selectAll()
-            .where { listPredicate(keyword, stopsType) }
+            .where { listPredicate(keyword, stopsType, bookableOnly) }
             .orderBy(StopTable.stopName to SortOrder.ASC)
             .limit(size)
             .offset((page.toLong()) * size)

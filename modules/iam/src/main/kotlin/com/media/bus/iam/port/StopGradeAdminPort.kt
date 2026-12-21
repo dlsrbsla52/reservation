@@ -22,7 +22,7 @@ interface StopGradeAdminPort {
     ): GradeTable
 
     /** 등급표 줄을 저장한다. 없으면 404(S0023), DRAFT가 아니면 409(S0024). */
-    fun appendGradeRows(tableId: UUID, rows: List<GradeTableRow>): GradeAppendResponse
+    fun appendGradeRows(tableId: UUID, rows: List<GradeTableRow>): GradeTableRowsResponse
 
     fun getGradeReport(tableId: UUID): GradeReport
 
