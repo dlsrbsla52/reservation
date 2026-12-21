@@ -2,6 +2,7 @@ package com.media.bus.reservation.reservation.service
 
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.result.Result
+import com.media.bus.reservation.booking.lock.BookingLockRepository
 import com.media.bus.reservation.contract.service.ContractService
 import com.media.bus.reservation.reservation.dto.request.CreateStopReservationRequest
 import com.media.bus.reservation.reservation.dto.response.StopInfo
@@ -43,7 +44,13 @@ class ReservationServiceTest {
     private val reservationRepository = mockk<ReservationRepository>()
     private val contractService = mockk<ContractService>()
     private val holdProperties = HoldProperties(duration = Duration.ofDays(7), maxActivePerMember = 2, expiryBatchSize = 10)
-    private val service = ReservationService(reservationRepository, ReservationConsultationRepository(), contractService, holdProperties)
+    private val service = ReservationService(
+        reservationRepository,
+        ReservationConsultationRepository(),
+        contractService,
+        holdProperties,
+        mockk<BookingLockRepository>(relaxUnitFun = true),
+    )
 
     private val memberId: UUID = UUID.randomUUID()
     private val stop = StopInfo(id = UUID.randomUUID(), stopId = "100000012", stopName = "테스트정류소", arsNo = "01234", bookable = true)

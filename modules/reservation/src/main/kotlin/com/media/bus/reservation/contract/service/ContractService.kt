@@ -2,6 +2,7 @@ package com.media.bus.reservation.contract.service
 
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.web.wrapper.PageResult
+import com.media.bus.reservation.booking.lock.BookingLockRepository
 import com.media.bus.reservation.contract.dto.request.CreateContractRequest
 import com.media.bus.reservation.contract.dto.response.ContractResponse
 import com.media.bus.reservation.contract.entity.ContractDetailEntity
@@ -28,6 +29,7 @@ import java.util.*
 @Service
 class ContractService(
     private val contractRepository: ContractRepository,
+    private val bookingLockRepository: BookingLockRepository,
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)

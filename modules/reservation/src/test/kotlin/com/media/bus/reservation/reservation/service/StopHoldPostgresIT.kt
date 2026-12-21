@@ -1,6 +1,7 @@
 package com.media.bus.reservation.reservation.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.reservation.booking.lock.BookingLockRepository
 import com.media.bus.reservation.contract.dto.request.CreateContractRequest
 import com.media.bus.reservation.contract.entity.ContractDetailTable
 import com.media.bus.reservation.contract.entity.ContractTable
@@ -71,7 +72,7 @@ class StopHoldPostgresIT {
         }
 
         db = Database.connect(url = url, driver = "org.postgresql.Driver", user = user, password = password)
-        contractService = ContractService(ContractRepository())
+        contractService = ContractService(ContractRepository(), BookingLockRepository())
         reservationService = reservationService(maxActivePerMember = 100)
     }
 
@@ -80,6 +81,7 @@ class StopHoldPostgresIT {
         consultationRepository = ReservationConsultationRepository(),
         contractService = contractService,
         holdProperties = HoldProperties(duration = holdDuration, maxActivePerMember = maxActivePerMember),
+        bookingLockRepository = BookingLockRepository(),
     )
 
     private fun stop() = StopInfo(id = UUID.randomUUID(), stopId = "IT-STOP", stopName = "통합테스트 정류소", arsNo = "01234", bookable = true)

@@ -2,6 +2,7 @@ package com.media.bus.reservation.reservation.entity
 
 import com.media.bus.common.entity.common.DateBaseEntity
 import com.media.bus.common.entity.common.UuidV7
+import com.media.bus.reservation.reservation.entity.enums.BookingChannel
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import com.media.bus.reservation.reservation.hold.SlotRef
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
@@ -25,6 +26,13 @@ class ReservationEntity(
             consultationRequestedAt: OffsetDateTime,
             desiredContractStartDate: LocalDate,
             holdExpiresAt: OffsetDateTime,
+            stopName: String? = null,
+            arsNo: String? = null,
+            channel: BookingChannel = BookingChannel.MEMBER,
+            agencyId: UUID? = null,
+            bookingGroupId: UUID? = null,
+            advertiserName: String? = null,
+            requestMemo: String? = null,
         ): ReservationEntity = new(UuidV7.generate()) {
             this.memberId = memberId
             this.stopId = stopId
@@ -33,6 +41,13 @@ class ReservationEntity(
             this.holdExpiresAt = holdExpiresAt
             this.consultationRequestedAt = consultationRequestedAt
             this.desiredContractStartDate = desiredContractStartDate
+            this.stopName = stopName
+            this.arsNo = arsNo
+            this.channel = channel
+            this.agencyId = agencyId
+            this.bookingGroupId = bookingGroupId
+            this.advertiserName = advertiserName
+            this.requestMemo = requestMemo
         }
     }
 
@@ -49,6 +64,27 @@ class ReservationEntity(
     var consultationRequestedAt by ReservationTable.consultationRequestedAt
     var desiredContractStartDate by ReservationTable.desiredContractStartDate
     var assigneeId by ReservationTable.assigneeId
+
+    var channel by ReservationTable.channel
+        private set
+
+    var agencyId by ReservationTable.agencyId
+        private set
+
+    var bookingGroupId by ReservationTable.bookingGroupId
+        private set
+
+    var advertiserName by ReservationTable.advertiserName
+        private set
+
+    var requestMemo by ReservationTable.requestMemo
+        private set
+
+    var stopName by ReservationTable.stopName
+        private set
+
+    var arsNo by ReservationTable.arsNo
+        private set
 
     val slot: SlotRef
         get() = SlotRef(stopId, slotNo)

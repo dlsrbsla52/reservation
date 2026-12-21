@@ -1,6 +1,9 @@
 package com.media.bus.reservation.booking.lock
 
+import org.springframework.stereotype.Repository
+
 /** 잠금 행 저장소 */
+@Repository
 class BookingLockRepository {
 
     /** 행이 없으면 만든다. 짧은 트랜잭션 하나로 끝나고, 다른 요청이 먼저 만들었으면 유니크 위반이 그대로 나온다 */

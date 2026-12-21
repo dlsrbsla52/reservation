@@ -9,6 +9,7 @@ enum class ReservationStatus(
 ) : BaseEnum {
     PENDING("상담 대기"),
     CONSULTING("상담 중"),
+    APPROVED("부킹 확정"),
     COMPLETED("상담 완료"),
     CANCELLED("취소됨"),
     REJECTED("반려됨"),
@@ -19,10 +20,15 @@ enum class ReservationStatus(
         get() = this == PENDING || this == CONSULTING
 
     /** 현재 상태에서 `target` 상태로 전이 가능한지 검사한다. */
-    fun canTransitionTo(target: ReservationStatus): Boolean = when (this) {
+    fun canTransitionTo(target: ReservationStatus, channel: BookingChannel = BookingChannel.MEMBER): Boolean = when (channel) {
+        BookingChannel.MEMBER -> canMemberTransitionTo(target)
+        BookingChannel.PARTNER -> TODO()
+    }
+
+    private fun canMemberTransitionTo(target: ReservationStatus): Boolean = when (this) {
         PENDING -> target == CONSULTING || target == CANCELLED || target == REJECTED || target == EXPIRED
         CONSULTING -> target == COMPLETED || target == REJECTED || target == EXPIRED
-        COMPLETED, CANCELLED, REJECTED, EXPIRED -> false
+        APPROVED, COMPLETED, CANCELLED, REJECTED, EXPIRED -> false
     }
 
     companion object {
