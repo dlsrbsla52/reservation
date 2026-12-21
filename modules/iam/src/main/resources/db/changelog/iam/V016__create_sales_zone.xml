@@ -6,4 +6,82 @@
   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
                       https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
 >
+
+  <!-- V016: 판매 구역. 파트너가 잡을 수 있는 정류장을 시도·시군구 단위로 나눈다.
+       같은 기간에 같은 지역(상위·하위 포함)이 두 구역에 들어가지 못하는 규칙은 지역 계층을 알아야 하므로 DB 제약이 아니라
+       서비스가 모든 구역 행을 잠근 뒤 검사한다. 구역 이름과 지역 배정은 관리자가 화면에서 넣고 시드로 넣지 않는다. -->
+  <changeSet id="V016-1" author="bus">
+    <comment>판매 구역 테이블</comment>
+    <createTable schemaName="auth" tableName="sales_zone" remarks="판매 구역. 파트너 구역, 직원 구역, 공통 구역이 있다">
+      <column name="id" type="uuid" remarks="PK (UUID v7)">
+        <constraints primaryKey="true" nullable="false"/>
+      </column>
+      <column name="name" type="varchar(50)" remarks="구역 이름. 관리자가 입력한다">
+        <constraints nullable="false" unique="true" uniqueConstraintName="uq_sales_zone_name"/>
+      </column>
+      <column name="zone_type" type="varchar(20)" remarks="PARTNER(파트너 구역), STAFF(직원 구역), COMMON(공통 구역)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="agency_id" type="uuid" remarks="파트너 구역의 회사 ID. PARTNER일 때만 있다">
+        <constraints nullable="true" foreignKeyName="fk_sales_zone_agency"
+                     referencedTableSchemaName="auth" referencedTableName="sales_agency" referencedColumnNames="id"/>
+      </column>
+      <column name="created_by" type="uuid" remarks="만든 관리자 회원 ID">
+        <constraints nullable="false"/>
+      </column>
+      <column name="updated_by" type="uuid" remarks="마지막으로 바꾼 관리자 회원 ID">
+        <constraints nullable="false"/>
+      </column>
+      <column name="created_at" type="timestamptz" defaultValueComputed="now()" remarks="생성 시각">
+        <constraints nullable="false"/>
+      </column>
+      <column name="updated_at" type="timestamptz" defaultValueComputed="now()" remarks="최종 수정 시각">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <sql>
+      ALTER TABLE auth.sales_zone
+        ADD CONSTRAINT ck_sales_zone_type CHECK (zone_type IN ('PARTNER', 'STAFF', 'COMMON')),
+        ADD CONSTRAINT ck_sales_zone_agency CHECK ((zone_type = 'PARTNER') = (agency_id IS NOT NULL))
+    </sql>
+  </changeSet>
+
+  <changeSet id="V016-2" author="bus">
+    <comment>판매 구역 지역 배정 테이블</comment>
+    <createTable schemaName="auth" tableName="sales_zone_district"
+                 remarks="구역에 넣은 시도·시군구와 적용 기간. 같은 기간에 같은 지역이 두 구역에 들어가지 않는다(서비스가 검사)">
+      <column name="id" type="uuid" remarks="PK (UUID v7)">
+        <constraints primaryKey="true" nullable="false"/>
+      </column>
+      <column name="zone_id" type="uuid" remarks="구역 ID">
+        <constraints nullable="false" foreignKeyName="fk_sales_zone_district_zone"
+                     referencedTableSchemaName="auth" referencedTableName="sales_zone" referencedColumnNames="id"/>
+      </column>
+      <column name="region_code" type="varchar(5)" remarks="시도 2자리 또는 시군구 5자리 코드">
+        <constraints nullable="false"/>
+      </column>
+      <column name="effective_from" type="date" remarks="적용 시작일(한국 날짜, 포함)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="effective_to" type="date" remarks="마지막 적용일(포함). NULL이면 계속 적용된다"/>
+      <column name="created_by" type="uuid" remarks="넣은 관리자 회원 ID">
+        <constraints nullable="false"/>
+      </column>
+      <column name="created_at" type="timestamptz" defaultValueComputed="now()" remarks="생성 시각">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <sql>
+      ALTER TABLE auth.sales_zone_district
+        ADD CONSTRAINT ck_sales_zone_district_code CHECK (region_code ~ '^[0-9]{2}([0-9]{3})?$'),
+        ADD CONSTRAINT ck_sales_zone_district_range CHECK (effective_to IS NULL OR effective_to &gt;= effective_from)
+    </sql>
+    <createIndex schemaName="auth" tableName="sales_zone_district" indexName="idx_sales_zone_district_zone_id">
+      <column name="zone_id"/>
+    </createIndex>
+    <createIndex schemaName="auth" tableName="sales_zone_district" indexName="idx_sales_zone_district_region_code">
+      <column name="region_code"/>
+    </createIndex>
+  </changeSet>
+
 </databaseChangeLog>
