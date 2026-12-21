@@ -223,14 +223,36 @@ class SalesZoneServiceSpecTest {
             assertThat(storedRows()).isEmpty()
         }
 
-        @Test
-        fun `한 요청에 같은 지역을 두 번 보내도 배정이 두 줄 생기지 않는다`() {
+        @ParameterizedTest(name = "[{0}]")
+        @ValueSource(strings = ["41110 41110", "41 41", "11110 41110 41110"])
+        fun `한 요청에 같은 지역이 두 번 있으면 A0058이고 하나도 넣지 않는다`(regionCodes: String) {
             val zoneId = createZone(ZoneType.STAFF)
 
-            val code = codeOf { service.addDistricts(zoneId, listOf("41110", "41110"), start, adminId) }
+            assertThat(codeOf { service.addDistricts(zoneId, regionCodes.split(" "), start, adminId) }).isEqualTo("A0058")
+            assertThat(storedRows()).isEmpty()
+        }
 
-            assertThat(code).isIn(null, "A0058")
-            assertThat(storedRows()).hasSizeLessThanOrEqualTo(1)
+        @ParameterizedTest(name = "{0}이 있는 구역에 다시 {1}")
+        @CsvSource("41110,41110", "41,41110", "41110,41", "41110,41111", "41111,41110", "41,41111", "41111,41")
+        fun `같은 구역에도 이미 있는 지역이나 그 상위와 하위를 겹치는 기간으로 다시 넣으면 A0058이고 하나도 넣지 않는다`(existing: String, requested: String) {
+            val zoneId = createZone(ZoneType.PARTNER)
+            add(zoneId, existing)
+
+            assertThat(codeOf { service.addDistricts(zoneId, listOf("11110", requested), start.plusDays(1), adminId) }).isEqualTo("A0058")
+            assertThat(storedRows()).containsExactly(Triple(existing, start, null))
+        }
+
+        @ParameterizedTest(name = "{0}이 끝난 뒤 같은 구역에 {1}")
+        @CsvSource("41110,41110", "41,41110", "41110,41", "41110,41111", "41111,41110")
+        fun `같은 구역에서도 종료일 당일부터 넣으면 겹침이고 다음 날부터 넣으면 받는다`(existing: String, requested: String) {
+            val zoneId = createZone(ZoneType.PARTNER)
+            val end = start.plusDays(10)
+            database.tx { insertDistrict(zoneId, existing, start, end) }
+
+            assertThat(codeOf { service.addDistricts(zoneId, listOf(requested), end, adminId) }).isEqualTo("A0058")
+            assertThat(codeOf { service.addDistricts(zoneId, listOf(requested), end.plusDays(1), adminId) }).isNull()
+            assertThat(storedRows())
+                .containsExactlyInAnyOrder(Triple(existing, start, end), Triple(requested, end.plusDays(1), null))
         }
 
         @Test
