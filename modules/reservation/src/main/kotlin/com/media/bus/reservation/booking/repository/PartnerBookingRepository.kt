@@ -89,6 +89,21 @@ class PartnerBookingRepository {
     @Transactional(readOnly = true)
     fun count(filter: Filter): Long = ReservationTable.selectAll().where { searchPredicate(filter) }.count()
 
+    /** 회사의 그 직원이 신청한 부킹 가운데 담당자 셋이 모두 있는 가장 최근 것 */
+    @Transactional(readOnly = true)
+    fun findLatestWithContact(agencyId: UUID, requesterId: UUID): ReservationEntity? =
+        ReservationEntity.find {
+            isPartner() and
+                (ReservationTable.agencyId eq agencyId) and
+                (ReservationTable.memberId eq requesterId) and
+                ReservationTable.contactName.isNotNull() and
+                ReservationTable.contactPhone.isNotNull() and
+                ReservationTable.contactEmail.isNotNull()
+        }
+            .orderBy(ReservationTable.createdAt to SortOrder.DESC, ReservationTable.id to SortOrder.DESC)
+            .limit(1)
+            .firstOrNull()
+
     /** 부킹 이력을 쌓인 순서로 */
     @Transactional(readOnly = true)
     fun findHistory(reservationId: UUID): List<ReservationHistoryEntity> =

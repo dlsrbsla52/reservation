@@ -202,7 +202,7 @@ class PartnerBookingFacade(
     fun findDetail(agencyId: UUID, bookingId: UUID): PartnerBookingDetailView = partnerBookingService.findDetail(bookingId, agencyId)
 
     /** 직원이 마지막 신청에 쓴 담당자. 신청한 적이 없거나 담당자가 없으면 null이다. 같은 회사의 다른 직원 것은 보지 않는다 */
-    fun findLastContact(agencyId: UUID, requesterId: UUID): BookingContactView? = TODO()
+    fun findLastContact(agencyId: UUID, requesterId: UUID): BookingContactView? = partnerBookingService.findLastContact(agencyId, requesterId)
 
     /** 회사의 승인 전 부킹을 취소한다 */
     fun cancel(

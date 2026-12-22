@@ -5,6 +5,7 @@ import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.reservation.booking.dto.BookingConfirmationView
+import com.media.bus.reservation.booking.dto.BookingContactView
 import com.media.bus.reservation.booking.dto.BookingHistoryView
 import com.media.bus.reservation.booking.dto.CreatePartnerBookingCommand
 import com.media.bus.reservation.booking.dto.PartnerBookingDetailView
@@ -228,6 +229,18 @@ class PartnerBookingService(
 
     @Transactional(readOnly = true)
     fun countActive(agencyId: UUID): Long = partnerBookingRepository.countActiveByAgency(agencyId, now())
+
+    /** 그 직원이 저장한 가장 최근 부킹의 담당자. 같은 회사의 다른 직원 것은 보지 않는다 */
+    @Transactional(readOnly = true)
+    fun findLastContact(agencyId: UUID, requesterId: UUID): BookingContactView? {
+        val booking = partnerBookingRepository.findLatestWithContact(agencyId, requesterId) ?: return null
+
+        return BookingContactView(
+            contactName = booking.contactName ?: return null,
+            contactPhone = booking.contactPhone ?: return null,
+            contactEmail = booking.contactEmail ?: return null,
+        )
+    }
 
     /** 가부킹 신청 한 건을 승인한다. 신청 때의 만료는 버리고 [holdDays]로 다시 정한다(null이면 만료 없음). 계약은 보지 않는다 */
     @Transactional
