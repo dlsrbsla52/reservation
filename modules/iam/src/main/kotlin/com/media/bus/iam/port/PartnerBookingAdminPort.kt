@@ -24,7 +24,7 @@ interface PartnerBookingAdminPort {
     /** 부킹들을 한 번에 조회한다. 없는 것은 빠진다. 승인 전에 구역과 등급을 확인하는 데 쓴다. */
     fun findBookingsByIds(bookingIds: Collection<UUID>): List<PartnerBookingInfo>
 
-    /** 승인한다. 승인 전이 아니면 400(R0006), 계약이 있으면 409(R0008). */
+    /** 승인한다. 승인 전이 아니면 400(R0006), 희망 시작일과 오늘 중 늦은 날 뒤에 끝나는 계약이 있으면 409(R0008). */
     fun approve(
         adminId: UUID,
         bookingId: UUID,
