@@ -2,6 +2,7 @@ package com.media.bus.reservation.contract.service
 
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.web.wrapper.PageResult
+import com.media.bus.reservation.booking.lock.BookingLockKey
 import com.media.bus.reservation.booking.lock.BookingLockRepository
 import com.media.bus.reservation.contract.dto.request.CreateContractRequest
 import com.media.bus.reservation.contract.dto.response.ContractResponse
@@ -47,7 +48,7 @@ class ContractService(
             throw BusinessException(ContractResult.CONTRACT_INVALID_PERIOD)
         }
 
-        contractRepository.lockSlot(stopInfo.id, slotNo)
+        bookingLockRepository.lock(BookingLockKey.slot(stopInfo.id, slotNo))
 
         if (contractRepository.existsOccupyingOverlap(
                 stopInfo.id,

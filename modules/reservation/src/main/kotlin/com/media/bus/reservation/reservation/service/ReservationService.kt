@@ -2,6 +2,7 @@ package com.media.bus.reservation.reservation.service
 
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.web.wrapper.PageResult
+import com.media.bus.reservation.booking.lock.BookingLockKey
 import com.media.bus.reservation.booking.lock.BookingLockRepository
 import com.media.bus.reservation.contract.dto.request.CreateContractRequest
 import com.media.bus.reservation.contract.service.ContractService
@@ -12,6 +13,7 @@ import com.media.bus.reservation.reservation.dto.response.ReservationDetailRespo
 import com.media.bus.reservation.reservation.dto.response.StopInfo
 import com.media.bus.reservation.reservation.entity.ReservationConsultationEntity
 import com.media.bus.reservation.reservation.entity.ReservationEntity
+import com.media.bus.reservation.reservation.entity.enums.BookingChannel
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import com.media.bus.reservation.reservation.hold.HoldProperties
 import com.media.bus.reservation.reservation.hold.SlotRef
@@ -66,6 +68,8 @@ class ReservationService(
             throw BusinessException(ReservationResult.RESERVATION_LIMIT_EXCEEDED)
         }
 
+        bookingLockRepository.lock(BookingLockKey.slot(stopInfo.id, slotNo))
+
         val desiredStart = request.desiredContractStartDate.atStartOfDay(KST).toOffsetDateTime()
 
         if (contractService.isSlotOccupiedAt(stopInfo.id, slotNo, desiredStart)) {
@@ -97,6 +101,8 @@ class ReservationService(
             consultationRequestedAt = request.consultationRequestedAt,
             desiredContractStartDate = request.desiredContractStartDate,
             holdExpiresAt = now.plus(holdProperties.duration),
+            stopName = stopInfo.stopName,
+            arsNo = stopInfo.arsNo,
         )
         ReservationConsultationEntity.create(reservation, ReservationStatus.PENDING)
 
@@ -187,8 +193,7 @@ class ReservationService(
     /** 예약 담당 어드민 배정/변경 */
     @Transactional
     fun assignReservation(reservationId: UUID, assigneeId: UUID): ValueChange {
-        val reservation = reservationRepository.findByIdForUpdate(reservationId)
-            ?: throw BusinessException(ReservationResult.RESERVATION_NOT_FOUND)
+        val reservation = findMemberReservationForUpdate(reservationId)
 
         val previousAssigneeId = reservation.assigneeId
         reservation.assigneeId = assigneeId
@@ -212,9 +217,7 @@ class ReservationService(
         targetStatus: ReservationStatus,
         note: String?,
     ): ReservationChange {
-        val reservation = reservationRepository.findByIdForUpdate(reservationId)
-            ?: throw BusinessException(ReservationResult.RESERVATION_NOT_FOUND)
-
+        val reservation = findMemberReservationForUpdate(reservationId)
         val fromStatus = reservation.status
 
         if (targetStatus == ReservationStatus.EXPIRED || !fromStatus.canTransitionTo(targetStatus)) {
@@ -238,15 +241,16 @@ class ReservationService(
         )
     }
 
-    /** 예약을 완료(COMPLETED) 처리하고 같은 트랜잭션에서 계약을 생성한다. */
+    /** 예약을 완료(COMPLETED) 처리하고 같은 트랜잭션에서 계약을 생성한다. 정류장을 먼저 잠그고 예약 행을 잠근다. */
     @Transactional
     fun completeToContract(
         reservationId: UUID,
         stopInfo: StopInfo,
         request: CompleteToContractRequest,
+        slotNo: Short = StopSlot.DEFAULT_NO,
     ): ReservationChange {
-        val reservation = reservationRepository.findByIdForUpdate(reservationId)
-            ?: throw BusinessException(ReservationResult.RESERVATION_NOT_FOUND)
+        bookingLockRepository.lock(BookingLockKey.slot(stopInfo.id, slotNo))
+        val reservation = findMemberReservationForUpdate(reservationId)
 
         if (!reservation.status.canTransitionTo(ReservationStatus.COMPLETED)) {
             throw BusinessException(ReservationResult.RESERVATION_INVALID_STATE_TRANSITION)
@@ -297,8 +301,7 @@ class ReservationService(
             throw BusinessException(ReservationResult.RESERVATION_HOLD_INVALID_EXPIRY)
         }
 
-        val reservation = reservationRepository.findByIdForUpdate(reservationId)
-            ?: throw BusinessException(ReservationResult.RESERVATION_NOT_FOUND)
+        val reservation = findMemberReservationForUpdate(reservationId)
 
         if (!reservation.status.holdsSlot) {
             throw BusinessException(ReservationResult.RESERVATION_HOLD_NOT_EXTENDABLE)
@@ -333,14 +336,19 @@ class ReservationService(
         return overdue.map { it.slot }
     }
 
-    /** 예약 상세 조회 (어드민용) */
+    /** 회원 예약 상세 조회 (어드민용). 파트너 부킹은 없는 예약으로 본다 */
     @Transactional(readOnly = true)
     fun getReservationDetailForAdmin(reservationId: UUID): ReservationDetailResponse {
-        val reservation = reservationRepository.findById(reservationId)
+        val reservation = reservationRepository.findById(reservationId)?.takeIf { it.channel == BookingChannel.MEMBER }
             ?: throw BusinessException(ReservationResult.RESERVATION_NOT_FOUND)
 
         return ReservationDetailResponse.of(reservation, consultationRepository.findAllByReservation(reservation))
     }
+
+    /** 관리자 예약 기능이 바꾸는 회원 예약을 잠금 조회한다. 파트너 부킹은 없는 예약으로 본다 */
+    private fun findMemberReservationForUpdate(reservationId: UUID): ReservationEntity =
+        reservationRepository.findByIdForUpdate(reservationId)?.takeIf { it.channel == BookingChannel.MEMBER }
+            ?: throw BusinessException(ReservationResult.RESERVATION_NOT_FOUND)
 
     private fun expire(reservation: ReservationEntity, now: OffsetDateTime) =
         transition(reservation, ReservationStatus.EXPIRED, note = "선점 기간 만료", now = now)
