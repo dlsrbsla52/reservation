@@ -1,6 +1,8 @@
 package com.media.bus.app.migration
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.reservation.booking.entity.BookingApprovalGroupTable
+import com.media.bus.reservation.booking.entity.ReservationHistoryTable
 import com.media.bus.reservation.contracttarget.dto.ContractTargetSearchCondition
 import com.media.bus.reservation.contracttarget.dto.CreateContractTargetCommand
 import com.media.bus.reservation.contracttarget.dto.UpdateContractTargetCommand
@@ -9,14 +11,19 @@ import com.media.bus.reservation.contracttarget.entity.enums.ContractTargetStatu
 import com.media.bus.reservation.contracttarget.repository.ContractTargetRepository
 import com.media.bus.reservation.contracttarget.service.ContractTargetFacade
 import com.media.bus.reservation.contracttarget.service.ContractTargetService
+import com.media.bus.reservation.reservation.entity.ReservationTable
 import com.media.bus.reservation.reservation.result.ReservationResult
 import liquibase.Liquibase
 import liquibase.database.DatabaseFactory
 import liquibase.database.jvm.JdbcConnection
 import liquibase.resource.ClassLoaderResourceAccessor
 import org.assertj.core.api.Assertions.assertThat
+import org.jetbrains.exposed.v1.core.inSubQuery
+import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.deleteAll
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
@@ -53,9 +60,16 @@ class ContractTargetPostgresIT {
         db = Database.connect(url = url, driver = "org.postgresql.Driver", user = user, password = password)
     }
 
+    /** 같은 DB에서 먼저 돈 부킹 테스트의 승인 그룹이 계약 대상을 가리키므로(V009 FK) 그룹과 그 부킹부터 지운다 */
     @BeforeEach
     fun clean() {
-        transaction(db) { ContractTargetTable.deleteAll() }
+        transaction(db) {
+            val grouped = ReservationTable.select(ReservationTable.id).where { ReservationTable.approvalGroupId.isNotNull() }
+            ReservationHistoryTable.deleteWhere { ReservationHistoryTable.reservationId inSubQuery grouped }
+            ReservationTable.deleteWhere { ReservationTable.approvalGroupId.isNotNull() }
+            BookingApprovalGroupTable.deleteAll()
+            ContractTargetTable.deleteAll()
+        }
     }
 
     @Test
