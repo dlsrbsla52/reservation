@@ -39,14 +39,14 @@ class StopService(
         log.info("[StopService] 정류소 수기 등록: stopId={}, registeredById={}", normalized.stopId, registeredById)
     }
 
-    /** pk, stopId, arsNo, stopName 중 하나의 기준으로 정류소 조회. */
+    /** pk, stopId, arsNo, stopName 중 하나의 기준으로 정류소 조회. bookableOnly면 부킹할 수 있는 정류소만 주고, 없으면 빈 목록이다. */
     @Transactional(readOnly = true)
-    fun getBusStop(criteria: StopSearchCriteria): List<BusStopResponse> {
+    fun getBusStop(criteria: StopSearchCriteria, bookableOnly: Boolean = false): List<BusStopResponse> {
         val entities = when (criteria) {
-            is StopSearchCriteria.ByPk -> stopRepository.findByIdIn(criteria.pk)
-            is StopSearchCriteria.ByStopId -> listOfNotNull(stopRepository.findByStopId(criteria.stopId))
-            is StopSearchCriteria.ByArsNo -> stopRepository.findByArsNo(criteria.arsNo)
-            is StopSearchCriteria.ByStopName -> stopRepository.findByStopNameStartingWith(criteria.stopName)
+            is StopSearchCriteria.ByPk -> stopRepository.findByIdIn(criteria.pk, bookableOnly)
+            is StopSearchCriteria.ByStopId -> listOfNotNull(stopRepository.findByStopId(criteria.stopId, bookableOnly))
+            is StopSearchCriteria.ByArsNo -> stopRepository.findByArsNo(criteria.arsNo, bookableOnly)
+            is StopSearchCriteria.ByStopName -> stopRepository.findByStopNameStartingWith(criteria.stopName, bookableOnly)
         }
 
         if (criteria is StopSearchCriteria.ByStopName && entities.size > StopRepository.MAX_NAME_RESULTS) {
