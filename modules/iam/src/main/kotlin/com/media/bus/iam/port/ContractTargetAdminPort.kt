@@ -10,7 +10,7 @@ import java.util.*
 /** 계약 대상 관리가 쓰는 reservation 모듈 포트 */
 interface ContractTargetAdminPort {
 
-    /** 이름·사업자등록번호(하이픈 무시)·주소로 찾고 최근 등록순으로 돌려준다. status가 상태 이름이 아니면 400. */
+    /** 이름·주소(공백과 영문 대소문자 무시)·사업자등록번호(하이픈 무시)로 찾고 최근 등록순으로 돌려준다. status가 상태 이름이 아니면 400. */
     fun search(
         keyword: String?,
         status: String?,

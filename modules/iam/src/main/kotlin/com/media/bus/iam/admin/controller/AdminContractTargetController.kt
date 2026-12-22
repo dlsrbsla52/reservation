@@ -32,7 +32,7 @@ class AdminContractTargetController(
 
     @Operation(
         summary = "계약 대상 목록",
-        description = "keyword는 이름·주소·사업자등록번호(하이픈 무시)의 일부, status는 ACTIVE|INACTIVE(그 밖은 400). " +
+        description = "keyword는 이름·주소(공백과 영문 대소문자 무시)·사업자등록번호(하이픈 무시)의 일부, status는 ACTIVE|INACTIVE(그 밖은 400). " +
             "최근 등록순이고 page는 0부터, size는 1~100으로 맞춘다.",
     )
     @GetMapping
@@ -49,7 +49,7 @@ class AdminContractTargetController(
 
     @Operation(
         summary = "계약 대상 등록",
-        description = "이름만 있으면 된다. 같은 이름·사업자등록번호가 있어도 새로 등록한다. " +
+        description = "이름만 있으면 된다. 같은 이름·사업자등록번호가 있어도 새로 등록한다. 이름·주소는 줄바꿈과 앞뒤 공백을, 메모는 앞뒤 공백을 빼고 저장한다. " +
             "사업자등록번호는 비우거나 하이픈을 뺀 숫자 10자리여야 한다(그 밖은 400). 빈 문자열은 비운 것으로 본다.",
     )
     @PostMapping

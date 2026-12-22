@@ -48,10 +48,13 @@ class ContractTargetRepository {
         return conditions.reduceOrNull { acc, op -> acc and op } ?: Op.TRUE
     }
 
-    /** 이름·주소의 일부나, 하이픈을 뺀 사업자등록번호의 일부로 찾는다 */
+    /** 이름·주소의 일부(공백과 영문 대소문자 무시)나, 하이픈을 뺀 사업자등록번호의 일부로 찾는다 */
     private fun keywordPredicate(keyword: String?): Op<Boolean>? {
         val word = keyword?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val byText = (ContractTargetTable.name like containing(word)) or (ContractTargetTable.address like containing(word))
+        val pattern = searchForm(stringParam(containing(word).pattern))
+        val byText = listOf(searchForm(ContractTargetTable.name), searchForm(ContractTargetTable.address))
+            .map { LikeEscapeOp(it, pattern, true, ESCAPE) }
+            .compoundOr()
         val digits = word.replace("-", "")
 
         if (digits.isEmpty()) return byText
@@ -59,5 +62,18 @@ class ContractTargetRepository {
         return byText or (ContractTargetTable.businessNo like containing(digits))
     }
 
-    private fun containing(word: String): LikePattern = LikePattern("%", '\\') + LikePattern.ofLiteral(word) + LikePattern("%", '\\')
+    /** 공백(전각 공백·NBSP·탭·줄바꿈)을 모두 빼고 영문을 소문자로 바꾼 모양. 칸과 검색어에 같이 써서 견준다 */
+    private fun <T : String?> searchForm(text: Expression<T>): Expression<*> =
+        SEARCH_IGNORED.fold<String, Expression<*>>(text.lowerCase()) { acc, space ->
+            CustomStringFunction("REPLACE", acc, stringParam(space), stringParam(""))
+        }
+
+    private fun containing(word: String): LikePattern = LikePattern("%", ESCAPE) + LikePattern.ofLiteral(word, ESCAPE) + LikePattern("%", ESCAPE)
+
+    private companion object {
+
+        const val ESCAPE = '\\'
+
+        val SEARCH_IGNORED = listOf(" ", "\t", "\r", "\n", "\u00A0", "\u3000")
+    }
 }

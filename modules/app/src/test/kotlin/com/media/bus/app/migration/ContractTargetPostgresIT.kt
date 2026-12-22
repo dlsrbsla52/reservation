@@ -37,7 +37,7 @@ import java.sql.DriverManager
 import java.sql.SQLException
 import java.util.*
 
-/** 계약 대상 테이블(V008)을 실제 PostgreSQL에 적용하고 저장·검색·수정·사업자등록번호 CHECK를 확인한다(기본 비활성). 값은 지어낸 더미다 */
+/** 계약 대상 테이블(V008)을 실제 PostgreSQL에 적용하고 저장·검색(공백·대소문자 무시 포함)·수정·사업자등록번호 CHECK를 확인한다(기본 비활성). 값은 지어낸 더미다 */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @EnabledIfEnvironmentVariable(named = "RESERVATION_IT_JDBC_URL", matches = ".+")
 @DisplayName("계약 대상 PostgreSQL 검증")
@@ -101,6 +101,30 @@ class ContractTargetPostgresIT {
     }
 
     @Test
+    fun `이름과 주소는 줄바꿈과 앞뒤 공백을 빼고 저장하고 공백과 영문 대소문자를 무시하고 찾는다`() {
+        val spaced = transaction(db) {
+            facade.create(adminId, CreateContractTargetCommand("$FULL_WIDTH 더미\r\n 병원$NBSP", null, "\n가상시 나동 1층 ", " 더미 메모\n"))
+        }
+        val english = transaction(db) { facade.create(adminId, CreateContractTargetCommand("Mixed Case Clinic", null, "Sample Tower B1", null)) }
+
+        assertThat(listOf(spaced.name, spaced.address, spaced.memo)).containsExactly("더미 병원", "가상시 나동 1층", "더미 메모")
+        assertThat(search("더미병원")).containsExactly(spaced.id)
+        assertThat(search("더 미${FULL_WIDTH}병원$NBSP")).containsExactly(spaced.id)
+        assertThat(search("가상시나동1층")).containsExactly(spaced.id)
+        assertThat(search("mixedcase CLINIC")).containsExactly(english.id)
+        assertThat(search("SAMPLE towerb1")).containsExactly(english.id)
+        assertThat(search("$FULL_WIDTH $NBSP")).containsExactly(english.id, spaced.id)
+    }
+
+    @Test
+    fun `칸 안에 든 탭과 NBSP와 전각 공백과 줄바꿈도 검색에서 무시한다`() {
+        val id = insertRaw("1234567890", name = "가\t나${NBSP}다${FULL_WIDTH}라\r\n마 바")
+
+        assertThat(search("가나다라마바")).containsExactly(id)
+        assertThat(search("가 나 다")).containsExactly(id)
+    }
+
+    @Test
     fun `수정은 행을 잠그고 바뀐 칸만 돌려주며 사용 중지된 대상은 requireActive가 R0019다`() {
         val created = transaction(db) { facade.create(adminId, CreateContractTargetCommand("더미 병원", "1234567890", null, null)) }
 
@@ -136,18 +160,27 @@ class ContractTargetPostgresIT {
     private fun search(keyword: String, status: ContractTargetStatus? = null): List<UUID> =
         transaction(db) { facade.search(ContractTargetSearchCondition(keyword, status), 0, 100).items.map { it.id } }
 
-    private fun insertRaw(businessNo: String?) {
+    private fun insertRaw(businessNo: String?, name: String = "직접 넣은 대상"): UUID {
+        val id = UUID.randomUUID()
         DriverManager.getConnection(url, user, password).use { connection ->
             connection.prepareStatement(
                 "INSERT INTO reservation.contract_target (id, name, business_no, status, created_by, updated_by) VALUES (?, ?, ?, 'ACTIVE', ?, ?)",
             ).use {
-                it.setObject(1, UUID.randomUUID())
-                it.setString(2, "직접 넣은 대상")
+                it.setObject(1, id)
+                it.setString(2, name)
                 it.setString(3, businessNo)
                 it.setObject(4, adminId)
                 it.setObject(5, adminId)
                 it.executeUpdate()
             }
         }
+
+        return id
+    }
+
+    private companion object {
+
+        const val FULL_WIDTH = "\u3000"
+        const val NBSP = "\u00A0"
     }
 }
