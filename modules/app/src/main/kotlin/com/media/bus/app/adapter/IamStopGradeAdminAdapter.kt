@@ -5,6 +5,7 @@ import com.media.bus.iam.port.StopGradeAdminPort
 import com.media.bus.iam.port.dto.stop.GradeActivateResponse
 import com.media.bus.iam.port.dto.stop.GradeBlockingError
 import com.media.bus.iam.port.dto.stop.GradeCandidateInfo
+import com.media.bus.iam.port.dto.stop.GradePrice
 import com.media.bus.iam.port.dto.stop.GradeReport
 import com.media.bus.iam.port.dto.stop.GradeStopIssue
 import com.media.bus.iam.port.dto.stop.GradeTable
@@ -16,10 +17,12 @@ import com.media.bus.iam.port.dto.stop.RouteFileRejectedRow
 import com.media.bus.iam.port.dto.stop.RouteFileStopRow
 import com.media.bus.stop.grade.dto.GradeTableView
 import com.media.bus.stop.grade.entity.enums.SalesGrade
+import com.media.bus.stop.grade.service.GradePriceService
 import com.media.bus.stop.grade.service.ManagedStopQueryService
 import com.media.bus.stop.grade.service.RouteFileImportService
 import com.media.bus.stop.grade.service.StopGradeService
 import org.springframework.stereotype.Component
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.*
 import com.media.bus.stop.grade.dto.GradeBlockingError as StopGradeBlockingError
@@ -33,6 +36,7 @@ class IamStopGradeAdminAdapter(
     private val routeFileImportService: RouteFileImportService,
     private val stopGradeService: StopGradeService,
     private val managedStopQueryService: ManagedStopQueryService,
+    private val gradePriceService: GradePriceService,
 ) : StopGradeAdminPort {
 
     override fun importRouteFileStops(rows: List<RouteFileStopRow>, adminId: UUID): RouteFileImportResponse = callProvider {
@@ -114,6 +118,17 @@ class IamStopGradeAdminAdapter(
             }
         }
     }
+
+    override fun getGradePrices(): List<GradePrice> = TODO()
+
+    override fun createGradePrice(
+        grade: String,
+        effectiveFrom: LocalDate,
+        monthlyPrice: BigDecimal,
+        adminId: UUID,
+    ): GradePrice = TODO()
+
+    override fun deleteGradePrice(id: UUID): GradePrice = TODO()
 
     private fun toTable(table: GradeTableView) = GradeTable(
         id = table.id,

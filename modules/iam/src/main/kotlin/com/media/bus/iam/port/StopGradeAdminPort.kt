@@ -2,6 +2,7 @@ package com.media.bus.iam.port
 
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.iam.port.dto.stop.*
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.*
 
@@ -42,4 +43,18 @@ interface StopGradeAdminPort {
 
     /** 현재 등급표에서 5자리 코드로 찾는다. 없는 코드는 맵에 없다. */
     fun findGradeCandidates(arsNos: Collection<String>): Map<String, List<GradeCandidateInfo>>
+
+    /** 등급별 단가를 모두 오늘(한국 날짜) 기준 상태와 함께 조회한다. */
+    fun getGradePrices(): List<GradePrice>
+
+    /** 등급별 단가를 등록한다. 모르는 등급, 어제 이전 시작일, 0 이하나 원 단위가 아닌 금액은 400(00260), 같은 등급과 시작일이 있으면 409(S0028). */
+    fun createGradePrice(
+        grade: String,
+        effectiveFrom: LocalDate,
+        monthlyPrice: BigDecimal,
+        adminId: UUID,
+    ): GradePrice
+
+    /** 시작일이 오늘 이후인 등급별 단가를 지우고 지운 값을 돌려준다. 없으면 404(S0030), 어제 이전에 시작했으면 409(S0029). */
+    fun deleteGradePrice(id: UUID): GradePrice
 }

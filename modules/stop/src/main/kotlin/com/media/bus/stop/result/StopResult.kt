@@ -38,6 +38,9 @@ enum class StopResult(
     GRADE_TABLE_NOT_ACTIVATABLE("S0025", "적용할 수 없는 등급표입니다. 확인 결과의 오류를 먼저 고쳐주세요.", HttpStatus.CONFLICT),
     INVALID_IMPORT_ROW_COUNT("S0026", "한 번에 1줄 이상 1,000줄 이하로 보내주세요."),
     ROUTE_FILE_IMPORT_CONFLICT("S0027", "다른 요청과 겹쳤습니다. 다시 올려 주세요.", HttpStatus.CONFLICT),
+    GRADE_PRICE_DUPLICATED("S0028", "같은 등급과 적용 시작일의 단가가 이미 있습니다.", HttpStatus.CONFLICT),
+    GRADE_PRICE_ALREADY_STARTED("S0029", "이미 적용을 시작한 단가는 지울 수 없습니다.", HttpStatus.CONFLICT),
+    GRADE_PRICE_NOT_FOUND("S0030", "등급별 단가를 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
     ;
 
     override fun httpStatus(): HttpStatus = httpStatus
