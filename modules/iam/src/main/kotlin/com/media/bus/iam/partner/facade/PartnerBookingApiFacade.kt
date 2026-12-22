@@ -11,14 +11,23 @@ class PartnerBookingApiFacade {
 
     fun getMe(memberId: UUID): PartnerMe = TODO()
 
-    /** startDate가 오늘(한국 날짜)보다 앞이면 400이다 */
+    /** startDate가 오늘(한국 날짜)보다 앞이거나 contractMonths가 1~60이 아니면 400이다 */
     fun findStops(
         memberId: UUID,
         keyword: String?,
         startDate: LocalDate,
+        contractMonths: Int?,
         page: Int,
         size: Int,
     ): PageResult<PartnerStop> = TODO()
+
+    /** 9자리 정류장 ID나 4·5자리 번호(4자리는 앞에 0을 채움)와 정확히 맞는 부킹 가능 정류장. 없으면 빈 목록, 형식이 틀리면 400이다 */
+    fun checkStop(
+        memberId: UUID,
+        code: String,
+        startDate: LocalDate,
+        contractMonths: Int?,
+    ): List<PartnerStop> = TODO()
 
     fun findBoard(
         memberId: UUID,
