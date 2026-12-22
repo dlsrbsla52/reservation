@@ -4,13 +4,17 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.*
 
-/** 파트너 부킹 신청 (`ReservationPartnerPort` 입력) */
+/** 파트너 부킹 신청 (`ReservationPartnerPort` 입력). 고른 정류장 모두가 병원명·개월 수·시작일·담당자를 같이 쓴다 */
 data class PartnerBookingCreateCommand(
     val agencyId: UUID,
     val requesterId: UUID,
     val stopIds: List<UUID>,
     val desiredStartDate: LocalDate,
-    val advertiserName: String?,
+    val contractMonths: Int,
+    val advertiserName: String,
+    val contactName: String,
+    val contactPhone: String,
+    val contactEmail: String,
     val memo: String?,
 )
 
@@ -30,7 +34,7 @@ data class PartnerBookingCreateResult(
     val message: String?,
 )
 
-/** 희망 시작일 기준의 정류장 상태. state는 AVAILABLE | BOOKED | OURS이고 booking은 OURS일 때만 있다 */
+/** 희망 시작일(개월 수가 있으면 그 기간) 기준의 정류장 상태. state는 AVAILABLE | BOOKED | OURS이고 booking은 OURS일 때만 있다 */
 data class StopSlotStateInfo(
     val state: String,
     val booking: PartnerStopBooking?,
@@ -51,7 +55,7 @@ data class BookingBoardStop(
     val ours: Boolean,
 )
 
-/** 파트너 부킹. 회사와 직원의 이름은 iam이 채운다. approval은 가부킹 완료(APPROVED)일 때만 있다 */
+/** 파트너 부킹. 회사와 직원의 이름은 iam이 채운다. confirmation은 확정(CONFIRMED)일 때만 있다 */
 data class PartnerBookingInfo(
     val bookingId: UUID,
     val bookingGroupId: UUID,
@@ -62,12 +66,23 @@ data class PartnerBookingInfo(
     val stopName: String,
     val status: String,
     val desiredStartDate: LocalDate,
-    val advertiserName: String?,
+    val contractMonths: Int?,
+    val advertiserName: String,
+    val contactName: String?,
+    val contactPhone: String?,
+    val contactEmail: String?,
     val memo: String?,
     val createdAt: OffsetDateTime,
     val holdExpiresAt: OffsetDateTime?,
     val decisionReason: String?,
-    val approval: BookingApprovalInfo?,
+    val confirmation: BookingConfirmationInfo?,
+)
+
+/** 직원이 마지막 신청에 쓴 담당자 (`ReservationPartnerPort` 응답) */
+data class PartnerBookingContactInfo(
+    val contactName: String,
+    val contactPhone: String,
+    val contactEmail: String,
 )
 
 /** 부킹 이력의 한 줄 */
@@ -94,7 +109,7 @@ data class BookingQuotaInfo(
     val used: Long,
 )
 
-/** 부킹 관리 검색 조건 (`PartnerBookingAdminPort` 입력). status는 부킹 상태 이름이고, endedOnly가 참이면 승인 종료일이 지난 가부킹 완료만 */
+/** 부킹 관리 검색 조건 (`PartnerBookingAdminPort` 입력). status는 부킹 상태 이름이고, endedOnly가 참이면 확정 종료일이 지난 확정만 */
 data class PartnerBookingSearch(
     val status: String?,
     val agencyId: UUID?,
@@ -102,6 +117,6 @@ data class PartnerBookingSearch(
     val keyword: String?,
     val createdFrom: LocalDate?,
     val createdTo: LocalDate?,
-    val approvalGroupId: UUID?,
+    val confirmGroupId: UUID?,
     val endedOnly: Boolean?,
 )

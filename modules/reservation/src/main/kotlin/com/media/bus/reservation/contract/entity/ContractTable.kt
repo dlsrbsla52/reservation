@@ -1,6 +1,7 @@
 package com.media.bus.reservation.contract.entity
 
 import com.media.bus.common.entity.common.DateBaseTable
+import com.media.bus.reservation.contract.entity.enums.ContractOrigin
 import com.media.bus.reservation.contract.entity.enums.ContractStatus
 import com.media.bus.reservation.slot.StopSlot
 import org.jetbrains.exposed.v1.core.java.javaUUID
@@ -23,4 +24,5 @@ object ContractTable : DateBaseTable("reservation.contract") {
     val renewalNotifiedAt = timestampWithTimeZone("renewal_notified_at").nullable()
     val cancelledAt = timestampWithTimeZone("cancelled_at").nullable()
     val cancelReason = varchar("cancel_reason", 500).nullable()
+    val origin = enumerationByName<ContractOrigin>("origin", 20).default(ContractOrigin.NORMAL)
 }

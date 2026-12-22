@@ -1,22 +1,32 @@
 package com.media.bus.reservation.contracttarget.dto
 
 import com.media.bus.reservation.contracttarget.entity.enums.ContractTargetStatus
+import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.Size
 import java.time.OffsetDateTime
 import java.util.*
 
 /** 계약 대상 등록. 사업자등록번호는 하이픈을 빼고 숫자 10자리로 저장하고, 비어 있으면 null로 본다 */
 data class CreateContractTargetCommand(
+    @field:NotBlank
+    @field:Size(max = 100)
     val name: String,
     val businessNo: String?,
+    @field:Size(max = 200)
     val address: String?,
+    @field:Size(max = 500)
     val memo: String?,
 )
 
 /** 계약 대상 수정. 모든 칸을 새 값으로 바꾼다 */
 data class UpdateContractTargetCommand(
+    @field:NotBlank
+    @field:Size(max = 100)
     val name: String,
     val businessNo: String?,
+    @field:Size(max = 200)
     val address: String?,
+    @field:Size(max = 500)
     val memo: String?,
     val status: ContractTargetStatus,
 )

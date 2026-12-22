@@ -21,11 +21,18 @@ enum class BookingAction(
         null,
         ReservationResult.RESERVATION_INVALID_STATE_TRANSITION,
     ),
-    APPROVAL_UPDATED("승인 정보 수정", setOf(ReservationStatus.APPROVED), null, ReservationResult.RESERVATION_INVALID_STATE_TRANSITION),
     APPROVAL_CANCELLED(
         "가부킹 취소",
         setOf(ReservationStatus.APPROVED),
         ReservationStatus.REJECTED,
+        ReservationResult.RESERVATION_INVALID_STATE_TRANSITION,
+    ),
+    CONFIRMED("확정", setOf(ReservationStatus.APPROVED), ReservationStatus.CONFIRMED, ReservationResult.RESERVATION_INVALID_STATE_TRANSITION),
+    CONFIRM_UPDATED("확정 정보 수정", setOf(ReservationStatus.CONFIRMED), null, ReservationResult.RESERVATION_INVALID_STATE_TRANSITION),
+    CONFIRM_REVERTED(
+        "확정 되돌리기",
+        setOf(ReservationStatus.CONFIRMED),
+        ReservationStatus.APPROVED,
         ReservationResult.RESERVATION_INVALID_STATE_TRANSITION,
     ),
     EXPIRED(

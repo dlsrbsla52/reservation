@@ -60,7 +60,6 @@ enum class AuthResult(
     PARTNER_ROLE_NOT_ASSIGNABLE("A0050", "파트너 역할은 파트너 계정 메뉴에서만 정할 수 있습니다."),
     PARTNER_ACCOUNT_NOT_FOUND("A0051", "이 회사의 파트너 계정을 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
     SALES_ZONE_NOT_FOUND("A0056", "판매 구역을 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
-    STOP_OUT_OF_SALES_ZONE("A0057", "판매 구역이 아닌 정류장입니다.", HttpStatus.CONFLICT),
     SALES_ZONE_DISTRICT_OVERLAP("A0058", "같은 기간에 다른 구역에 들어 있는 지역입니다.", HttpStatus.CONFLICT),
     SALES_ZONE_AGENCY_MISMATCH("A0059", "파트너 구역에는 파트너 회사가 필요하고, 다른 구역에는 회사를 넣을 수 없습니다."),
     SALES_ZONE_REGION_INVALID("A0060", "사용 중인 지역 코드가 아닙니다."),

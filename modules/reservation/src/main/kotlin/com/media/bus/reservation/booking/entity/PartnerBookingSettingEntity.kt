@@ -31,4 +31,15 @@ class PartnerBookingSettingEntity(
         private set
     var updatedAt by PartnerBookingSettingTable.updatedAt
         private set
+
+    /** 기본 유지 기간을 바꾼다. null이면 만료 없음 */
+    fun change(
+        defaultHoldDays: Int?,
+        updatedBy: UUID,
+        now: OffsetDateTime,
+    ) {
+        this.defaultHoldDays = defaultHoldDays
+        this.updatedBy = updatedBy
+        this.updatedAt = now
+    }
 }

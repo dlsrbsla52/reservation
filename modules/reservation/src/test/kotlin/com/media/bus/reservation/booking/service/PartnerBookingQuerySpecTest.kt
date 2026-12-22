@@ -48,7 +48,7 @@ class PartnerBookingQuerySpecTest {
         keyword: String? = null,
         createdFrom: LocalDate? = null,
         createdTo: LocalDate? = null,
-    ) = PartnerBookingSearchCondition(status, agencyId, bookingGroupId, keyword, createdFrom, createdTo)
+    ) = PartnerBookingSearchCondition(status, agencyId, bookingGroupId, keyword, createdFrom, createdTo, null, false)
 
     private fun searchIds(condition: PartnerBookingSearchCondition): List<UUID> {
         val page = env.bookings.searchForAdmin(condition, 0, 100)
@@ -92,7 +92,7 @@ class PartnerBookingQuerySpecTest {
         val ours = state as SlotState.Ours
         assertThat(ours.bookingId).isEqualTo(bookingId)
         assertThat(ours.status).isEqualTo(status)
-        assertThat(ours.holdExpiresAt.toInstant()).isEqualTo(env.saved(bookingId).holdExpiresAt?.toInstant())
+        assertThat(ours.holdExpiresAt?.toInstant()).isEqualTo(env.saved(bookingId).holdExpiresAt?.toInstant())
     }
 
     @Test
@@ -292,8 +292,8 @@ class PartnerBookingQuerySpecTest {
         val id = env.book(agency, env.stop())
         val reason = { env.bookings.findPage(agency, null, null, 0, 20).items.single().decisionReason }
 
-        env.bookings.approve(admin, id, "구역 확인함")
-        env.bookings.extend(admin, id, OffsetDateTime.now(KST).plusDays(20))
+        env.approveAll(id, reason = "구역 확인함", adminId = admin)
+        env.bookings.changeHold(admin, id, OffsetDateTime.now(KST).plusDays(20))
         val afterExtend = reason()
         env.bookings.cancelApproval(admin, id, "입금 안 됨")
 
@@ -308,7 +308,7 @@ class PartnerBookingQuerySpecTest {
         val agency = UUID.randomUUID()
         val requester = UUID.randomUUID()
         val id = env.book(agency, env.stop(), requesterId = requester)
-        env.bookings.approve(admin, id, "구역 확인함")
+        env.approveAll(id, reason = "구역 확인함", adminId = admin)
 
         val histories = listOf(env.bookings.findDetail(agency, id), env.bookings.findDetailForAdmin(id)).map { it.history }
 

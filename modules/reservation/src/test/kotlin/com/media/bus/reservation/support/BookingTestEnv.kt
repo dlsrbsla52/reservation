@@ -3,6 +3,8 @@ package com.media.bus.reservation.support
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
+import com.media.bus.reservation.booking.dto.ApprovalResult
+import com.media.bus.reservation.booking.dto.ApproveBookingsCommand
 import com.media.bus.reservation.booking.dto.CreatePartnerBookingCommand
 import com.media.bus.reservation.booking.dto.PartnerBookingBatch
 import com.media.bus.reservation.booking.dto.PartnerBookingItem
@@ -21,6 +23,7 @@ import com.media.bus.reservation.contract.entity.enums.ContractStatus
 import com.media.bus.reservation.contract.service.ContractService
 import com.media.bus.reservation.contract.service.InternalContractFacade
 import com.media.bus.reservation.contracttarget.entity.ContractTargetTable
+import com.media.bus.reservation.contracttarget.entity.enums.ContractTargetStatus
 import com.media.bus.reservation.reservation.dto.request.CreateStopReservationRequest
 import com.media.bus.reservation.reservation.dto.response.CreateReservationResponse
 import com.media.bus.reservation.reservation.dto.response.StopInfo
@@ -173,12 +176,42 @@ class BookingTestEnv(
         return checkNotNull(item.bookingId) { "부킹을 준비하지 못했다: ${item.errorCode}" }
     }
 
-    /** 신청하고 승인까지 한다 */
+    /** 신청하고 승인까지 한다. 승인 기간은 희망 시작일(지났으면 오늘)부터 30일이다 */
     fun bookApproved(
         agencyId: UUID,
         stop: StopInfo,
         startDate: LocalDate = today().plusDays(30),
-    ): UUID = book(agencyId, stop, startDate = startDate).also { bookings.approve(UUID.randomUUID(), it, null) }
+    ): UUID = book(agencyId, stop, startDate = startDate).also { approveAll(it, start = maxOf(startDate, today())) }
+
+    /** 계약 대상을 바로 넣는다 */
+    fun contractTarget(
+        name: String = "테스트 대상 ${SEQUENCE.incrementAndGet()}",
+        status: ContractTargetStatus = ContractTargetStatus.ACTIVE,
+    ): UUID = tx {
+        val adminId = UUID.randomUUID()
+        ContractTargetTable.insertAndGetId {
+            it[id] = UUID.randomUUID()
+            it[this.name] = name
+            it[this.status] = status
+            it[createdBy] = adminId
+            it[updatedBy] = adminId
+        }.value
+    }
+
+    /** 성공해야 하는 승인. 모두 한 그룹으로 승인하고 그룹 ID를 돌려준다 */
+    fun approveAll(
+        vararg bookingIds: UUID,
+        start: LocalDate = today().plusDays(30),
+        end: LocalDate = start.plusDays(29),
+        targetId: UUID = contractTarget(),
+        reason: String? = null,
+        adminId: UUID = UUID.randomUUID(),
+    ): UUID {
+        val result = bookings.approve(adminId, ApproveBookingsCommand(bookingIds.toList(), start, end, targetId, reason))
+        check(result is ApprovalResult.Approved) { "승인하지 못했다: $result" }
+
+        return checkNotNull(result.groupId) { "승인 그룹이 없다" }
+    }
 
     /** 일반 회원으로 예약하고 그 결과를 돌려준다 */
     fun reserve(

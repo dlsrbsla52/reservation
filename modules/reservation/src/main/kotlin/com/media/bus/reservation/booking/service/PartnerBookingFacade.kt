@@ -11,9 +11,11 @@ import com.media.bus.reservation.booking.entity.enums.BookingAction
 import com.media.bus.reservation.booking.lock.BookingLockKey
 import com.media.bus.reservation.booking.lock.BookingLockPreparer
 import com.media.bus.reservation.booking.repository.PartnerBookingRepository
+import com.media.bus.reservation.contracttarget.service.ContractTargetService
 import com.media.bus.reservation.reservation.entity.ReservationEntity
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import com.media.bus.reservation.reservation.hold.HoldProperties
+import com.media.bus.reservation.reservation.hold.SlotRef
 import com.media.bus.reservation.reservation.hold.StopHoldGate
 import com.media.bus.reservation.reservation.result.ReservationResult
 import com.media.bus.reservation.reservation.service.StopResolutionService
@@ -34,6 +36,9 @@ import kotlin.random.Random
 class PartnerBookingFacade(
     private val stopResolutionService: StopResolutionService,
     private val partnerBookingService: PartnerBookingService,
+    private val bookingConfirmService: BookingConfirmService,
+    private val settingService: PartnerBookingSettingService,
+    private val contractTargetService: ContractTargetService,
     private val bookingLockPreparer: BookingLockPreparer,
     private val stopHoldGate: StopHoldGate,
     private val holdProperties: HoldProperties,
@@ -41,22 +46,24 @@ class PartnerBookingFacade(
 
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 정류장마다 선착순으로 잡고 정류장별 결과를 돌려준다. 희망 시작일이 오늘보다 앞이면 전체를 거절한다 */
+    /** 정류장마다 선착순으로 잡고 정류장별 결과를 돌려준다. 희망 시작일이 오늘보다 앞이면 전체를 거절한다. 기본 유지 기간은 묶음마다 한 번 읽는다. 새 칸의 검증과 기간 규칙은 아직 없다 */
     fun create(command: CreatePartnerBookingCommand): PartnerBookingBatch {
         if (command.desiredStartDate.isBefore(LocalDate.now(KST))) throw BusinessException(CommonResult.VALIDATION_FAIL)
 
         val bookingGroupId = UuidV7.generate()
+        val holdDays = settingService.findDefaultHoldDays()
 
-        return PartnerBookingBatch(bookingGroupId, command.stopIds.map { bookOne(command, bookingGroupId, it) })
+        return PartnerBookingBatch(bookingGroupId, command.stopIds.map { bookOne(command, bookingGroupId, holdDays, it) })
     }
 
     /** Redis 잠금을 잡을 때까지 짧게 다시 시도한다. 그사이 정류장이 잡혔으면 그 코드로 끝내고, 끝까지 못 잡으면 Redis 없이 DB로 들어간다 */
     private fun bookOne(
         command: CreatePartnerBookingCommand,
         bookingGroupId: UUID,
+        holdDays: Int?,
         stopId: UUID,
     ): PartnerBookingItem {
-        val book = { save(command, bookingGroupId, stopId) }
+        val book = { save(command, bookingGroupId, holdDays, stopId) }
 
         repeat(GATE_ATTEMPTS) { attempt ->
             stopHoldGate.tryEnter(stopId, SLOT_NO)?.let { pass -> return holdingGate(pass, stopId, command.agencyId, book) }
@@ -98,6 +105,7 @@ class PartnerBookingFacade(
     private fun save(
         command: CreatePartnerBookingCommand,
         bookingGroupId: UUID,
+        holdDays: Int?,
         stopId: UUID,
     ): ReservationEntity {
         val stop = stopResolutionService.resolveStop(stopId)
@@ -109,7 +117,7 @@ class PartnerBookingFacade(
 
         while (true) {
             try {
-                return partnerBookingService.create(command, bookingGroupId, stop, SLOT_NO)
+                return partnerBookingService.create(command, bookingGroupId, stop, SLOT_NO, holdDays)
             } catch (e: BusinessException) {
                 if (e.result != ReservationResult.RESERVATION_IN_PROGRESS || System.nanoTime() > deadline) throw e
             }
@@ -132,11 +140,12 @@ class PartnerBookingFacade(
 
     private fun failure(stopId: UUID, result: Result) = PartnerBookingItem(stopId, false, null, null, result.code, result.message)
 
-    /** 정류장마다 상태를 돌려준다. 요청한 정류장은 모두 맵에 있다 */
+    /** 정류장마다 상태를 돌려준다. 요청한 정류장은 모두 맵에 있다. 개월 수가 있으면 [시작일, 시작일 + 개월 수)로 보는 것은 아직 없다 */
     fun findSlotStates(
         stopIds: Collection<UUID>,
         startDate: LocalDate,
         agencyId: UUID,
+        contractMonths: Int? = null,
     ): Map<UUID, SlotState> {
         if (stopIds.isEmpty()) return emptyMap()
 
@@ -181,6 +190,9 @@ class PartnerBookingFacade(
     /** 다른 회사의 부킹이거나 없으면 R0017로 거절한다 */
     fun findDetail(agencyId: UUID, bookingId: UUID): PartnerBookingDetailView = partnerBookingService.findDetail(bookingId, agencyId)
 
+    /** 직원이 마지막 신청에 쓴 담당자. 신청한 적이 없거나 담당자가 없으면 null이다. 같은 회사의 다른 직원 것은 보지 않는다 */
+    fun findLastContact(agencyId: UUID, requesterId: UUID): BookingContactView? = TODO()
+
     /** 회사의 승인 전 부킹을 취소한다 */
     fun cancel(
         agencyId: UUID,
@@ -190,7 +202,7 @@ class PartnerBookingFacade(
         stopHoldGate.evict(partnerBookingService.cancel(agencyId, requesterId, bookingId))
     }
 
-    /** 만료 시각이 지난 부킹은 쓰는 수에 넣지 않는다 */
+    /** 만료 시각이 지난 부킹은 쓰는 수에 넣지 않고 만료 없는 부킹은 넣는다 */
     fun findQuota(agencyId: UUID): BookingQuota = BookingQuota(holdProperties.maxActivePerAgency, partnerBookingService.countActive(agencyId))
 
     /** 모든 회사의 부킹을 최신순으로 돌려준다 */
@@ -206,6 +218,8 @@ class PartnerBookingFacade(
             keyword = condition.keyword,
             createdFrom = condition.createdFrom?.atStartOfDay(KST)?.toOffsetDateTime(),
             createdBefore = condition.createdTo?.plusDays(1)?.atStartOfDay(KST)?.toOffsetDateTime(),
+            confirmGroupId = condition.confirmGroupId,
+            endedBefore = LocalDate.now(KST).takeIf { condition.endedOnly },
         ),
         safePage(page),
         safeSize(size),
@@ -214,16 +228,86 @@ class PartnerBookingFacade(
     /** 회원 예약이거나 없으면 R0017로 거절한다 */
     fun findDetailForAdmin(bookingId: UUID): PartnerBookingDetailView = partnerBookingService.findDetail(bookingId, null)
 
-    /** 저장하지 않고 승인과 같은 확인을 한다. 잠그지 않는다. 요청 전체가 어긋나면 예외(400·R0021·R0018·R0019)이고 건별 실패는 Rejected다 */
-    fun checkApproval(command: ApproveBookingsCommand): ApprovalResult = TODO()
+    /** 가부킹 신청 한 건을 승인한다. 사유는 비워도 되고 500자까지다. 만료 일시는 그때 설정으로 다시 정한다. 가부킹 신청이 아니면 R0006 */
+    fun approve(
+        adminId: UUID,
+        bookingId: UUID,
+        reason: String?,
+    ): ValueChange = TODO()
 
-    /** 같은 회사의 가부킹 신청을 한 그룹으로 모두 승인하거나 하나도 승인하지 않는다. 만료 일시는 그때 설정으로 다시 정한다 */
-    fun approve(adminId: UUID, command: ApproveBookingsCommand): ApprovalResult = TODO()
+    /** 저장하지 않고 확정과 같은 확인을 한다. 잠그지 않는다. 요청 전체가 어긋나면 예외(400·R0021·R0018·R0019)이고 건별 실패는 Rejected다 */
+    fun checkConfirm(command: ConfirmBookingsCommand): ConfirmResult {
+        validateConfirm(command)
+        bookingConfirmService.findSlotsOfOneAgency(command.bookingIds)
+        contractTargetService.requireActive(command.contractTargetId)
 
-    /** 가부킹 완료된 부킹만 새 그룹으로 옮겨 기간과 계약 대상을 고친다. 앞 그룹과 만료 일시는 그대로 둔다 */
-    fun updateApproval(adminId: UUID, command: UpdateApprovalCommand): ApprovalUpdateResult = TODO()
+        return bookingConfirmService.check(command)
+    }
 
-    /** 승인 전 부킹을 반려한다 */
+    /** 같은 회사의 가부킹 완료를 한 그룹으로 모두 확정하거나 하나도 확정하지 않는다. 확정하면 만료 일시가 없다 */
+    fun confirm(adminId: UUID, command: ConfirmBookingsCommand): ConfirmResult {
+        validateConfirm(command)
+        val slots = bookingConfirmService.findSlotsOfOneAgency(command.bookingIds)
+        contractTargetService.requireActive(command.contractTargetId)
+        prepareSlotLocks(slots)
+
+        return bookingConfirmService.confirm(adminId, command, slots)
+    }
+
+    /** 확정된 부킹만 새 그룹과 새 줄로 옮겨 기간·대상·부킹일·납부 방식과 단가·지역을 고친다. 앞 그룹과 앞 줄은 그대로 둔다 */
+    fun updateConfirm(adminId: UUID, command: UpdateConfirmCommand): ConfirmUpdateResult {
+        validateBookingIds(command.bookingIds)
+        validatePeriod(command.contractStartDate, command.contractEndDate)
+        validateOverrides(command)
+        val slots = bookingConfirmService.findSlotsOfOneAgency(command.bookingIds)
+        prepareSlotLocks(slots)
+
+        return bookingConfirmService.updateConfirm(adminId, command, slots)
+    }
+
+    /** 확정을 가부킹 완료로 되돌린다. 정류장은 풀지 않고 만료 일시는 없다. 사유는 필수이고 500자까지다. 확정이 아니면 R0006 */
+    fun revertConfirm(
+        adminId: UUID,
+        bookingId: UUID,
+        reason: String,
+    ): ValueChange = TODO()
+
+    /** 확정 줄의 글자 칸 넷을 보낸 값으로 바꾼다(null이면 비운다). 이력은 남기지 않는다. 확정이 아니면 R0006, 각 500자를 넘으면 400 */
+    fun updateConfirmNotes(
+        adminId: UUID,
+        bookingId: UUID,
+        notes: ConfirmNotes,
+    ): ConfirmNotesChange = TODO()
+
+    /** 부킹은 1~100건이고 겹치지 않는다. 종료일은 시작일 이후다. items는 bookingIds마다 하나다 */
+    private fun validateConfirm(command: ConfirmBookingsCommand) {
+        validateBookingIds(command.bookingIds)
+        validatePeriod(command.contractStartDate, command.contractEndDate)
+        validateItems(command)
+    }
+
+    /** items가 bookingIds와 같은 부킹을 한 번씩 담는지, 글자 칸과 지역 이름의 길이, 단가가 0보다 큰지 본다 */
+    private fun validateItems(command: ConfirmBookingsCommand): Unit = TODO()
+
+    /** items의 부킹이 bookingIds 안에 있고 겹치지 않는지, 단가와 지역 이름이 맞는지 본다 */
+    private fun validateOverrides(command: UpdateConfirmCommand): Unit = TODO()
+
+    private fun validateBookingIds(bookingIds: List<UUID>) {
+        if (bookingIds.size !in 1..MAX_CONFIRM_SIZE || bookingIds.toSet().size != bookingIds.size) {
+            throw BusinessException(CommonResult.VALIDATION_FAIL)
+        }
+    }
+
+    private fun validatePeriod(startDate: LocalDate, endDate: LocalDate) {
+        if (endDate.isBefore(startDate)) throw BusinessException(CommonResult.VALIDATION_FAIL)
+    }
+
+    /** 정류장 잠금 행을 본 트랜잭션 전에 만들어 둔다 */
+    private fun prepareSlotLocks(slots: Collection<SlotRef>) {
+        bookingLockPreparer.prepare(*slots.map { BookingLockKey.slot(it.stopId, it.slotNo) }.distinct().toTypedArray())
+    }
+
+    /** 가부킹 신청을 반려한다 */
     fun reject(
         adminId: UUID,
         bookingId: UUID,
@@ -255,13 +339,17 @@ class PartnerBookingFacade(
         adminId: UUID,
         bookingId: UUID,
         holdExpiresAt: OffsetDateTime?,
-    ): ValueChange = TODO()
+    ): ValueChange = partnerBookingService.changeHold(adminId, bookingId, holdExpiresAt)
 
     /** 설정 행이 없으면 기본 유지 기간 없음(만료 없음)으로 돌려준다 */
-    fun findSetting(): PartnerBookingSettingView = TODO()
+    fun findSetting(): PartnerBookingSettingView = settingService.find()
 
     /** 기본 유지 기간을 바꾼다. null이면 만료 없음, 1~365가 아니면 400이다. 이미 있는 부킹의 만료 일시는 바뀌지 않는다 */
-    fun updateSetting(adminId: UUID, defaultHoldDays: Int?): ValueChange = TODO()
+    fun updateSetting(adminId: UUID, defaultHoldDays: Int?): ValueChange {
+        if (defaultHoldDays != null && defaultHoldDays !in HOLD_DAYS) throw BusinessException(CommonResult.VALIDATION_FAIL)
+
+        return settingService.update(adminId, defaultHoldDays)
+    }
 
     /** 파트너 부킹들을 한 번에 돌려준다. 없는 것과 회원 예약은 빠진다 */
     fun findByIds(bookingIds: Collection<UUID>): List<PartnerBookingView> = partnerBookingService.findByIds(bookingIds.toSet())
@@ -277,6 +365,10 @@ class PartnerBookingFacade(
         const val SLOT_NO: Short = StopSlot.DEFAULT_NO
 
         const val MAX_PAGE_SIZE = 100
+
+        const val MAX_CONFIRM_SIZE = 100
+
+        val HOLD_DAYS = 1..365
 
         const val GATE_ATTEMPTS = 5
 

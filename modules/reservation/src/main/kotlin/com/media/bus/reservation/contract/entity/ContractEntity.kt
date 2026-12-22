@@ -3,6 +3,7 @@ package com.media.bus.reservation.contract.entity
 import com.media.bus.common.entity.common.DateBaseEntity
 import com.media.bus.common.entity.common.UuidV7
 import com.media.bus.reservation.contract.dto.request.CreateContractRequest
+import com.media.bus.reservation.contract.entity.enums.ContractOrigin
 import com.media.bus.reservation.contract.entity.enums.ContractStatus
 import com.media.bus.reservation.reservation.dto.response.StopInfo
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
@@ -35,6 +36,27 @@ class ContractEntity(
                 contractStartDate = request.contractStartDate
                 contractEndDate = endDate
             }
+
+        /** 기존 판매분 계약. 회원과 담당자 없이 바로 ACTIVE로 만든다 */
+        fun createExistingSale(
+            stopId: UUID,
+            slotNo: Short,
+            contractName: String,
+            start: OffsetDateTime,
+            end: OffsetDateTime,
+        ): ContractEntity =
+            new(UuidV7.generate()) {
+                this.stopId = stopId
+                this.slotNo = slotNo
+                memberId = null
+                managerId = null
+                this.contractName = contractName
+                status = ContractStatus.ACTIVE
+                autoRenewal = false
+                contractStartDate = start
+                contractEndDate = end
+                origin = ContractOrigin.EXISTING_SALE
+            }
     }
 
     var stopId by ContractTable.stopId
@@ -62,6 +84,8 @@ class ContractEntity(
     var cancelledAt by ContractTable.cancelledAt
 
     var cancelReason by ContractTable.cancelReason
+
+    var origin by ContractTable.origin
 
     /** 계약을 취소 상태로 변경하는 도메인 행위 메서드. */
     fun cancel(cancelledAt: OffsetDateTime, reason: String? = null) {

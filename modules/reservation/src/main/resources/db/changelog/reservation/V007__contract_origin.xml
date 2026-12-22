@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog logicalFilePath="db/changelog/reservation/V007__contract_origin.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- ========================
+       V007. 계약 출처
+       - 관리자 화면에서 넣는 기존 판매분은 EXISTING_SALE, 그 밖의 계약은 NORMAL이다
+       - 정산(CM-8)이 판매 실적을 셀 때 기존 판매분을 빼는 데 쓴다
+       - 값은 ContractOrigin과 같아야 한다
+       ======================== -->
+
+  <changeSet id="V007-1" author="hig">
+    <comment>계약이 만들어진 경로 칸. 이미 있는 계약은 일반 계약(NORMAL)이다</comment>
+
+    <addColumn tableName="contract" schemaName="reservation">
+      <column name="origin" type="VARCHAR(20)" defaultValue="NORMAL"
+              remarks="계약이 만들어진 경로 (NORMAL 일반 계약, EXISTING_SALE 기존 판매분)">
+        <constraints nullable="false"/>
+      </column>
+    </addColumn>
+
+    <sql>
+      ALTER TABLE reservation.contract
+        ADD CONSTRAINT ck_contract_origin CHECK (origin IN ('NORMAL', 'EXISTING_SALE'))
+    </sql>
+
+    <rollback>
+      <sql>ALTER TABLE reservation.contract DROP CONSTRAINT IF EXISTS ck_contract_origin</sql>
+      <dropColumn tableName="contract" schemaName="reservation" columnName="origin"/>
+    </rollback>
+  </changeSet>
+
+</databaseChangeLog>
