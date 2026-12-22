@@ -5,6 +5,7 @@ import com.media.bus.common.exceptions.StorageException
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.contract.security.MemberPrincipal
+import com.media.bus.reservation.booking.lock.BookingLockPreparer
 import com.media.bus.reservation.reservation.dto.request.CreateStopReservationRequest
 import com.media.bus.reservation.reservation.dto.response.MyReservationResponse
 import com.media.bus.reservation.reservation.dto.response.StopInfo
@@ -45,6 +46,9 @@ class ReservationFacadeTest {
 
     @MockK(relaxUnitFun = true)
     private lateinit var stopHoldGate: StopHoldGate
+
+    @MockK(relaxUnitFun = true)
+    private lateinit var bookingLockPreparer: BookingLockPreparer
 
     @InjectMockKs
     private lateinit var reservationFacade: ReservationFacade

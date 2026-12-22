@@ -123,16 +123,19 @@ class PartnerBookingDecisionSpecTest {
     }
 
     @Test
-    fun `희망 시작일이 앞날이면 그날의 계약만 승인을 막는다`() {
+    fun `희망 시작일이 앞날이면 희망 시작일 뒤에 끝나는 계약만 승인을 막는다`() {
         val blockedStop = env.stop()
         val blocked = env.book(agency, blockedStop, startDate = startDate)
         env.insertContract(blockedStop, startDate.kst(), startDate.plusDays(1).kst())
+        val laterStop = env.stop()
+        val later = env.book(agency, laterStop, startDate = startDate)
+        env.insertContract(laterStop, startDate.plusDays(1).kst(), startDate.plusDays(30).kst())
         val freeStop = env.stop()
         val free = env.book(agency, freeStop, startDate = startDate)
         env.insertContract(freeStop, today().minusDays(10).kst(), startDate.kst())
-        env.insertContract(freeStop, startDate.plusDays(1).kst(), startDate.plusDays(30).kst())
 
         env.assertRejectedWithoutChange(blocked, ReservationResult.STOP_UNDER_CONTRACT) { env.bookings.approve(admin, blocked, null) }
+        env.assertRejectedWithoutChange(later, ReservationResult.STOP_UNDER_CONTRACT) { env.bookings.approve(admin, later, null) }
         env.bookings.approve(admin, free, null)
 
         assertThat(env.saved(free).status).isEqualTo(ReservationStatus.APPROVED)

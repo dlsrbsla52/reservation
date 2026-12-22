@@ -75,13 +75,13 @@ class GradeTableRepository {
             .where { GradeTableTable.status eq GradeTableStatus.CURRENT }
             .firstOrNull()?.get(GradeTableTable.id)?.value
 
-    /** 적용 중인 등급표 행을 잠근다. 다른 적용이 끝나길 기다렸다가 그 결과를 본다 */
-    fun lockCurrent() {
+    /** 적용 중인 등급표 행을 잠그고 그 ID를 돌려준다. 다른 적용이 그 행을 바꾸고 끝났으면 잠근 행이 없어 null이다 */
+    fun lockCurrent(): UUID? =
         GradeTableTable.select(GradeTableTable.id)
             .where { GradeTableTable.status eq GradeTableStatus.CURRENT }
             .forUpdate()
-            .toList()
-    }
+            .map { it[GradeTableTable.id].value }
+            .firstOrNull()
 
     fun retireCurrent() {
         GradeTableTable.update({ GradeTableTable.status eq GradeTableStatus.CURRENT }) {

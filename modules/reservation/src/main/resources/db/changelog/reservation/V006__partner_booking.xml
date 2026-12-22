@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog logicalFilePath="db/changelog/reservation/V006__partner_booking.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- ========================
+       V006. 파트너 부킹
+       - 파트너 부킹은 회원 예약과 같은 reservation 테이블에 channel = 'PARTNER'로 저장한다.
+         같은 유니크 인덱스를 써야 회원과 파트너가 같은 정류장을 동시에 잡지 못한다
+       - 부킹 확정(APPROVED)도 정류장을 잠그는 상태라 진행 중 조건에 넣어 인덱스를 다시 만든다.
+         ReservationStatus.holdsSlot과 같아야 한다
+       - 파트너 부킹의 동작 이력은 reservation_history에 쌓기만 한다
+       - booking_lock은 정류장·회사·회원 단위 잠금 행이다. 행은 지우지 않는다
+       ======================== -->
+
+  <!-- V006-1. reservation에 경로·회사·묶음·입력값·정류장 이름과 번호 칸 -->
+  <changeSet id="V006-1" author="hig">
+    <comment>파트너 부킹을 회원 예약과 같은 테이블에 담는 칸과 경로별 CHECK</comment>
+
+    <addColumn tableName="reservation" schemaName="reservation">
+      <column name="channel" type="VARCHAR(20)" defaultValue="MEMBER"
+              remarks="예약이 들어온 경로 (MEMBER 회원 예약, PARTNER 파트너 부킹)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="agency_id" type="UUID" remarks="부킹을 잡은 파트너 회사(auth.sales_agency). 파트너 부킹만 값이 있다"/>
+      <column name="booking_group_id" type="UUID" remarks="한 번에 같이 신청한 정류장 묶음 번호. 파트너 부킹만 값이 있다"/>
+      <column name="advertiser_name" type="VARCHAR(100)" remarks="광고주 이름 (파트너 입력, 선택)"/>
+      <column name="request_memo" type="VARCHAR(500)" remarks="파트너 메모 (선택)"/>
+      <column name="stop_name" type="VARCHAR(50)" remarks="잡을 때의 정류장 이름. 이전 예약은 비어 있다"/>
+      <column name="ars_no" type="VARCHAR(50)" remarks="잡을 때의 정류장 번호(5자리). 이전 예약은 비어 있다"/>
+    </addColumn>
+
+    <!-- 파트너 부킹에는 회사가 꼭 있고, 회원 예약에는 없다 -->
+    <sql>
+      ALTER TABLE reservation.reservation
+        ADD CONSTRAINT ck_reservation_channel_agency CHECK (
+              (channel = 'PARTNER' AND agency_id IS NOT NULL)
+           OR (channel = 'MEMBER' AND agency_id IS NULL)
+        )
+    </sql>
+
+    <!-- 부킹 확정은 파트너 부킹만 가질 수 있다 -->
+    <sql>
+      ALTER TABLE reservation.reservation
+        ADD CONSTRAINT ck_reservation_approved_partner CHECK (status &lt;&gt; 'APPROVED' OR channel = 'PARTNER')
+    </sql>
+
+    <!-- 내 부킹 목록과 회사 한도 세기 -->
+    <createIndex indexName="idx_reservation_agency_created" tableName="reservation" schemaName="reservation">
+      <column name="agency_id"/>
+      <column name="created_at"/>
+    </createIndex>
+
+    <rollback>
+      <dropIndex indexName="idx_reservation_agency_created" tableName="reservation" schemaName="reservation"/>
+      <sql>ALTER TABLE reservation.reservation DROP CONSTRAINT IF EXISTS ck_reservation_approved_partner</sql>
+      <sql>ALTER TABLE reservation.reservation DROP CONSTRAINT IF EXISTS ck_reservation_channel_agency</sql>
+      <dropColumn tableName="reservation" schemaName="reservation">
+        <column name="channel"/>
+        <column name="agency_id"/>
+        <column name="booking_group_id"/>
+        <column name="advertiser_name"/>
+        <column name="request_memo"/>
+        <column name="stop_name"/>
+        <column name="ars_no"/>
+      </dropColumn>
+    </rollback>
+  </changeSet>
+
+  <!-- V006-2. 진행 중 조건에 APPROVED를 넣어 부분 인덱스를 다시 만든다 -->
+  <changeSet id="V006-2" author="hig">
+    <comment>부킹 확정(APPROVED)도 정류장을 잠그도록 진행 중 부분 인덱스 세 개를 다시 만든다</comment>
+
+    <sql>DROP INDEX IF EXISTS reservation.uq_reservation_active_slot</sql>
+    <sql>DROP INDEX IF EXISTS reservation.idx_reservation_member_active</sql>
+    <sql>DROP INDEX IF EXISTS reservation.idx_reservation_hold_expires_at</sql>
+
+    <!-- 빠뜨리면 승인하는 순간 유니크에서 빠져 다른 사람이 같은 정류장을 잡을 수 있다 -->
+    <sql>
+      CREATE UNIQUE INDEX uq_reservation_active_slot
+          ON reservation.reservation (stop_id, slot_no)
+       WHERE status IN ('PENDING', 'CONSULTING', 'APPROVED')
+    </sql>
+
+    <sql>
+      CREATE INDEX idx_reservation_member_active
+          ON reservation.reservation (member_id)
+       WHERE status IN ('PENDING', 'CONSULTING', 'APPROVED')
+    </sql>
+
+    <sql>
+      CREATE INDEX idx_reservation_hold_expires_at
+          ON reservation.reservation (hold_expires_at)
+       WHERE status IN ('PENDING', 'CONSULTING', 'APPROVED')
+    </sql>
+
+    <rollback>
+      <sql>DROP INDEX IF EXISTS reservation.idx_reservation_hold_expires_at</sql>
+      <sql>DROP INDEX IF EXISTS reservation.idx_reservation_member_active</sql>
+      <sql>DROP INDEX IF EXISTS reservation.uq_reservation_active_slot</sql>
+      <sql>
+        CREATE UNIQUE INDEX uq_reservation_active_slot
+            ON reservation.reservation (stop_id, slot_no)
+         WHERE status IN ('PENDING', 'CONSULTING')
+      </sql>
+      <sql>
+        CREATE INDEX idx_reservation_member_active
+            ON reservation.reservation (member_id)
+         WHERE status IN ('PENDING', 'CONSULTING')
+      </sql>
+      <sql>
+        CREATE INDEX idx_reservation_hold_expires_at
+            ON reservation.reservation (hold_expires_at)
+         WHERE status IN ('PENDING', 'CONSULTING')
+      </sql>
+    </rollback>
+  </changeSet>
+
+  <!-- V006-3. 파트너 부킹 이력 -->
+  <changeSet id="V006-3" author="hig">
+    <comment>파트너 부킹의 신청부터 끝까지 누가 언제 무엇을 했는지 쌓는 이력</comment>
+
+    <createTable tableName="reservation_history" schemaName="reservation"
+                 remarks="파트너 부킹 이력. 쌓기만 하고 고치거나 지우지 않는다">
+
+      <column name="id" type="UUID" remarks="PK (UUID v7)">
+        <constraints primaryKey="true" nullable="false" primaryKeyName="pk_reservation_history"/>
+      </column>
+
+      <column name="reservation_id" type="UUID" remarks="부킹 ID">
+        <constraints nullable="false" foreignKeyName="fk_reservation_history_reservation"
+                     referencedTableSchemaName="reservation" referencedTableName="reservation"
+                     referencedColumnNames="id"/>
+      </column>
+
+      <column name="action" type="VARCHAR(30)"
+              remarks="동작 (REQUESTED, APPROVED, REJECTED, CANCELLED, EXTENDED, APPROVAL_CANCELLED, EXPIRED, COMPLETED)">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="from_status" type="VARCHAR(18)" remarks="바뀌기 전 상태. 신청은 비어 있다"/>
+
+      <column name="to_status" type="VARCHAR(18)" remarks="바뀐 뒤 상태. 연장은 전과 같다">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="actor_type" type="VARCHAR(20)" remarks="처리한 쪽 (PARTNER, ADMIN, SYSTEM)">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="actor_id" type="UUID" remarks="처리한 계정. 자동 만료는 비어 있다"/>
+
+      <column name="reason" type="VARCHAR(500)" remarks="승인·반려·확정 취소 사유. 신청한 파트너에게 보인다"/>
+
+      <column name="hold_expires_at" type="TIMESTAMP WITH TIME ZONE" remarks="이 동작 뒤의 만료 일시"/>
+
+      <column name="created_at" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="CURRENT_TIMESTAMP" remarks="동작한 일시">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+
+    <!-- 목록의 처리 사유와 상세 이력을 부킹 ID로 찾는다. PostgreSQL은 FK에 인덱스를 만들지 않는다 -->
+    <createIndex indexName="idx_reservation_history_reservation" tableName="reservation_history" schemaName="reservation">
+      <column name="reservation_id"/>
+      <column name="created_at"/>
+    </createIndex>
+
+    <rollback>
+      <dropTable tableName="reservation_history" schemaName="reservation"/>
+    </rollback>
+  </changeSet>
+
+  <!-- V006-4. 잠금 행 -->
+  <changeSet id="V006-4" author="hig">
+    <comment>정류장·회사·회원 단위로 FOR UPDATE를 거는 잠금 행. 키는 BookingLockKey가 만든다</comment>
+
+    <createTable tableName="booking_lock" schemaName="reservation"
+                 remarks="부킹·계약 저장을 줄 세우는 잠금 행. 행은 지우지 않는다">
+
+      <column name="lock_key" type="VARCHAR(80)" remarks="잠금 키 (slot:정류장:광고면, agency:회사, member:회원)">
+        <constraints primaryKey="true" nullable="false" primaryKeyName="pk_booking_lock"/>
+      </column>
+
+      <column name="created_at" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="CURRENT_TIMESTAMP" remarks="행을 만든 일시">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+
+    <rollback>
+      <dropTable tableName="booking_lock" schemaName="reservation"/>
+    </rollback>
+  </changeSet>
+
+</databaseChangeLog>

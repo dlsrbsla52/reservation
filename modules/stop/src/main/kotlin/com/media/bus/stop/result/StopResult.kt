@@ -37,6 +37,7 @@ enum class StopResult(
     GRADE_TABLE_NOT_DRAFT("S0024", "준비 중인 등급표만 바꾸거나 지울 수 있습니다.", HttpStatus.CONFLICT),
     GRADE_TABLE_NOT_ACTIVATABLE("S0025", "적용할 수 없는 등급표입니다. 확인 결과의 오류를 먼저 고쳐주세요.", HttpStatus.CONFLICT),
     INVALID_IMPORT_ROW_COUNT("S0026", "한 번에 1줄 이상 1,000줄 이하로 보내주세요."),
+    ROUTE_FILE_IMPORT_CONFLICT("S0027", "다른 요청과 겹쳤습니다. 다시 올려 주세요.", HttpStatus.CONFLICT),
     ;
 
     override fun httpStatus(): HttpStatus = httpStatus

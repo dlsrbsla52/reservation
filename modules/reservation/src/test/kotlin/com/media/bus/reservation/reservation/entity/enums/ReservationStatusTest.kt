@@ -7,9 +7,9 @@ import org.junit.jupiter.api.Test
 class ReservationStatusTest {
 
     @Test
-    fun `선점 상태는 PENDING 과 CONSULTING 뿐이다`() {
+    fun `선점 상태는 PENDING 과 CONSULTING 과 APPROVED 뿐이다`() {
         assertThat(ReservationStatus.HOLDING)
-            .containsExactlyInAnyOrder(ReservationStatus.PENDING, ReservationStatus.CONSULTING)
+            .containsExactlyInAnyOrder(ReservationStatus.PENDING, ReservationStatus.CONSULTING, ReservationStatus.APPROVED)
     }
 
     @Test

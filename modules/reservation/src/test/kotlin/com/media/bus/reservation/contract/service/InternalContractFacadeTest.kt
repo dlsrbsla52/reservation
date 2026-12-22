@@ -2,6 +2,7 @@ package com.media.bus.reservation.contract.service
 
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.web.wrapper.PageResult
+import com.media.bus.reservation.booking.lock.BookingLockPreparer
 import com.media.bus.reservation.contract.dto.request.AdminContractSearchCondition
 import com.media.bus.reservation.contract.dto.request.CreateContractRequest
 import com.media.bus.reservation.contract.entity.enums.PaymentCycle
@@ -32,6 +33,7 @@ class InternalContractFacadeTest {
         memberVerificationService,
         stopResolutionService,
         contractService,
+        mockk<BookingLockPreparer>(relaxUnitFun = true),
     )
 
     private fun emptyCondition(

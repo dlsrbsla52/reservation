@@ -1,12 +1,14 @@
 package com.media.bus.reservation.reservation.repository
 
+import com.media.bus.reservation.booking.lock.BookingLockKey
+import com.media.bus.reservation.booking.lock.BookingLockRepository
 import com.media.bus.reservation.reservation.entity.ReservationEntity
 import com.media.bus.reservation.reservation.entity.ReservationTable
+import com.media.bus.reservation.reservation.entity.enums.BookingChannel
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import org.jetbrains.exposed.v1.core.*
 import org.jetbrains.exposed.v1.core.vendors.ForUpdateOption
 import org.jetbrains.exposed.v1.jdbc.selectAll
-import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
@@ -15,7 +17,9 @@ import java.util.*
 
 /** 예약 저장소 */
 @Repository
-class ReservationRepository {
+class ReservationRepository(
+    private val bookingLockRepository: BookingLockRepository,
+) {
 
     @Transactional(readOnly = true)
     fun findById(id: UUID): ReservationEntity? = ReservationEntity.findById(id)
@@ -50,15 +54,9 @@ class ReservationRepository {
             .offset(start = page.toLong() * size)
             .toList()
 
-    /** 같은 회원의 예약이 동시에 처리되지 않게 트랜잭션이 끝날 때까지 잠근다. 이미 처리 중이면 기다리지 않고 false를 돌려준다. */
+    /** 같은 회원의 예약이 동시에 처리되지 않게 트랜잭션이 끝날 때까지 잠근다. 이미 처리 중이거나 잠금 행이 없으면 기다리지 않고 false를 돌려준다. */
     @Transactional(propagation = Propagation.MANDATORY)
-    fun tryLockMember(memberId: UUID): Boolean {
-        val key = memberId.mostSignificantBits xor memberId.leastSignificantBits
-
-        return TransactionManager.current().exec("SELECT pg_try_advisory_xact_lock(?)", listOf(LongColumnType() to key)) {
-            it.next() && it.getBoolean(1)
-        } == true
-    }
+    fun tryLockMember(memberId: UUID): Boolean = bookingLockRepository.tryLock(BookingLockKey.member(memberId))
 
     /** 회원이 현재 선점 중인 예약 수. 회원당 선점 한도 판정에 쓴다. */
     @Transactional(readOnly = true)
@@ -87,7 +85,7 @@ class ReservationRepository {
             .forUpdate(ForUpdateOption.PostgreSQL.ForUpdate(ForUpdateOption.PostgreSQL.MODE.SKIP_LOCKED))
             .toList()
 
-    /** 어드민용 전체 예약 목록을 조건으로 걸러 최신 생성순으로 페이지 조회한다. */
+    /** 어드민용 회원 예약 목록을 조건으로 걸러 최신 생성순으로 페이지 조회한다. 파트너 부킹은 넣지 않는다. */
     @Transactional(readOnly = true)
     fun searchAdminReservations(
         status: ReservationStatus?,
@@ -124,13 +122,13 @@ class ReservationRepository {
         createdFrom: OffsetDateTime?,
         createdTo: OffsetDateTime?,
     ): Op<Boolean> {
-        val conditions = mutableListOf<Op<Boolean>>()
+        val conditions = mutableListOf<Op<Boolean>>(ReservationTable.channel eq BookingChannel.MEMBER)
         status?.let { conditions += ReservationTable.status eq it }
         assigneeId?.let { conditions += ReservationTable.assigneeId eq it }
         stopId?.let { conditions += ReservationTable.stopId eq it }
         createdFrom?.let { conditions += ReservationTable.createdAt greaterEq it }
         createdTo?.let { conditions += ReservationTable.createdAt lessEq it }
 
-        return conditions.reduceOrNull { acc, op -> acc and op } ?: Op.TRUE
+        return conditions.reduce { acc, op -> acc and op }
     }
 }
