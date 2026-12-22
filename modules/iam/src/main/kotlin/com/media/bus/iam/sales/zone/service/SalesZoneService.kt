@@ -13,6 +13,7 @@ import com.media.bus.iam.sales.zone.entity.SalesZoneEntity
 import com.media.bus.iam.sales.zone.entity.enums.ZoneType
 import com.media.bus.iam.sales.zone.repository.SalesZoneRepository
 import com.media.bus.iam.sales.zone.result.SalesZoneOverlapResult
+import com.media.bus.iam.support.flushTranslatingUniqueViolation
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -44,7 +45,10 @@ class SalesZoneService(
         if (agencyId != null && salesAgencyRepository.findById(agencyId) == null) throw BusinessException(AuthResult.SALES_AGENCY_NOT_FOUND)
         if (salesZoneRepository.existsByName(name)) throw BusinessException(AuthResult.SALES_ZONE_NAME_DUPLICATED)
 
-        return viewOf(SalesZoneEntity.create(name, zoneType, agencyId, adminId))
+        val zone = SalesZoneEntity.create(name, zoneType, agencyId, adminId)
+        flushName()
+
+        return viewOf(zone)
     }
 
     @Transactional
@@ -58,6 +62,7 @@ class SalesZoneService(
 
         val before = viewOf(zone)
         zone.rename(name, adminId)
+        flushName()
 
         return Change(before, viewOf(zone))
     }
@@ -114,6 +119,9 @@ class SalesZoneService(
 
         return Change(before, viewOf(zone))
     }
+
+    /** 중복 검사와 저장 사이에 다른 요청이 같은 이름을 먼저 저장했으면 중복으로 알린다 */
+    private fun flushName() = flushTranslatingUniqueViolation { BusinessException(AuthResult.SALES_ZONE_NAME_DUPLICATED) }
 
     private fun requireActiveRegions(regionCodes: List<String>): Map<String, String> {
         val regions = regionPort.getRegionsByCodes(regionCodes.toSet()).associateBy { it.code }

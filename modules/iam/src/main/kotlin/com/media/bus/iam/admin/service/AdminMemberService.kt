@@ -18,6 +18,7 @@ import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.iam.member.repository.MemberRepository
+import com.media.bus.iam.support.flushNewMember
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -51,6 +52,7 @@ class AdminMemberService(
             phoneNumber = request.phoneNumber,
             memberName = request.memberName,
         )
+        flushNewMember()
 
         val role = roleRepository.findByName(request.memberType.name)
             ?: throw ServiceException(AuthResult.ROLE_NOT_FOUND)
