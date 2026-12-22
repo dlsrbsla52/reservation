@@ -127,6 +127,15 @@ class ContractService(
     ): Boolean =
         contractRepository.existsOccupyingAt(stopId, slotNo, at)
 
+    /** 파트너 부킹의 계약 기준. [from]보다 뒤에 끝나는 점유 계약이 있는 정류장을 돌려준다. 회원 예약은 [isSlotOccupiedAt]을 쓴다. */
+    @Transactional(readOnly = true)
+    fun findStopsContractedAfter(
+        stopIds: Collection<UUID>,
+        slotNo: Short,
+        from: OffsetDateTime,
+    ): Set<UUID> =
+        if (stopIds.isEmpty()) emptySet() else contractRepository.findStopIdsOccupiedAfter(stopIds, slotNo, from)
+
     /** 본인 계약 목록 조회 (페이지네이션). */
     @Transactional(readOnly = true)
     fun getMyContracts(

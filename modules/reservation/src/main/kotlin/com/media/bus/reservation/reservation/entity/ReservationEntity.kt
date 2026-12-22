@@ -93,6 +93,9 @@ class ReservationEntity(
     fun isHoldExpired(now: OffsetDateTime): Boolean =
         status.holdsSlot && holdExpiresAt?.isBefore(now) == true
 
+    /** [agencyId] 회사의 파트너 부킹인지. */
+    fun isBookedBy(agencyId: UUID): Boolean = channel == BookingChannel.PARTNER && this.agencyId == agencyId
+
     /** 상태를 바꾼다. */
     fun changeStatus(
         target: ReservationStatus,
