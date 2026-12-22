@@ -166,12 +166,12 @@ class PartnerBookingCreateSpecTest {
         "-10, 0, ACTIVE, true",
         "-10, 1, ACTIVE, false",
         "0, 10, ACTIVE, false",
-        "1, 10, ACTIVE, true",
+        "1, 10, ACTIVE, false",
         "0, 10, PENDING, false",
         "0, 10, CANCELLED, true",
         "0, 10, EXPIRED, true",
     )
-    fun `희망 시작일에 유효한 계약이 있을 때만 R0016이다`(
+    fun `희망 시작일 뒤에 끝나는 점유 계약이 있으면 아직 시작하지 않았어도 R0016이다`(
         startOffset: Long,
         endOffset: Long,
         status: ContractStatus,

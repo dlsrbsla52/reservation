@@ -96,7 +96,7 @@ class PartnerBookingQuerySpecTest {
     }
 
     @Test
-    fun `계약은 희망 시작일에 유효할 때만 남이 잡은 것으로 본다`() {
+    fun `희망 시작일 뒤에 끝나는 계약은 아직 시작하지 않았어도 남이 잡은 것으로 본다`() {
         val stop = env.stop()
         env.insertContract(stop, startDate.kst(), startDate.plusDays(10).kst())
 
@@ -104,7 +104,7 @@ class PartnerBookingQuerySpecTest {
             env.bookings.findSlotStates(listOf(stop.id), startDate.plusDays(offset), UUID.randomUUID())[stop.id]
         }
 
-        assertThat(states).containsExactly(SlotState.Available, SlotState.Booked, SlotState.Booked, SlotState.Available)
+        assertThat(states).containsExactly(SlotState.Booked, SlotState.Booked, SlotState.Booked, SlotState.Available)
     }
 
     @Test
