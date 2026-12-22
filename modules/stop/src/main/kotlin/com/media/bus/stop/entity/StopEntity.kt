@@ -10,6 +10,7 @@ import com.media.bus.stop.entity.enums.StopType
 import com.media.bus.stop.support.Coordinate
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
+import java.math.BigDecimal
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.util.*
@@ -34,6 +35,28 @@ class StopEntity(
                 this.registeredById = registeredById
                 registeredBySource = ChangeSource.USER
                 stopSource = StopSource.MANUAL
+            }
+
+        /** 노선정류소 파일 팩토리 -- 관리자가 올린 파일에서 DB에 없는 정류소를 등록할 때 사용. */
+        fun createFromRouteFile(
+            stopId: String,
+            stopName: String,
+            arsNo: String?,
+            xCrd: BigDecimal,
+            yCrd: BigDecimal,
+            registeredById: UUID,
+        ): StopEntity =
+            new(UuidV7.generate()) {
+                this.stopId = stopId
+                this.stopName = stopName
+                this.xCrd = xCrd
+                this.yCrd = yCrd
+                this.arsNo = arsNo
+                stopsType = StopType.UNCLASSIFIED
+                version = 0L
+                this.registeredById = registeredById
+                registeredBySource = ChangeSource.USER
+                stopSource = StopSource.ROUTE_FILE
             }
 
         /** 공공 API 팩토리 -- 서울 열린데이터광장 데이터로 신규 등록할 때 사용. */

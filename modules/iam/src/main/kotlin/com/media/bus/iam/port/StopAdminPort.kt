@@ -72,4 +72,17 @@ interface StopAdminPort {
 
     /** 코드들로 지역을 조회한다(사용 안 함 포함). 없거나 형식이 다른 코드는 빠진다. */
     fun getRegionsByCodes(codes: Collection<String>): List<RegionInfo>
+
+    /** 부킹할 수 있는 정류장만 이름순으로 조회한다. */
+    fun getBookableStopPage(
+        keyword: String?,
+        page: Int,
+        size: Int,
+    ): PageResult<BookableStopInfo>
+
+    /** 관리 대상 정류장의 등급과 부킹 가능 여부. 관리 대상이 아니면 맵에 없다. */
+    fun getManagedStopInfos(stopIds: Collection<UUID>): Map<UUID, ManagedStopInfo>
+
+    /** 정류장 지역에서 상위로 올라간 코드 목록(아래 → 위). 지역이 없으면 맵에 없다. */
+    fun getRegionChains(stopIds: Collection<UUID>): Map<UUID, List<String>>
 }

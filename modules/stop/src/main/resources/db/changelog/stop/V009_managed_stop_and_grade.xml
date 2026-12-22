@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog logicalFilePath="db/changelog/stop/V009_managed_stop_and_grade.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- ============================================================
+       V009. 관리 대상 정류장과 등급표
+       - managed_stop: 등급표에 올라 우리가 관리하는 정류장. 지역 칸은 RG-4가 채운다
+       - grade_table: 등급표 한 벌. CURRENT는 하나뿐이다(부분 유니크 인덱스)
+       - stop_grade: 등급표의 한 줄. 잘못된 값도 보고서에 보여 줘야 하므로 글자 그대로 저장한다
+       ============================================================ -->
+
+  <changeSet id="V009-1" author="bus">
+    <comment>관리 대상 정류장. stop.stop과 1:1이고 지역 칸은 지역 데이터 내재화(RG-4)가 채운다</comment>
+    <createTable schemaName="stop" tableName="managed_stop" remarks="관리 대상 정류장">
+      <column name="id" type="UUID" remarks="PK">
+        <constraints primaryKey="true" primaryKeyName="pk_managed_stop" nullable="false"/>
+      </column>
+      <column name="stop_id" type="UUID" remarks="정류장 PK(stop.stop.id)">
+        <constraints nullable="false" unique="true" uniqueConstraintName="uq_managed_stop_stop_id"
+                     foreignKeyName="fk_managed_stop_stop"
+                     referencedTableSchemaName="stop" referencedTableName="stop" referencedColumnNames="id"/>
+      </column>
+      <column name="status" type="varchar(20)" remarks="상태 (ACTIVE | INACTIVE)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="managed_from" type="date" remarks="관리 시작일">
+        <constraints nullable="false"/>
+      </column>
+      <column name="region_code" type="varchar(5)" remarks="가장 아래 단계 지역 코드">
+        <constraints nullable="true" foreignKeyName="fk_managed_stop_region"
+                     referencedTableSchemaName="stop" referencedTableName="region" referencedColumnNames="code"/>
+      </column>
+      <column name="legal_dong_code" type="varchar(10)" remarks="법정동코드 10자리"/>
+      <column name="legal_dong_name" type="varchar(50)" remarks="법정동 이름"/>
+      <column name="region_source" type="varchar(20)" remarks="지역을 정한 방법 (KAKAO | MANUAL)"/>
+      <column name="region_resolved_at" type="TIMESTAMP WITH TIME ZONE" remarks="지역을 정한 일시"/>
+      <column name="registered_by_id" type="UUID" remarks="등록한 관리자">
+        <constraints nullable="false"/>
+      </column>
+      <column name="created_at" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="CURRENT_TIMESTAMP" remarks="생성일시">
+        <constraints nullable="false"/>
+      </column>
+      <column name="updated_at" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="CURRENT_TIMESTAMP" remarks="수정일시">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <createIndex schemaName="stop" tableName="managed_stop" indexName="idx_managed_stop_region_code">
+      <column name="region_code"/>
+    </createIndex>
+    <rollback>
+      <dropTable schemaName="stop" tableName="managed_stop"/>
+    </rollback>
+  </changeSet>
+
+  <changeSet id="V009-2" author="bus">
+    <comment>등급표 한 벌. CURRENT는 하나뿐이라 동시에 적용해도 DB가 막는다</comment>
+    <createTable schemaName="stop" tableName="grade_table" remarks="등급표">
+      <column name="id" type="UUID" remarks="PK">
+        <constraints primaryKey="true" primaryKeyName="pk_grade_table" nullable="false"/>
+      </column>
+      <column name="base_date" type="date" remarks="기준일">
+        <constraints nullable="false"/>
+      </column>
+      <column name="status" type="varchar(20)" remarks="상태 (DRAFT | CURRENT | RETIRED)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="declared_count" type="int" remarks="올린다고 밝힌 줄 수">
+        <constraints nullable="false"/>
+      </column>
+      <column name="memo" type="varchar(200)" remarks="메모"/>
+      <column name="created_by" type="UUID" remarks="만든 관리자">
+        <constraints nullable="false"/>
+      </column>
+      <column name="activated_by" type="UUID" remarks="적용한 관리자"/>
+      <column name="activated_at" type="TIMESTAMP WITH TIME ZONE" remarks="적용 일시"/>
+      <column name="created_at" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="CURRENT_TIMESTAMP" remarks="생성일시">
+        <constraints nullable="false"/>
+      </column>
+      <column name="updated_at" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="CURRENT_TIMESTAMP" remarks="수정일시">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <sql><![CDATA[
+      CREATE UNIQUE INDEX uq_grade_table_current ON stop.grade_table (status) WHERE status = 'CURRENT'
+    ]]></sql>
+    <rollback>
+      <dropTable schemaName="stop" tableName="grade_table"/>
+    </rollback>
+  </changeSet>
+
+  <changeSet id="V009-3" author="bus">
+    <comment>등급표의 한 줄. 값은 파일의 글자 그대로이고 managed_stop_id는 적용할 때 ID와 코드가 모두 맞는 줄에만 채운다</comment>
+    <createTable schemaName="stop" tableName="stop_grade" remarks="등급표의 줄">
+      <column name="id" type="UUID" remarks="PK">
+        <constraints primaryKey="true" primaryKeyName="pk_stop_grade" nullable="false"/>
+      </column>
+      <column name="grade_table_id" type="UUID" remarks="등급표">
+        <constraints nullable="false" foreignKeyName="fk_stop_grade_table"
+                     referencedTableSchemaName="stop" referencedTableName="grade_table" referencedColumnNames="id"/>
+      </column>
+      <column name="line_no" type="int" remarks="줄 번호. 한 등급표 안에서 유니크">
+        <constraints nullable="false"/>
+      </column>
+      <column name="standard_stop_id" type="varchar(50)" remarks="정류장 ID(9자리여야 한다)"/>
+      <column name="ars_no" type="varchar(50)" remarks="정류장 코드(5자리여야 한다. 4자리는 올릴 때 0을 채운다)"/>
+      <column name="stop_name" type="varchar(100)" remarks="정류장 이름"/>
+      <column name="grade" type="varchar(20)" remarks="등급(SSA | SA | A | B여야 한다)"/>
+      <column name="managed_stop_id" type="UUID" remarks="적용할 때 연결한 관리 대상 정류장">
+        <constraints nullable="true" foreignKeyName="fk_stop_grade_managed_stop"
+                     referencedTableSchemaName="stop" referencedTableName="managed_stop" referencedColumnNames="id"/>
+      </column>
+    </createTable>
+    <addUniqueConstraint schemaName="stop" tableName="stop_grade" columnNames="grade_table_id, line_no"
+                         constraintName="uq_stop_grade_table_line"/>
+    <createIndex schemaName="stop" tableName="stop_grade" indexName="idx_stop_grade_managed_stop">
+      <column name="managed_stop_id"/>
+    </createIndex>
+    <createIndex schemaName="stop" tableName="stop_grade" indexName="idx_stop_grade_ars_no">
+      <column name="ars_no"/>
+    </createIndex>
+    <rollback>
+      <dropTable schemaName="stop" tableName="stop_grade"/>
+    </rollback>
+  </changeSet>
+
+</databaseChangeLog>

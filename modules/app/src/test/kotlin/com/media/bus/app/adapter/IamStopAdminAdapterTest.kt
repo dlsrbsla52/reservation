@@ -44,7 +44,7 @@ class IamStopAdminAdapterTest {
     private val stopMapQueryService = mockk<StopMapQueryService>()
     private val stopRegisterService = mockk<StopRegisterService>()
     private val regionService = mockk<RegionService>()
-    private val adapter = IamStopAdminAdapter(stopService, stopPriceService, stopMapQueryService, stopRegisterService, regionService)
+    private val adapter = IamStopAdminAdapter(stopService, stopPriceService, stopMapQueryService, stopRegisterService, regionService, mockk())
 
     private val now = OffsetDateTime.parse("2026-11-17T10:00:00+09:00")
     private fun busStop(unitPrice: BigDecimal?) = BusStopResponse(

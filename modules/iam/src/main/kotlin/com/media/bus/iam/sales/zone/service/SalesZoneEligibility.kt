@@ -9,7 +9,11 @@ data class ZoneDistrictOnDate(
     val regionCode: String,
     val zoneType: ZoneType,
     val agencyId: UUID?,
-)
+) {
+
+    /** 공통 구역이거나 그 회사의 파트너 구역이면 참이다 */
+    fun isOpenTo(agencyId: UUID): Boolean = zoneType == ZoneType.COMMON || (zoneType == ZoneType.PARTNER && this.agencyId == agencyId)
+}
 
 /** 정류장 지역과 구역 배정으로 회사가 팔 수 있는지 판정한다 */
 object SalesZoneEligibility {
@@ -19,5 +23,15 @@ object SalesZoneEligibility {
         regionChain: List<String>?,
         districts: List<ZoneDistrictOnDate>,
         agencyId: UUID,
-    ): ZoneJudgement = TODO()
+    ): ZoneJudgement {
+        if (regionChain.isNullOrEmpty()) return ZoneJudgement.UNKNOWN_REGION
+
+        val matched = districts.filter { it.regionCode in regionChain }
+
+        return when {
+            matched.isEmpty() -> ZoneJudgement.NO_ZONE
+            matched.any { it.isOpenTo(agencyId) } -> ZoneJudgement.ALLOWED
+            else -> ZoneJudgement.OTHER_ZONE
+        }
+    }
 }

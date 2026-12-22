@@ -16,6 +16,7 @@ enum class MemberCategory(
     USER("일반 사용자"),
     BUSINESS("비즈니스"),
     ADMIN("관리자"),
+    PARTNER("파트너"),
     ;
 
     companion object {

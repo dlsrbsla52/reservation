@@ -1,6 +1,7 @@
 package com.media.bus.stop.map.repository
 
 import com.media.bus.stop.entity.StopTable
+import com.media.bus.stop.grade.repository.bookableStopPredicate
 import com.media.bus.stop.map.dto.StopBoundsCriteria
 import com.media.bus.stop.map.dto.StopMarkerResponse
 import org.jetbrains.exposed.v1.core.*
@@ -29,7 +30,8 @@ class StopMapRepository {
                     (StopTable.yCrd lessEq criteria.neLat) and
                     (StopTable.xCrd greaterEq criteria.swLng) and
                     (StopTable.xCrd lessEq criteria.neLng)
-                criteria.stopsType?.let { bbox and (StopTable.stopsType eq it) } ?: bbox
+                val typed = criteria.stopsType?.let { bbox and (StopTable.stopsType eq it) } ?: bbox
+                if (criteria.bookableOnly) typed and bookableStopPredicate() else typed
             }
             .orderBy(StopTable.yCrd to SortOrder.ASC, StopTable.xCrd to SortOrder.ASC)
             .limit(criteria.limit + 1)
