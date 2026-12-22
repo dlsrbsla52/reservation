@@ -8,11 +8,13 @@ import com.media.bus.iam.sales.repository.SalesAgencyRepository
 import com.media.bus.iam.sales.service.SalesCalendar
 import com.media.bus.iam.sales.zone.dto.SalesZone
 import com.media.bus.iam.sales.zone.dto.SalesZoneDistrict
+import com.media.bus.iam.sales.zone.dto.SalesZoneDistrictEnd
 import com.media.bus.iam.sales.zone.entity.SalesZoneDistrictEntity
 import com.media.bus.iam.sales.zone.entity.SalesZoneEntity
 import com.media.bus.iam.sales.zone.entity.enums.ZoneType
 import com.media.bus.iam.sales.zone.repository.SalesZoneRepository
 import com.media.bus.iam.sales.zone.result.SalesZoneOverlapResult
+import com.media.bus.iam.support.flushTranslatingUniqueViolation
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -44,7 +46,10 @@ class SalesZoneService(
         if (agencyId != null && salesAgencyRepository.findById(agencyId) == null) throw BusinessException(AuthResult.SALES_AGENCY_NOT_FOUND)
         if (salesZoneRepository.existsByName(name)) throw BusinessException(AuthResult.SALES_ZONE_NAME_DUPLICATED)
 
-        return viewOf(SalesZoneEntity.create(name, zoneType, agencyId, adminId))
+        val zone = SalesZoneEntity.create(name, zoneType, agencyId, adminId)
+        flushName()
+
+        return viewOf(zone)
     }
 
     @Transactional
@@ -58,6 +63,7 @@ class SalesZoneService(
 
         val before = viewOf(zone)
         zone.rename(name, adminId)
+        flushName()
 
         return Change(before, viewOf(zone))
     }
@@ -93,15 +99,17 @@ class SalesZoneService(
         districtId: UUID,
         effectiveTo: LocalDate,
         adminId: UUID,
-    ): Change<SalesZone> {
+    ): SalesZoneDistrictEnd {
         val zones = salesZoneRepository.lockAll()
         val zone = zones.firstOrNull { it.id.value == zoneId } ?: throw BusinessException(AuthResult.SALES_ZONE_NOT_FOUND)
         val district = salesZoneRepository.findDistrictById(districtId)?.takeIf { it.zoneId == zoneId }
             ?: throw BusinessException(AuthResult.SALES_ZONE_DISTRICT_NOT_FOUND)
 
         val before = viewOf(zone)
+        val regionCode = district.regionCode
+        val removed = effectiveTo < district.effectiveFrom
 
-        if (effectiveTo < district.effectiveFrom) {
+        if (removed) {
             district.delete()
         } else {
             requireNoOverlap(
@@ -112,8 +120,11 @@ class SalesZoneService(
             district.endOn(effectiveTo)
         }
 
-        return Change(before, viewOf(zone))
+        return SalesZoneDistrictEnd(before, viewOf(zone), regionCode, removed)
     }
+
+    /** 중복 검사와 저장 사이에 다른 요청이 같은 이름을 먼저 저장했으면 중복으로 알린다 */
+    private fun flushName() = flushTranslatingUniqueViolation { BusinessException(AuthResult.SALES_ZONE_NAME_DUPLICATED) }
 
     private fun requireActiveRegions(regionCodes: List<String>): Map<String, String> {
         val regions = regionPort.getRegionsByCodes(regionCodes.toSet()).associateBy { it.code }
@@ -128,8 +139,9 @@ class SalesZoneService(
     }
 
     private fun requireDisjointRequest(regionCodes: List<String>, regionNames: Map<String, String>) {
+        val lineages = lineagesOf(regionCodes)
         val overlapped = regionCodes.flatMapIndexed { index, first ->
-            regionCodes.drop(index + 1).filter { ZoneRegionCodes.overlaps(first, it) }.map { first to it }
+            regionCodes.drop(index + 1).filter { overlaps(first, it, lineages) }.map { first to it }
         }
 
         if (overlapped.isNotEmpty()) {
@@ -145,7 +157,8 @@ class SalesZoneService(
         stored: List<SalesZoneDistrictEntity>,
         zoneNames: Map<UUID, String>,
     ) {
-        val conflicts = codes.flatMap { code -> stored.filter { ZoneRegionCodes.overlaps(code, it.regionCode) }.map { code to it } }
+        val lineages = lineagesOf(codes + stored.map { it.regionCode })
+        val conflicts = codes.flatMap { code -> stored.filter { overlaps(code, it.regionCode, lineages) }.map { code to it } }
         if (conflicts.isEmpty()) return
 
         val names = regionPort.getRegionsByCodes((conflicts.flatMap { listOf(it.first, it.second.regionCode) }).toSet()).associate {
@@ -158,6 +171,35 @@ class SalesZoneService(
 
         throw BusinessException(SalesZoneOverlapResult(detail))
     }
+
+    /** 지역마다 자기 코드와 모든 상위 지역 코드를 모은다. stop 포트가 준 상위 코드를 따라 올라간다 */
+    private fun lineagesOf(codes: Collection<String>): Map<String, Set<String>> {
+        val parents = mutableMapOf<String, String?>()
+        var pending = codes.toSet()
+
+        while (pending.isNotEmpty()) {
+            val found = regionPort.getRegionsByCodes(pending).associate { it.code to it.parentCode }
+            pending.forEach { parents[it] = found[it] }
+            pending = found.values.filterNotNull().filterNot(parents::containsKey).toSet()
+        }
+
+        return codes.associateWith { lineageOf(it, parents) }
+    }
+
+    private fun lineageOf(code: String, parents: Map<String, String?>): Set<String> {
+        val lineage = linkedSetOf(code)
+        var parent = parents[code]
+        while (parent != null && lineage.add(parent)) parent = parents[parent]
+
+        return lineage
+    }
+
+    /** 두 지역이 같거나 한쪽이 부모 사슬로 다른 쪽을 품으면 참이다 */
+    private fun overlaps(
+        first: String,
+        second: String,
+        lineages: Map<String, Set<String>>,
+    ): Boolean = first in lineages[second].orEmpty() || second in lineages[first].orEmpty()
 
     private fun regionLabel(code: String, names: Map<String, String>): String = names[code]?.let { "$it($code)" } ?: code
 

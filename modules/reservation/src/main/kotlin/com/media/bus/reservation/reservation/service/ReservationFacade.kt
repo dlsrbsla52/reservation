@@ -7,6 +7,8 @@ import com.media.bus.common.result.type.CommonResult
 import com.media.bus.common.validation.InputValidator
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.contract.security.MemberPrincipal
+import com.media.bus.reservation.booking.lock.BookingLockKey
+import com.media.bus.reservation.booking.lock.BookingLockPreparer
 import com.media.bus.reservation.reservation.dto.request.CompleteToContractRequest
 import com.media.bus.reservation.reservation.dto.request.CreateStopReservationRequest
 import com.media.bus.reservation.reservation.dto.response.AdminReservationListResponse
@@ -31,6 +33,7 @@ class ReservationFacade(
     private val stopResolutionService: StopResolutionService,
     private val reservationService: ReservationService,
     private val stopHoldGate: StopHoldGate,
+    private val bookingLockPreparer: BookingLockPreparer,
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -51,6 +54,10 @@ class ReservationFacade(
 
         return try {
             val stop = stopResolutionService.resolveStop(stopId)
+
+            if (!stop.bookable) throw BusinessException(ReservationResult.STOP_NOT_BOOKABLE)
+
+            bookingLockPreparer.prepare(BookingLockKey.member(memberId), BookingLockKey.slot(stopId, slotNo))
             val reservation = reservationService.createReservation(memberId, stop, request, slotNo)
             stopHoldGate.confirm(pass)
             CreateReservationResponse.Item(
@@ -204,6 +211,7 @@ class ReservationFacade(
         InputValidator.validate(request)
         val detail = reservationService.getReservationDetailForAdmin(reservationId)
         val stopInfo = stopResolutionService.resolveStop(detail.stopId)
+        bookingLockPreparer.prepare(BookingLockKey.slot(stopInfo.id, StopSlot.DEFAULT_NO))
 
         val change = reservationService.completeToContract(reservationId, stopInfo, request)
         change.released?.let(stopHoldGate::evict)

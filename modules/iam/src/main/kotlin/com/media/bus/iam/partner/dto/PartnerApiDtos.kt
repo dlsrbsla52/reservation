@@ -51,7 +51,7 @@ data class PartnerBookingCreateResponse(
     val results: List<PartnerBookingCreateResult>,
 )
 
-/** 우리 회사 부킹 */
+/** 우리 회사 부킹. holdExpiresAt이 없으면 만료 없음이고, approval은 가부킹 완료(APPROVED)일 때만 있다 */
 data class PartnerBooking(
     val bookingId: UUID,
     val bookingGroupId: UUID,
@@ -66,6 +66,15 @@ data class PartnerBooking(
     val createdAt: OffsetDateTime,
     val holdExpiresAt: OffsetDateTime?,
     val decisionReason: String?,
+    val approval: PartnerBookingApproval?,
+)
+
+/** 파트너가 보는 승인 정보. 계약 대상의 사업자등록번호·주소·메모는 담지 않는다 */
+data class PartnerBookingApproval(
+    val groupId: UUID,
+    val contractStartDate: LocalDate,
+    val contractEndDate: LocalDate,
+    val contractTargetName: String,
 )
 
 /** 파트너가 보는 이력. 처리한 관리자가 누구인지는 담지 않는다 */

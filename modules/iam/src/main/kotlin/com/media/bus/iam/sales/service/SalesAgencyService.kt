@@ -7,9 +7,7 @@ import com.media.bus.iam.sales.dto.SalesAgencyResponse
 import com.media.bus.iam.sales.entity.SalesAgencyEntity
 import com.media.bus.iam.sales.entity.enums.SalesAgencyStatus
 import com.media.bus.iam.sales.repository.SalesAgencyRepository
-import org.jetbrains.exposed.v1.dao.flushCache
-import org.jetbrains.exposed.v1.exceptions.ExposedSQLException
-import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
+import com.media.bus.iam.support.flushTranslatingUniqueViolation
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.*
@@ -71,17 +69,5 @@ class SalesAgencyService(
     }
 
     /** 중복 검사와 저장 사이에 다른 요청이 같은 이름을 먼저 저장했으면 중복으로 알린다 */
-    private fun flushName() {
-        try {
-            TransactionManager.current().flushCache()
-        } catch (e: ExposedSQLException) {
-            if (e.sqlState != SQLSTATE_UNIQUE_VIOLATION) throw e
-            throw BusinessException(AuthResult.SALES_AGENCY_NAME_DUPLICATED)
-        }
-    }
-
-    private companion object {
-
-        const val SQLSTATE_UNIQUE_VIOLATION = "23505"
-    }
+    private fun flushName() = flushTranslatingUniqueViolation { BusinessException(AuthResult.SALES_AGENCY_NAME_DUPLICATED) }
 }

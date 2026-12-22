@@ -80,18 +80,18 @@ class AdminSalesZoneFacade(
         districtId: UUID,
         effectiveTo: LocalDate,
     ): SalesZone {
-        val change = salesZoneService.endDistrict(zoneId, districtId, effectiveTo, adminId)
+        val ended = salesZoneService.endDistrict(zoneId, districtId, effectiveTo, adminId)
         auditLogService.adminAction(
             adminId,
             AuditAction.SALES_ZONE_DISTRICT_END,
             AuditTargetType.SALES_ZONE,
             zoneId,
             "districtId" to districtId.toString(),
-            "regionCode" to change.before?.districts?.firstOrNull { it.id == districtId }?.regionCode,
+            "regionCode" to ended.regionCode,
             "effectiveTo" to effectiveTo.toString(),
-            "removed" to change.after.districts.none { it.id == districtId },
+            "removed" to ended.removed,
         )
 
-        return change.after
+        return ended.after
     }
 }
