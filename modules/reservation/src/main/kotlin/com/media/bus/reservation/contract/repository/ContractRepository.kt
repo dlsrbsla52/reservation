@@ -79,6 +79,22 @@ class ContractRepository {
             .limit(1)
             .any()
 
+    /** 정류장들에서 `[start, end)` 기간과 겹치는 점유 계약(PENDING/ACTIVE)을 모두 시작 일시 순으로 조회한다. */
+    @Transactional(readOnly = true)
+    fun findOccupyingOverlaps(
+        stopIds: Collection<UUID>,
+        start: OffsetDateTime,
+        end: OffsetDateTime,
+    ): List<ContractEntity> =
+        ContractEntity.find {
+            (ContractTable.stopId inList stopIds) and
+                (ContractTable.status inList ContractStatus.OCCUPYING) and
+                (ContractTable.contractStartDate less end) and
+                (ContractTable.contractEndDate greater start)
+        }
+            .orderBy(ContractTable.contractStartDate to SortOrder.ASC, ContractTable.id to SortOrder.ASC)
+            .toList()
+
     /** 특정 시점에 광고면을 점유 중인 계약이 있는지 확인한다. */
     @Transactional(readOnly = true)
     fun existsOccupyingAt(

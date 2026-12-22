@@ -4,6 +4,7 @@ import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.common.web.wrapper.PageResult
+import com.media.bus.reservation.booking.dto.BookingApprovalView
 import com.media.bus.reservation.booking.dto.BookingHistoryView
 import com.media.bus.reservation.booking.dto.CreatePartnerBookingCommand
 import com.media.bus.reservation.booking.dto.PartnerBookingDetailView
@@ -14,6 +15,7 @@ import com.media.bus.reservation.booking.entity.enums.BookingAction
 import com.media.bus.reservation.booking.entity.enums.BookingActorType
 import com.media.bus.reservation.booking.lock.BookingLockKey
 import com.media.bus.reservation.booking.lock.BookingLockRepository
+import com.media.bus.reservation.booking.repository.BookingApprovalGroupRepository
 import com.media.bus.reservation.booking.repository.PartnerBookingRepository
 import com.media.bus.reservation.contract.service.ContractService
 import com.media.bus.reservation.reservation.dto.response.StopInfo
@@ -42,6 +44,7 @@ import java.util.*
 class PartnerBookingService(
     private val reservationRepository: ReservationRepository,
     private val partnerBookingRepository: PartnerBookingRepository,
+    private val approvalGroupRepository: BookingApprovalGroupRepository,
     private val contractService: ContractService,
     private val bookingLockRepository: BookingLockRepository,
     private val holdProperties: HoldProperties,
@@ -49,13 +52,14 @@ class PartnerBookingService(
 
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 회사 → 정류장 순서로 잠그고, 잠금 안에서 한도·계약·점유자를 다시 확인한 뒤 부킹과 신청 이력을 저장한다 */
+    /** 회사 → 정류장 순서로 잠그고, 잠금 안에서 한도·계약·점유자를 다시 확인한 뒤 부킹과 신청 이력을 저장한다. [holdDays]가 null이면 만료 없음 */
     @Transactional
     fun create(
         command: CreatePartnerBookingCommand,
         bookingGroupId: UUID,
         stop: StopInfo,
         slotNo: Short,
+        holdDays: Int?,
     ): ReservationEntity {
         val now = now()
 
@@ -92,7 +96,7 @@ class PartnerBookingService(
             slotNo = slotNo,
             consultationRequestedAt = now,
             desiredContractStartDate = command.desiredStartDate,
-            holdExpiresAt = now.plus(holdProperties.duration),
+            holdExpiresAt = holdDays?.let { now.plusDays(it.toLong()) },
             stopName = stop.stopName,
             arsNo = stop.arsNo,
             channel = BookingChannel.PARTNER,
@@ -152,11 +156,9 @@ class PartnerBookingService(
 
         return stopIds.associateWith { stopId ->
             val holder = holders[stopId]
-            val holdExpiresAt = holder?.holdExpiresAt
 
             when {
-                holder != null && holdExpiresAt != null && holder.isBookedBy(agencyId) ->
-                    SlotState.Ours(holder.id.value, holder.status, holdExpiresAt)
+                holder != null && holder.isBookedBy(agencyId) -> SlotState.Ours(holder.id.value, holder.status, holder.holdExpiresAt)
 
                 holder != null || stopId in contracted -> SlotState.Booked
 
@@ -182,38 +184,27 @@ class PartnerBookingService(
         )
     }
 
-    /** 파트너 부킹 목록. 마지막 승인·반려·확정 취소의 사유를 붙인다 */
+    /** 파트너 부킹 목록. 마지막 승인·반려·가부킹 취소의 사유와 가부킹 완료의 승인 정보를 붙인다 */
     @Transactional(readOnly = true)
     fun search(
         filter: PartnerBookingRepository.Filter,
         page: Int,
         size: Int,
-    ): PageResult<PartnerBookingView> {
-        val bookings = partnerBookingRepository.search(filter, page, size)
-        val reasons = partnerBookingRepository.findDecisionReasons(bookings.map { it.id.value })
-
-        return PageResult(
-            items = bookings.map { toView(it, reasons[it.id.value]) },
-            totalCnt = partnerBookingRepository.count(filter),
-            pageRows = size,
-            pageNum = page,
-        )
-    }
+    ): PageResult<PartnerBookingView> = PageResult(
+        items = toViews(partnerBookingRepository.search(filter, page, size)),
+        totalCnt = partnerBookingRepository.count(filter),
+        pageRows = size,
+        pageNum = page,
+    )
 
     @Transactional(readOnly = true)
-    fun findByIds(bookingIds: Collection<UUID>): List<PartnerBookingView> {
-        val bookings = partnerBookingRepository.findByIds(bookingIds)
-        val reasons = partnerBookingRepository.findDecisionReasons(bookings.map { it.id.value })
-
-        return bookings.map { toView(it, reasons[it.id.value]) }
-    }
+    fun findByIds(bookingIds: Collection<UUID>): List<PartnerBookingView> = toViews(partnerBookingRepository.findByIds(bookingIds))
 
     /** 부킹 상세. [agencyId]가 있으면 그 회사의 부킹만 찾는다 */
     @Transactional(readOnly = true)
     fun findDetail(bookingId: UUID, agencyId: UUID?): PartnerBookingDetailView {
         val booking = partnerBookingRepository.findById(bookingId)?.takeIf { agencyId == null || it.agencyId == agencyId }
             ?: throw BusinessException(ReservationResult.BOOKING_NOT_FOUND)
-        val reason = partnerBookingRepository.findDecisionReasons(listOf(bookingId))[bookingId]
         val history = partnerBookingRepository.findHistory(bookingId).map {
             BookingHistoryView(
                 action = it.action,
@@ -227,16 +218,11 @@ class PartnerBookingService(
             )
         }
 
-        return PartnerBookingDetailView(toView(booking, reason), history)
+        return PartnerBookingDetailView(toViews(listOf(booking)).single(), history)
     }
 
     @Transactional(readOnly = true)
     fun countActive(agencyId: UUID): Long = partnerBookingRepository.countActiveByAgency(agencyId, now())
-
-    /** 승인하기 전에 잠글 정류장을 읽는다. 정류장은 부킹을 만든 뒤 바뀌지 않는다 */
-    @Transactional(readOnly = true)
-    fun findSlotOf(bookingId: UUID): SlotRef =
-        partnerBookingRepository.findById(bookingId)?.slot ?: throw BusinessException(ReservationResult.BOOKING_NOT_FOUND)
 
     /** 승인 전 부킹을 반려하거나(REJECTED) 가부킹을 취소한다(APPROVAL_CANCELLED). 풀린 정류장을 돌려준다 */
     @Transactional
@@ -261,6 +247,31 @@ class PartnerBookingService(
         log.info("[PartnerBookingService] 부킹 {}: bookingId={}, adminId={}", action.displayName, bookingId, adminId)
 
         return ReservationChange(ValueChange(before, statusValues(booking)), booking.slot)
+    }
+
+    /** 가부킹 신청·완료의 만료 일시를 바꾼다. 상태는 그대로다. null이면 만료 없음, 지금보다 뒤가 아니면 R0011이다 */
+    @Transactional
+    fun changeHold(
+        adminId: UUID,
+        bookingId: UUID,
+        holdExpiresAt: OffsetDateTime?,
+    ): ValueChange {
+        val now = now()
+        val booking = lockBooking(bookingId)
+        val previous = booking.holdExpiresAt
+
+        PartnerBookingTransition.apply(booking, BookingAction.HOLD_CHANGED, BookingActorType.ADMIN, adminId, now, holdExpiresAt) {
+            if (holdExpiresAt != null && !holdExpiresAt.isAfter(now)) {
+                throw BusinessException(ReservationResult.RESERVATION_HOLD_INVALID_EXPIRY)
+            }
+        }
+
+        log.info("[PartnerBookingService] 부킹 기한 변경: bookingId={}, from={}, to={}", bookingId, previous, holdExpiresAt)
+
+        return ValueChange(
+            before = mapOf(HOLD_EXPIRES_AT to previous?.toString()),
+            after = mapOf(HOLD_EXPIRES_AT to booking.holdExpiresAt?.toString()),
+        )
     }
 
     /** 회사의 승인 전 부킹을 취소한다. 다른 회사 것은 R0017이다. 풀린 정류장을 돌려준다 */
@@ -291,10 +302,26 @@ class PartnerBookingService(
 
     private fun statusValues(booking: ReservationEntity): Map<String, String?> = mapOf(
         "status" to booking.status.name,
-        "holdExpiresAt" to booking.holdExpiresAt?.toString(),
+        HOLD_EXPIRES_AT to booking.holdExpiresAt?.toString(),
     )
 
-    private fun toView(booking: ReservationEntity, decisionReason: String?): PartnerBookingView {
+    /** 처리 사유와 승인 정보를 한 번에 읽어 붙인다. 승인 정보는 가부킹 완료일 때만 준다 */
+    private fun toViews(bookings: List<ReservationEntity>): List<PartnerBookingView> {
+        val reasons = partnerBookingRepository.findDecisionReasons(bookings.map { it.id.value })
+        val approved = bookings.filter { it.status == ReservationStatus.APPROVED }
+        val approvals = approvalGroupRepository.findViews(approved.mapNotNull { it.approvalGroupId }.toSet())
+
+        return bookings.map { booking ->
+            val approval = booking.approvalGroupId?.takeIf { booking.status == ReservationStatus.APPROVED }?.let(approvals::get)
+            toView(booking, reasons[booking.id.value], approval)
+        }
+    }
+
+    private fun toView(
+        booking: ReservationEntity,
+        decisionReason: String?,
+        approval: BookingApprovalView?,
+    ): PartnerBookingView {
         val agencyId = booking.agencyId
         val bookingGroupId = booking.bookingGroupId
 
@@ -318,7 +345,7 @@ class PartnerBookingService(
             createdAt = booking.createdAt,
             holdExpiresAt = booking.holdExpiresAt,
             decisionReason = decisionReason,
-            approval = null,
+            approval = approval,
         )
     }
 
@@ -327,6 +354,8 @@ class PartnerBookingService(
     private fun startOf(date: LocalDate): OffsetDateTime = date.atStartOfDay(KST).toOffsetDateTime()
 
     private companion object {
+
+        const val HOLD_EXPIRES_AT = "holdExpiresAt"
 
         val KST: ZoneId = ZoneId.of("Asia/Seoul")
     }

@@ -110,6 +110,12 @@ class ReservationEntity(
         this.updatedAt = now
     }
 
+    /** 지금 속한 승인 그룹을 바꾼다(가부킹 승인, 승인 정보 수정). */
+    fun moveToApprovalGroup(groupId: UUID, now: OffsetDateTime) {
+        this.approvalGroupId = groupId
+        this.updatedAt = now
+    }
+
     /** 선점 만료 일시만 바꾼다(관리자 연장). */
     fun extendHold(holdExpiresAt: OffsetDateTime, now: OffsetDateTime) {
         this.holdExpiresAt = holdExpiresAt
