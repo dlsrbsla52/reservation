@@ -22,13 +22,12 @@ fun PartnerBookingItem.assertFailed(expected: Result) {
     assertThat(holdExpiresAt).isNull()
 }
 
-/** 정류장 하나의 신청이 성공했고 오류 정보가 없는지 확인한다 */
+/** 정류장 하나의 신청이 성공했고 오류 정보가 없는지 확인한다. 만료 일시는 설정이 비어 있으면 없다 */
 fun PartnerBookingItem.assertBooked() {
     assertThat(errorCode).isNull()
     assertThat(success).isTrue()
     assertThat(message).isNull()
     assertThat(bookingId).isNotNull()
-    assertThat(holdExpiresAt).isNotNull()
 }
 
 /** [block]이 [expected] 코드의 비즈니스 예외로 끝나는지 확인한다 */

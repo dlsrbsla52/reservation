@@ -20,7 +20,7 @@ import java.time.Duration
 import java.time.OffsetDateTime
 import java.util.*
 
-/** 희망 시작일보다 늦게 시작하는 계약이 파트너의 신청, 정류장 상태, 승인을 막고 회원 예약은 막지 않는지 본다 */
+/** 희망 시작일보다 늦게 시작하는 계약이 파트너의 신청과 정류장 상태를 막고, 승인은 넣은 기간과 겹칠 때만 막고, 회원 예약은 막지 않는지 본다 */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @Timeout(60)
 @DisplayName("희망 시작일 뒤에 시작하는 계약과 파트너 부킹")
@@ -110,37 +110,50 @@ class PartnerBookingLaterContractSpecTest {
         "PT1S, PENDING",
         "P1D, PENDING",
     )
-    fun `가부킹 뒤에 희망 시작일보다 늦게 시작하는 계약이 생기면 승인은 R0008이고 부킹과 이력은 그대로다`(after: Duration, status: ContractStatus) {
+    fun `가부킹 뒤에 희망 시작일보다 늦게 시작하는 계약이 생기면 그 계약과 겹치는 기간의 승인은 R0008이고 겹치지 않는 기간은 승인된다`(after: Duration, status: ContractStatus) {
         val stop = env.stop()
         val bookingId = env.book(agency, stop, startDate = startDate)
         insertLaterContract(stop, after, status)
+        val contractDay = startDate.kst().plus(after).toLocalDate()
 
-        env.assertRejectedWithoutChange(bookingId, ReservationResult.STOP_UNDER_CONTRACT) {
-            env.bookings.approve(admin, bookingId, null)
+        val overlapped = env.unchangedAfter(bookingId) {
+            env.bookings.approve(admin, env.approvalOf(bookingId, start = today(), end = contractDay))
         }
+        env.approveAll(bookingId, start = today(), end = contractDay.minusDays(1))
+
+        assertThat(overlapped.failedCodes()).containsExactly(bookingId to ReservationResult.STOP_UNDER_CONTRACT.code)
+        assertThat(env.saved(bookingId).status).isEqualTo(ReservationStatus.APPROVED)
     }
 
     @Test
-    fun `가부킹 뒤에 관리자가 희망 시작일보다 늦게 시작하는 계약을 직접 등록해도 승인은 R0008이다`() {
+    fun `가부킹 뒤에 관리자가 직접 등록한 계약도 넣은 기간과 겹치면 승인은 R0008이다`() {
         val stop = env.stop()
         val bookingId = env.book(agency, stop, startDate = startDate)
         env.contracts.createContract(contractRequest(stop, startDate.plusDays(1).kst(), startDate.plusDays(60).kst()))
         assertThat(env.contractCountOn(stop)).isEqualTo(1)
 
-        env.assertRejectedWithoutChange(bookingId, ReservationResult.STOP_UNDER_CONTRACT) {
-            env.bookings.approve(admin, bookingId, null)
+        val overlapped = env.unchangedAfter(bookingId) {
+            env.bookings.approve(admin, env.approvalOf(bookingId, start = startDate, end = startDate.plusDays(1)))
         }
+        env.approveAll(bookingId, start = startDate, end = startDate)
+
+        assertThat(overlapped.failedCodes()).containsExactly(bookingId to ReservationResult.STOP_UNDER_CONTRACT.code)
+        assertThat(env.saved(bookingId).status).isEqualTo(ReservationStatus.APPROVED)
     }
 
     @Test
-    fun `희망 시작일이 지난 부킹은 오늘보다 늦게 시작하는 계약이 있어도 승인이 R0008이다`() {
+    fun `희망 시작일이 지난 부킹도 넣은 기간과 겹치는 계약만 승인을 막는다`() {
         val stop = env.stop()
         val bookingId = env.book(agency, stop).also { env.setDesiredStartDate(it, today().minusDays(3)) }
         env.insertContract(stop, today().plusDays(1).kst(), today().plusDays(30).kst())
 
-        env.assertRejectedWithoutChange(bookingId, ReservationResult.STOP_UNDER_CONTRACT) {
-            env.bookings.approve(admin, bookingId, null)
+        val overlapped = env.unchangedAfter(bookingId) {
+            env.bookings.approve(admin, env.approvalOf(bookingId, start = today(), end = today().plusDays(1)))
         }
+        env.approveAll(bookingId, start = today(), end = today())
+
+        assertThat(overlapped.failedCodes()).containsExactly(bookingId to ReservationResult.STOP_UNDER_CONTRACT.code)
+        assertThat(env.saved(bookingId).status).isEqualTo(ReservationStatus.APPROVED)
     }
 
     @ParameterizedTest
@@ -167,18 +180,17 @@ class PartnerBookingLaterContractSpecTest {
 
     @ParameterizedTest
     @CsvSource("-1, true", "0, true", "1, false")
-    fun `희망 시작일 0시까지 끝나는 계약은 승인을 막지 않고 1초라도 뒤에 끝나면 R0008이다`(endSeconds: Long, approvable: Boolean) {
+    fun `승인 시작일 0시까지 끝나는 계약은 승인을 막지 않고 1초라도 뒤에 끝나면 R0008이다`(endSeconds: Long, approvable: Boolean) {
         val stop = env.stop()
         val bookingId = env.book(agency, stop, startDate = startDate)
         insertContractEndingAround(stop, endSeconds)
 
         if (approvable) {
-            env.bookings.approve(admin, bookingId, null)
+            env.approveAll(bookingId, start = startDate)
             assertThat(env.saved(bookingId).status).isEqualTo(ReservationStatus.APPROVED)
         } else {
-            env.assertRejectedWithoutChange(bookingId, ReservationResult.STOP_UNDER_CONTRACT) {
-                env.bookings.approve(admin, bookingId, null)
-            }
+            val result = env.unchangedAfter(bookingId) { env.bookings.approve(admin, env.approvalOf(bookingId, start = startDate)) }
+            assertThat(result.failedCodes()).containsExactly(bookingId to ReservationResult.STOP_UNDER_CONTRACT.code)
         }
     }
 
@@ -193,7 +205,7 @@ class PartnerBookingLaterContractSpecTest {
         item.assertBooked()
         val bookingId = checkNotNull(item.bookingId)
         insertLaterContract(stop, Duration.ofDays(60), status)
-        env.bookings.approve(admin, bookingId, null)
+        env.approveAll(bookingId, start = startDate, end = startDate.plusDays(120))
 
         assertThat(env.saved(bookingId).status).isEqualTo(ReservationStatus.APPROVED)
     }
