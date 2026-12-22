@@ -26,7 +26,7 @@ data class PartnerStop(
     val standardStopId: String,
     val arsNo: String?,
     val stopName: String,
-    @param:Schema(description = "AVAILABLE | BOOKED | OURS | OUT_OF_ZONE")
+    @param:Schema(description = "AVAILABLE | BOOKED | OURS")
     val state: String,
     val ourBooking: PartnerStopBooking?,
 )

@@ -27,7 +27,7 @@ class PartnerBookingApiFacade {
         size: Int,
     ): PageResult<BookingBoardStop> = TODO()
 
-    /** 구역 밖 정류장은 A0057로 실패시키고 나머지만 신청한다. 결과는 요청 순서다 */
+    /** 구역과 상관없이 신청한다. 결과는 요청 순서다 */
     fun create(memberId: UUID, request: CreatePartnerBookingRequest): PartnerBookingCreateResponse = TODO()
 
     fun findBookings(

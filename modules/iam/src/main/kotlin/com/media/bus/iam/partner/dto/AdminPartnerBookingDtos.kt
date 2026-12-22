@@ -1,7 +1,6 @@
 package com.media.bus.iam.partner.dto
 
 import com.fasterxml.jackson.annotation.JsonProperty
-import com.media.bus.iam.sales.zone.entity.enums.ZoneJudgement
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
@@ -103,7 +102,6 @@ data class AdminPartnerBooking(
     @get:JsonProperty("yCrd")
     val yCrd: String?,
     val salesGrade: String?,
-    val zoneJudgement: ZoneJudgement,
     val status: String,
     val desiredStartDate: LocalDate,
     val advertiserName: String?,
@@ -156,7 +154,7 @@ data class BookingApprovalConflict(
     val endDate: LocalDate,
 )
 
-/** 승인하지 못한 부킹 한 건. 코드는 R0017 → R0006 → A0063 → A0057 → R0015 → R0008 순서로 하나만 준다 */
+/** 승인하지 못한 부킹 한 건. 코드는 R0017 → R0006 → A0063 → R0015 → R0008 순서로 하나만 준다 */
 data class BookingApprovalFailure(
     val bookingId: UUID,
     val stopName: String?,
