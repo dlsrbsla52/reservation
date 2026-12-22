@@ -3,7 +3,6 @@ package com.media.bus.app.security
 import com.media.bus.app.support.PartnerApiFixture
 import com.media.bus.app.support.PartnerApiTestConfig
 import com.media.bus.app.support.PartnerBookingAdminFixture
-import com.media.bus.app.support.PartnerBookingAdminFixture.Companion.HOME_REGION
 import com.media.bus.app.support.SqlRecordingDataSource
 import com.media.bus.app.support.SqlRecordingPostProcessor
 import com.media.bus.app.web.BusAppContextTest
@@ -17,7 +16,7 @@ import org.springframework.context.annotation.Import
 import java.net.http.HttpResponse
 import javax.sql.DataSource
 
-/** 부킹 관리 목록이 정류장·회원·회사·구역을 한 쪽에 한 번씩 묶어 조회하는지 실제 요청이 준비한 SQL로 확인한다 */
+/** 부킹 관리 목록이 정류장·회원·회사를 한 쪽에 한 번씩 묶어 조회하는지 실제 요청이 준비한 SQL로 확인한다 */
 @BusAppContextTest
 @Import(PartnerApiTestConfig::class, SqlRecordingPostProcessor::class)
 @DisplayName("부킹 관리 목록의 조회 횟수")
@@ -35,12 +34,11 @@ class AdminPartnerBookingQueryCountSpecTest {
     private val fx by lazy { PartnerBookingAdminFixture(api, context) }
 
     @Test
-    fun `목록 20건을 조회해도 정류장과 회원과 회사와 구역의 조회가 2건일 때보다 늘지 않는다`() {
+    fun `목록 20건을 조회해도 정류장과 회원과 회사의 조회가 2건일 때보다 늘지 않는다`() {
         val recorder = dataSource as SqlRecordingDataSource
         fx.prepare()
         val master = api.admin()
         val agencies = List(4) { fx.agency() }
-        fx.zone("PARTNER", agencies[0].id, HOME_REGION)
         val requesters = List(10) { api.saveMember(MemberType.PARTNER).id }
         fun bookAt(index: Int) = fx.book(agencies[index % agencies.size].id, requesters[index % requesters.size], fx.stop(grade = "A"))
         val query = "?keyword=${fx.token}&size=20"
@@ -70,7 +68,6 @@ class AdminPartnerBookingQueryCountSpecTest {
             "정류장" to Regex("""\bstop\.\w+"""),
             "회원" to Regex("""\bauth\.member\b"""),
             "회사" to Regex("""\bauth\.sales_agency\b"""),
-            "구역" to Regex("""\bauth\.sales_zone\w*"""),
         )
     }
 }

@@ -9,7 +9,6 @@ import com.media.bus.app.support.TestAgency
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.iam.audit.AuditAction
 import com.media.bus.iam.audit.AuditTargetType
-import com.media.bus.reservation.booking.dto.CreatePartnerBookingCommand
 import com.media.bus.reservation.booking.entity.enums.BookingAction
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import org.assertj.core.api.Assertions.assertThat
@@ -51,18 +50,12 @@ class AdminPartnerBookingHoldSpecTest {
         val (pending, approved) = fx.book(agency.id, fx.partner(agency.id).id, pendingStop, approvedStop)
         val settingBefore = api.data(fx.setting(master.headers))
 
-        fx.approvedGroup(fx.approve(master.headers, listOf(approved)))
+        val approvedCodes = fx.codes(fx.approve(master.headers, listOf(approved)))
         fx.reservations.expireOverdueHolds()
-        val rivalCommand = CreatePartnerBookingCommand(
-            rival.id,
-            fx.partner(rival.id).id,
-            listOf(pendingStop.id, approvedStop.id),
-            fx.today().plusDays(30),
-            null,
-            null,
-        )
+        val rivalCommand = fx.command(rival.id, fx.partner(rival.id).id, listOf(pendingStop, approvedStop))
         val rivalCodes = fx.bookings.create(rivalCommand).items.map { it.errorCode }
 
+        assertThat(approvedCodes).containsExactly(approved.toString() to null)
         assertThat(settingBefore.propertyNames()).containsExactly("noExpiry")
         assertThat(settingBefore.path("noExpiry").asBoolean()).isTrue()
         assertThat(listOf(pending, approved).map(fx::snapshot).map { it.status to it.holdExpiresAt })
@@ -83,13 +76,37 @@ class AdminPartnerBookingHoldSpecTest {
         val (kept, approved) = booked.value
         val keptAt = fx.snapshot(kept).holdExpiresAt
         api.assertSuccess(fx.putSetting(master.headers, 20))
-        val approval = window { fx.approvedGroup(fx.approve(master.headers, listOf(approved))) }
+        val approval = window { fx.codes(fx.approve(master.headers, listOf(approved))) }
 
+        assertThat(approval.value).containsExactly(approved.toString() to null)
         assertThat(listOf(kept, approved).map { fx.snapshot(it).holdExpiresAt }).allMatch { it != null }
         assertThat(keptAt?.toInstant()).isBetween(booked.from.plusDays(10).toInstant(), booked.to.plusDays(10).toInstant())
         assertThat(fx.snapshot(kept).holdExpiresAt).isEqualTo(keptAt)
         assertThat(fx.snapshot(approved).holdExpiresAt?.toInstant())
             .isBetween(approval.from.plusDays(20).toInstant(), approval.to.plusDays(20).toInstant())
+    }
+
+    @Test
+    fun `확정된 부킹은 설정이 N일이어도 만료가 없고 만료 정리가 돌아도 그대로이며 한도에 들고 다른 회사가 신청하면 R0016이다`() {
+        fx.holdDays(10)
+        val agency = homeAgency()
+        val rival = fx.agency()
+        val stops = List(2) { fx.stop() }
+        val ids = fx.book(agency.id, fx.partner(agency.id).id, *stops.toTypedArray())
+        val approvedCodes = fx.codes(fx.approve(master.headers, ids))
+        val expiresBefore = ids.map { fx.snapshot(it).holdExpiresAt }
+
+        val group = fx.confirmedGroup(fx.confirm(master.headers, ids))
+        fx.reservations.expireOverdueHolds()
+        val rivalCodes = fx.bookings.create(fx.command(rival.id, fx.partner(rival.id).id, stops)).items.map { it.errorCode }
+
+        assertThat(approvedCodes.map { it.second }).containsOnlyNulls().hasSize(2)
+        assertThat(expiresBefore).allMatch { it != null }
+        assertThat(ids.map(fx::snapshot).map { Triple(it.status, it.holdExpiresAt, it.confirmGroupId) })
+            .containsOnly(Triple(ReservationStatus.CONFIRMED, null, group))
+        assertThat(fx.items(fx.list(master.headers, "?agencyId=${agency.id}")).map { it.has("holdExpiresAt") }).containsOnly(false).hasSize(2)
+        assertThat(fx.bookings.findQuota(agency.id).used).isEqualTo(2L)
+        assertThat(rivalCodes).containsExactly("R0016", "R0016")
     }
 
     @Test
