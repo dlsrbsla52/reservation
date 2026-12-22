@@ -1,6 +1,6 @@
 package com.media.bus.reservation.booking.repository
 
-import com.media.bus.reservation.booking.entity.BookingApprovalGroupTable
+import com.media.bus.reservation.booking.entity.BookingConfirmGroupTable
 import com.media.bus.reservation.booking.entity.ReservationHistoryEntity
 import com.media.bus.reservation.booking.entity.ReservationHistoryTable
 import com.media.bus.reservation.booking.entity.enums.BookingAction
@@ -22,7 +22,7 @@ import java.util.*
 @Repository
 class PartnerBookingRepository {
 
-    /** 파트너 부킹 검색 조건. 신청 일시는 [createdFrom] 이상 [createdBefore] 미만이다. [endedBefore]가 있으면 승인 종료일이 그날보다 앞인 가부킹 완료만 */
+    /** 파트너 부킹 검색 조건. 신청 일시는 [createdFrom] 이상 [createdBefore] 미만이다. [endedBefore]가 있으면 확정 그룹의 종료일이 그날보다 앞인 확정만 */
     data class Filter(
         val agencyId: UUID? = null,
         val status: ReservationStatus? = null,
@@ -30,7 +30,7 @@ class PartnerBookingRepository {
         val keyword: String? = null,
         val createdFrom: OffsetDateTime? = null,
         val createdBefore: OffsetDateTime? = null,
-        val approvalGroupId: UUID? = null,
+        val confirmGroupId: UUID? = null,
         val endedBefore: LocalDate? = null,
     )
 
@@ -96,7 +96,7 @@ class PartnerBookingRepository {
             .orderBy(ReservationHistoryTable.createdAt to SortOrder.ASC, ReservationHistoryTable.id to SortOrder.ASC)
             .toList()
 
-    /** 부킹마다 마지막 승인·반려·확정 취소의 사유 */
+    /** 부킹마다 마지막 승인·반려·가부킹 취소·확정 되돌리기의 사유 */
     @Transactional(readOnly = true)
     fun findDecisionReasons(reservationIds: Collection<UUID>): Map<UUID, String?> {
         if (reservationIds.isEmpty()) return emptyMap()
@@ -136,17 +136,17 @@ class PartnerBookingRepository {
         keywordPredicate(filter.keyword)?.let { conditions += it }
         filter.createdFrom?.let { conditions += ReservationTable.createdAt greaterEq it }
         filter.createdBefore?.let { conditions += ReservationTable.createdAt less it }
-        filter.approvalGroupId?.let { conditions += ReservationTable.approvalGroupId eq it }
+        filter.confirmGroupId?.let { conditions += ReservationTable.confirmGroupId eq it }
         filter.endedBefore?.let { conditions += endedBefore(it) }
 
         return conditions.reduce { acc, op -> acc and op }
     }
 
     private fun endedBefore(date: LocalDate): Op<Boolean> =
-        (ReservationTable.status eq ReservationStatus.APPROVED) and
+        (ReservationTable.status eq ReservationStatus.CONFIRMED) and
             (
-                ReservationTable.approvalGroupId inSubQuery
-                    BookingApprovalGroupTable.select(BookingApprovalGroupTable.id).where { BookingApprovalGroupTable.contractEndDate less date }
+                ReservationTable.confirmGroupId inSubQuery
+                    BookingConfirmGroupTable.select(BookingConfirmGroupTable.id).where { BookingConfirmGroupTable.contractEndDate less date }
                 )
 
     /** 정류장 이름의 일부나 정류장 번호로 찾는다 */
@@ -159,6 +159,6 @@ class PartnerBookingRepository {
 
     private companion object {
 
-        val DECISIONS = listOf(BookingAction.APPROVED, BookingAction.REJECTED, BookingAction.APPROVAL_CANCELLED)
+        val DECISIONS = listOf(BookingAction.APPROVED, BookingAction.REJECTED, BookingAction.APPROVAL_CANCELLED, BookingAction.CONFIRM_REVERTED)
     }
 }

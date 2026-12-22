@@ -18,7 +18,8 @@ import com.media.bus.iam.sales.entity.SalesAgencyTable
 import com.media.bus.iam.sales.entity.SellerTypePeriodTable
 import com.media.bus.iam.sales.zone.entity.SalesZoneDistrictTable
 import com.media.bus.iam.sales.zone.entity.SalesZoneTable
-import com.media.bus.reservation.booking.entity.BookingApprovalGroupTable
+import com.media.bus.reservation.booking.entity.BookingConfirmGroupTable
+import com.media.bus.reservation.booking.entity.BookingConfirmItemTable
 import com.media.bus.reservation.booking.entity.BookingLockTable
 import com.media.bus.reservation.booking.entity.PartnerBookingSettingTable
 import com.media.bus.reservation.booking.entity.ReservationHistoryTable
@@ -76,7 +77,8 @@ fun createAdminTestTables() {
         BookingLockTable,
         ReservationHistoryTable,
         ContractTargetTable,
-        BookingApprovalGroupTable,
+        BookingConfirmGroupTable,
+        BookingConfirmItemTable,
         PartnerBookingSettingTable,
     )
 }
