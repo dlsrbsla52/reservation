@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog logicalFilePath="db/changelog/reservation/V008__contract_target.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- ========================
+       V008. 계약 대상
+       - 가부킹을 승인할 때 고르는 계약 대상(병원 등). 같은 대상의 계약을 합산하려고 따로 둔다
+       - 이름과 사업자등록번호가 같아도 따로 등록한다(유니크 없음). 부킹과 계약은 id로 가리킨다
+       - 지우지 않고 status를 INACTIVE로 바꿔 사용 중지한다
+       ======================== -->
+
+  <changeSet id="V008-1" author="hig">
+    <comment>계약 대상 테이블과 사업자등록번호 형식 CHECK</comment>
+
+    <createTable tableName="contract_target" schemaName="reservation"
+                 remarks="계약 대상(병원 등). 이름과 사업자등록번호가 같아도 따로 등록한다. 지우지 않고 사용 중지한다">
+
+      <column name="id" type="UUID" remarks="PK (UUID v7). 승인 그룹과 나중의 계약이 이 값으로 가리킨다">
+        <constraints primaryKey="true" nullable="false" primaryKeyName="pk_contract_target"/>
+      </column>
+
+      <column name="name" type="VARCHAR(100)" remarks="대상 이름. 같은 이름을 허용한다">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="business_no" type="VARCHAR(10)" remarks="사업자등록번호 숫자 10자리(하이픈 없음). 비울 수 있고 중복을 막지 않는다"/>
+
+      <column name="address" type="VARCHAR(200)" remarks="주소. 이름이 같은 대상을 사람이 구분하는 데 쓴다"/>
+
+      <column name="memo" type="VARCHAR(500)" remarks="관리자 메모"/>
+
+      <column name="status" type="VARCHAR(20)" remarks="상태 (ACTIVE 사용, INACTIVE 사용 중지)">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="created_by" type="UUID" remarks="등록한 관리자">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="updated_by" type="UUID" remarks="마지막으로 고친 관리자">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="created_at" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="CURRENT_TIMESTAMP" remarks="등록 일시">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="updated_at" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="CURRENT_TIMESTAMP" remarks="마지막 수정 일시">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+
+    <!-- 앱이 하이픈을 빼고 저장한다. 다른 경로로 하이픈이 든 값이 들어오면 검색에서 빠진다 -->
+    <sql>
+      ALTER TABLE reservation.contract_target
+        ADD CONSTRAINT ck_contract_target_business_no CHECK (business_no IS NULL OR business_no ~ '^[0-9]{10}$')
+    </sql>
+
+    <rollback>
+      <dropTable tableName="contract_target" schemaName="reservation"/>
+    </rollback>
+  </changeSet>
+
+</databaseChangeLog>

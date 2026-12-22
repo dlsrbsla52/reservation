@@ -11,11 +11,12 @@ interface ReservationPartnerPort {
     /** 정류장마다 선착순으로 잡는다. 실패는 예외가 아니라 정류장별 결과로 돌아온다. */
     fun create(command: PartnerBookingCreateCommand): PartnerBookingCreateInfo
 
-    /** 요청한 정류장은 모두 맵에 있다. 빈 입력이면 빈 맵. */
+    /** 요청한 정류장은 모두 맵에 있다. 빈 입력이면 빈 맵. 개월 수가 있으면 [시작일, 시작일 + 개월 수)와 겹치는 계약만 BOOKED로 본다. */
     fun findSlotStates(
         stopIds: Collection<UUID>,
         startDate: LocalDate,
         agencyId: UUID,
+        contractMonths: Int?,
     ): Map<UUID, StopSlotStateInfo>
 
     /** 지금 잡혀 있는 모든 정류장을 최신순으로 조회한다. 회사는 우리 것인지 표시하는 데만 쓴다. */
@@ -44,6 +45,9 @@ interface ReservationPartnerPort {
         requesterId: UUID,
         bookingId: UUID,
     )
+
+    /** 직원이 마지막 신청에 쓴 담당자. 신청한 적이 없으면 null. 같은 회사의 다른 직원 것은 주지 않는다. */
+    fun findLastContact(agencyId: UUID, requesterId: UUID): PartnerBookingContactInfo?
 
     /** 회사의 동시 부킹 한도와 지금 쓰는 수. */
     fun findQuota(agencyId: UUID): BookingQuotaInfo

@@ -1,5 +1,6 @@
 package com.media.bus.reservation.booking
 
+import com.media.bus.reservation.booking.dto.ApprovalResult
 import com.media.bus.reservation.booking.dto.PartnerBookingItem
 import com.media.bus.reservation.booking.entity.enums.BookingAction
 import com.media.bus.reservation.booking.lock.BookingLockKey
@@ -273,14 +274,15 @@ class PartnerBookingPostgresIT {
         env.redis.mode = Mode.DOWN
         val stop = env.stop()
         val bookingId = env.book(UUID.randomUUID(), stop)
+        val command = env.approvalOf(bookingId)
 
         val (applied, approved) = queueOnSlot(
             stop,
             { env.applyOne(UUID.randomUUID(), stop) },
-            { env.bookings.approve(UUID.randomUUID(), bookingId, null) },
+            { env.bookings.approve(UUID.randomUUID(), command) },
         )
 
-        assertThat(approved.exceptionOrNull()).isNull()
+        assertThat(approved.getOrThrow()).isInstanceOf(ApprovalResult.Approved::class.java)
         (applied.getOrThrow() as PartnerBookingItem).assertFailed(ReservationResult.STOP_ALREADY_BOOKED)
         assertThat(env.savedOn(stop).map { it.id to it.status }).containsExactly(bookingId to ReservationStatus.APPROVED)
         assertThat(env.historyOf(bookingId).map { it.action }).containsExactly(BookingAction.REQUESTED, BookingAction.APPROVED)
@@ -381,21 +383,23 @@ class PartnerBookingPostgresIT {
 
         repeat(10) {
             val id = env.book(agency, env.stop())
+            val command = env.approvalOf(id)
 
             val (approved, cancelled) = race(
-                listOf<() -> Unit>(
-                    { env.bookings.approve(UUID.randomUUID(), id, null) },
+                listOf<() -> Any>(
+                    { env.bookings.approve(UUID.randomUUID(), command) },
                     { env.bookings.cancel(agency, UUID.randomUUID(), id) },
                 ),
             )
 
-            assertThat(listOf(approved, cancelled).count { it.isSuccess }).isEqualTo(1)
+            val result = approved.getOrThrow() as ApprovalResult
 
-            if (approved.isSuccess) {
+            if (result is ApprovalResult.Approved) {
                 assertRejected(ReservationResult.RESERVATION_NOT_CANCELLABLE) { cancelled.getOrThrow() }
                 assertDecided(id, ReservationStatus.APPROVED, BookingAction.APPROVED)
             } else {
-                assertRejected(ReservationResult.RESERVATION_INVALID_STATE_TRANSITION) { approved.getOrThrow() }
+                assertThat(cancelled.exceptionOrNull()).isNull()
+                assertThat(result.failedCodes()).containsExactly(id to ReservationResult.RESERVATION_INVALID_STATE_TRANSITION.code)
                 assertDecided(id, ReservationStatus.CANCELLED, BookingAction.CANCELLED)
             }
         }
@@ -405,20 +409,22 @@ class PartnerBookingPostgresIT {
     fun `승인과 만료가 겹치면 하나만 반영되고 이력도 하나다`() {
         repeat(10) {
             val id = env.book(UUID.randomUUID(), env.stop()).also { env.passHold(it) }
+            val command = env.approvalOf(id)
 
             val (approved, expired) = race(
-                listOf<() -> Unit>(
-                    { env.bookings.approve(UUID.randomUUID(), id, null) },
+                listOf<() -> Any>(
+                    { env.bookings.approve(UUID.randomUUID(), command) },
                     { env.reservations.expireOverdueHolds() },
                 ),
             )
 
             assertThat(expired.exceptionOrNull()).isNull()
+            val result = approved.getOrThrow() as ApprovalResult
 
-            if (approved.isSuccess) {
+            if (result is ApprovalResult.Approved) {
                 assertDecided(id, ReservationStatus.APPROVED, BookingAction.APPROVED)
             } else {
-                assertRejected(ReservationResult.RESERVATION_INVALID_STATE_TRANSITION) { approved.getOrThrow() }
+                assertThat(result.failedCodes()).containsExactly(id to ReservationResult.RESERVATION_INVALID_STATE_TRANSITION.code)
                 assertDecided(id, ReservationStatus.EXPIRED, BookingAction.EXPIRED)
             }
         }
@@ -433,13 +439,17 @@ class PartnerBookingPostgresIT {
         assertThat(env.historyOf(id).map { it.action }).containsExactly(BookingAction.REQUESTED, action)
     }
 
-    /** 부킹 행을 [status]로 바꾸는 다른 트랜잭션이 커밋되기 전에 [task]를 시작해 그 결과를 돌려준다 */
+    /** 부킹 행을 [status]로 바꾸는 다른 트랜잭션이 커밋되기 전에 [task]를 시작해 그 결과를 돌려준다. 가부킹 완료로 바꿀 때는 [approvalGroupId]도 넣는다 */
     private fun <T> whileRowIsChanging(
         id: UUID,
         status: ReservationStatus,
+        approvalGroupId: UUID? = null,
         task: () -> T,
     ): Result<T> = env.tx {
-        ReservationTable.update({ ReservationTable.id eq id }) { it[ReservationTable.status] = status }
+        ReservationTable.update({ ReservationTable.id eq id }) {
+            it[ReservationTable.status] = status
+            approvalGroupId?.let { groupId -> it[ReservationTable.approvalGroupId] = groupId }
+        }
         submit(task).also { awaitLockWaiters(1) }
     }.await()
 
@@ -448,15 +458,17 @@ class PartnerBookingPostgresIT {
         val agency = UUID.randomUUID()
         val cancelledFirst = env.book(agency, env.stop())
         val approvedFirst = env.book(agency, env.stop())
+        val command = env.approvalOf(cancelledFirst)
 
         val approved = whileRowIsChanging(cancelledFirst, ReservationStatus.CANCELLED) {
-            env.bookings.approve(UUID.randomUUID(), cancelledFirst, null)
+            env.bookings.approve(UUID.randomUUID(), command)
         }
-        val cancelled = whileRowIsChanging(approvedFirst, ReservationStatus.APPROVED) {
+        val cancelled = whileRowIsChanging(approvedFirst, ReservationStatus.APPROVED, insertGroupDirectly(agency)) {
             env.bookings.cancel(agency, UUID.randomUUID(), approvedFirst)
         }
 
-        assertRejected(ReservationResult.RESERVATION_INVALID_STATE_TRANSITION) { approved.getOrThrow() }
+        assertThat(approved.getOrThrow().failedCodes())
+            .containsExactly(cancelledFirst to ReservationResult.RESERVATION_INVALID_STATE_TRANSITION.code)
         assertRejected(ReservationResult.RESERVATION_NOT_CANCELLABLE) { cancelled.getOrThrow() }
         assertThat(env.saved(cancelledFirst).status).isEqualTo(ReservationStatus.CANCELLED)
         assertThat(env.saved(approvedFirst).status).isEqualTo(ReservationStatus.APPROVED)
@@ -497,13 +509,20 @@ class PartnerBookingPostgresIT {
         channel: BookingChannel,
         status: ReservationStatus,
         agencyId: UUID?,
+        approvalGroupId: UUID? = null,
     ): String? = monitor.connection.use { connection ->
         connection.prepareStatement(
-            "INSERT INTO reservation.reservation (id, member_id, stop_id, slot_no, status, hold_expires_at, " +
-                "consultation_requested_at, desired_contract_start_date, channel, agency_id) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO reservation.reservation (id, member_id, stop_id, slot_no, status, hold_expires_at, consultation_requested_at, " +
+                "desired_contract_start_date, channel, agency_id, approval_group_id) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)",
         ).use { statement ->
             val now = OffsetDateTime.now(KST)
-            listOf(UUID.randomUUID(), UUID.randomUUID(), stop.id, status.name, now.plusDays(7), now, startDate, channel.name, agencyId)
+            listOf(
+                UUID.randomUUID(), UUID.randomUUID(), stop.id, status.name,
+                now.plusDays(
+                    7,
+                ),
+                now, startDate, channel.name, agencyId, approvalGroupId,
+            )
                 .forEachIndexed { index, value -> statement.setObject(index + 1, value) }
 
             try {
@@ -515,9 +534,34 @@ class PartnerBookingPostgresIT {
         }
     }
 
+    /** 서비스를 거치지 않고 계약 대상과 승인 그룹을 넣고 그룹 ID를 돌려준다 */
+    private fun insertGroupDirectly(agencyId: UUID): UUID = monitor.connection.use { connection ->
+        val targetId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val admin = UUID.randomUUID()
+        connection.prepareStatement(
+            "INSERT INTO reservation.contract_target (id, name, status, created_by, updated_by) VALUES (?, '테스트 대상', 'ACTIVE', ?, ?)",
+        ).use { statement ->
+            listOf(targetId, admin, admin).forEachIndexed { index, value -> statement.setObject(index + 1, value) }
+            statement.executeUpdate()
+        }
+        connection.prepareStatement(
+            "INSERT INTO reservation.booking_approval_group (id, agency_id, contract_target_id, contract_start_date, contract_end_date, " +
+                "approved_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        ).use { statement ->
+            listOf(groupId, agencyId, targetId, startDate, startDate.plusDays(29), admin, OffsetDateTime.now(KST))
+                .forEachIndexed { index, value -> statement.setObject(index + 1, value) }
+            statement.executeUpdate()
+        }
+
+        groupId
+    }
+
     @Test
     fun `잠금 없이 직접 저장해도 진행 중인 예약은 정류장마다 한 줄만 들어간다`() {
         val agency = UUID.randomUUID()
+        val groupId = insertGroupDirectly(agency)
+        val groupOf = { row: Triple<BookingChannel, ReservationStatus, UUID?> -> groupId.takeIf { row.second == ReservationStatus.APPROVED } }
         val rows = listOf(
             Triple(BookingChannel.MEMBER, ReservationStatus.PENDING, null),
             Triple(BookingChannel.MEMBER, ReservationStatus.CONSULTING, null),
@@ -529,8 +573,10 @@ class PartnerBookingPostgresIT {
             rows.forEach { second ->
                 val stop = env.stop()
 
-                assertThat(insertDirectly(stop, first.first, first.second, first.third)).isNull()
-                assertThat(insertDirectly(stop, second.first, second.second, second.third)).describedAs("$first 다음 $second").isEqualTo("23505")
+                assertThat(insertDirectly(stop, first.first, first.second, first.third, groupOf(first))).isNull()
+                assertThat(insertDirectly(stop, second.first, second.second, second.third, groupOf(second)))
+                    .describedAs("$first 다음 $second")
+                    .isEqualTo("23505")
             }
         }
     }

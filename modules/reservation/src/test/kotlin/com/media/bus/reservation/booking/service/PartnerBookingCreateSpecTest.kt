@@ -11,13 +11,10 @@ import com.media.bus.reservation.reservation.result.ReservationResult
 import com.media.bus.reservation.support.*
 import com.media.bus.reservation.support.InMemoryHoldGate.Mode
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.within
 import org.junit.jupiter.api.*
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.EnumSource
-import java.time.OffsetDateTime
-import java.time.temporal.ChronoUnit
 import java.util.*
 
 /** 파트너 신청의 저장 규칙과 실패 코드. 동시에 몰리는 경우는 PartnerBookingPostgresIT가 본다 */
@@ -43,21 +40,19 @@ class PartnerBookingCreateSpecTest {
     fun tearDown() = listOf(env, limited).forEach { it.close() }
 
     @Test
-    fun `신청하면 승인 대기로 저장되고 7일 뒤에 만료되며 신청 이력이 한 줄 남는다`() {
+    fun `신청하면 가부킹 신청으로 저장되고 설정이 비어 있으면 만료가 없으며 신청 이력이 한 줄 남는다`() {
         val stop = env.stop()
         val requester = UUID.randomUUID()
-        val before = OffsetDateTime.now(KST)
 
         val item = env.apply(agency, stop, requesterId = requester).items.single()
 
-        val after = OffsetDateTime.now(KST)
         item.assertBooked()
         assertThat(item.stopId).isEqualTo(stop.id)
         val saved = env.savedOn(stop).single()
         assertThat(saved.id).isEqualTo(item.bookingId)
         assertThat(saved.status).isEqualTo(ReservationStatus.PENDING)
-        assertSevenDaysLater(saved.holdExpiresAt, before, after)
-        assertThat(item.holdExpiresAt).isCloseTo(saved.holdExpiresAt, within(1, ChronoUnit.MILLIS))
+        assertThat(saved.holdExpiresAt).isNull()
+        assertThat(item.holdExpiresAt).isNull()
 
         val history = env.historyOf(saved.id).single()
         assertThat(history.action).isEqualTo(BookingAction.REQUESTED)
@@ -66,7 +61,7 @@ class PartnerBookingCreateSpecTest {
         assertThat(history.actorType).isEqualTo(BookingActorType.PARTNER)
         assertThat(history.actorId).isEqualTo(requester)
         assertThat(history.reason).isNull()
-        assertThat(history.holdExpiresAt).isCloseTo(saved.holdExpiresAt, within(1, ChronoUnit.MILLIS))
+        assertThat(history.holdExpiresAt).isNull()
     }
 
     @Test
@@ -355,8 +350,8 @@ class PartnerBookingCreateSpecTest {
         CANCELLED({ agencyId, id -> bookings.cancel(agencyId, UUID.randomUUID(), id) }),
         REJECTED({ _, id -> bookings.reject(UUID.randomUUID(), id, "반려") }),
         APPROVAL_CANCELLED({ _, id ->
-            bookings.approve(UUID.randomUUID(), id, null)
-            bookings.cancelApproval(UUID.randomUUID(), id, "확정 취소")
+            approveAll(id)
+            bookings.cancelApproval(UUID.randomUUID(), id, "가부킹 취소")
         }),
         EXPIRED({ _, id ->
             passHold(id)

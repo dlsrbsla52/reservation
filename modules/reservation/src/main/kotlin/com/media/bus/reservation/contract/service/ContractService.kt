@@ -136,6 +136,15 @@ class ContractService(
     ): Set<UUID> =
         if (stopIds.isEmpty()) emptySet() else contractRepository.findStopIdsOccupiedAfter(stopIds, slotNo, from)
 
+    /** 가부킹 승인의 계약 기준. 정류장들에서 `[start, end)`와 겹치는 점유 계약을 모두 돌려준다. 직접 계약 등록의 겹침과 같은 경계다. */
+    @Transactional(readOnly = true)
+    fun findOccupyingOverlaps(
+        stopIds: Collection<UUID>,
+        start: OffsetDateTime,
+        end: OffsetDateTime,
+    ): List<ContractEntity> =
+        if (stopIds.isEmpty()) emptyList() else contractRepository.findOccupyingOverlaps(stopIds, start, end)
+
     /** 본인 계약 목록 조회 (페이지네이션). */
     @Transactional(readOnly = true)
     fun getMyContracts(

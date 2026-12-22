@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog logicalFilePath="db/changelog/reservation/V009__booking_approval_group.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- ========================
+       V009. 가부킹 승인 그룹과 기본 유지 기간
+       - 한 번에 승인한 같은 회사의 부킹을 승인 그룹 한 줄로 묶는다. 기간과 계약 대상은 그룹에만 둔다
+       - 그룹 행은 고치지 않는다. 승인 정보를 고치면 새 그룹을 만들고 previous_group_id로 앞 그룹을 가리킨다
+       - 파트너의 가부킹 완료(APPROVED)는 승인 그룹이 있어야 한다. 가부킹 취소 뒤에도 값은 남는다
+       - 기본 유지 기간은 한 줄짜리 설정이다. null이면 만료 없음(hold_expires_at이 null)
+       ======================== -->
+
+  <!-- V009-1. 승인 그룹 -->
+  <changeSet id="V009-1" author="hig">
+    <comment>한 번에 승인한 부킹 묶음과 그 계약 기간·계약 대상</comment>
+
+    <createTable tableName="booking_approval_group" schemaName="reservation"
+                 remarks="가부킹 승인 그룹. 같은 회사의 부킹을 한 번에 승인한 단위다. 행은 고치지 않고 승인 정보를 고치면 새 행을 만든다">
+
+      <column name="id" type="UUID" remarks="PK (UUID v7)">
+        <constraints primaryKey="true" nullable="false" primaryKeyName="pk_booking_approval_group"/>
+      </column>
+
+      <column name="agency_id" type="UUID" remarks="부킹을 잡은 파트너 회사(auth.sales_agency). 그룹의 부킹은 모두 이 회사 것이다">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="contract_target_id" type="UUID" remarks="계약 대상">
+        <constraints nullable="false" foreignKeyName="fk_booking_approval_group_contract_target"
+                     referencedTableSchemaName="reservation" referencedTableName="contract_target"
+                     referencedColumnNames="id"/>
+      </column>
+
+      <column name="contract_start_date" type="DATE" remarks="계약 시작일(한국 날짜)">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="contract_end_date" type="DATE" remarks="계약 종료일(한국 날짜, 이날을 포함한다)">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="approved_by" type="UUID" remarks="승인하거나 승인 정보를 고친 관리자">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="reason" type="VARCHAR(500)" remarks="승인 사유"/>
+
+      <column name="previous_group_id" type="UUID" remarks="승인 정보를 고쳐서 만든 그룹이면 앞 그룹">
+        <constraints foreignKeyName="fk_booking_approval_group_previous"
+                     referencedTableSchemaName="reservation" referencedTableName="booking_approval_group"
+                     referencedColumnNames="id"/>
+      </column>
+
+      <column name="created_at" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="CURRENT_TIMESTAMP" remarks="승인한 일시">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+
+    <sql>
+      ALTER TABLE reservation.booking_approval_group
+        ADD CONSTRAINT ck_booking_approval_group_period CHECK (contract_end_date &gt;= contract_start_date)
+    </sql>
+
+    <!-- 같은 계약 대상의 승인을 모아 본다. PostgreSQL은 FK에 인덱스를 만들지 않는다 -->
+    <createIndex indexName="idx_booking_approval_group_contract_target" tableName="booking_approval_group" schemaName="reservation">
+      <column name="contract_target_id"/>
+    </createIndex>
+
+    <rollback>
+      <dropTable tableName="booking_approval_group" schemaName="reservation"/>
+    </rollback>
+  </changeSet>
+
+  <!-- V009-2. 파트너 부킹 설정 -->
+  <changeSet id="V009-2" author="hig">
+    <comment>파트너 부킹의 기본 유지 기간. 한 줄만 두고 만료 없음(null)으로 시작한다</comment>
+
+    <createTable tableName="partner_booking_setting" schemaName="reservation"
+                 remarks="파트너 부킹 설정. id = 1인 한 줄만 둔다">
+
+      <column name="id" type="SMALLINT" remarks="PK. 늘 1이다">
+        <constraints primaryKey="true" nullable="false" primaryKeyName="pk_partner_booking_setting"/>
+      </column>
+
+      <column name="default_hold_days" type="INTEGER"
+              remarks="신청·승인할 때 거는 유지 일수(1~365). null이면 만료 없음. 바꿔도 이미 있는 부킹의 만료 일시는 그대로다"/>
+
+      <column name="updated_by" type="UUID" remarks="마지막으로 바꾼 관리자. 한 번도 바꾸지 않았으면 비어 있다"/>
+
+      <column name="updated_at" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="CURRENT_TIMESTAMP" remarks="마지막으로 바꾼 일시">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+
+    <sql>
+      ALTER TABLE reservation.partner_booking_setting
+        ADD CONSTRAINT ck_partner_booking_setting_single_row CHECK (id = 1)
+    </sql>
+
+    <sql>
+      ALTER TABLE reservation.partner_booking_setting
+        ADD CONSTRAINT ck_partner_booking_setting_hold_days CHECK (default_hold_days IS NULL OR default_hold_days BETWEEN 1 AND 365)
+    </sql>
+
+    <insert tableName="partner_booking_setting" schemaName="reservation">
+      <column name="id" valueNumeric="1"/>
+    </insert>
+
+    <rollback>
+      <dropTable tableName="partner_booking_setting" schemaName="reservation"/>
+    </rollback>
+  </changeSet>
+
+  <!-- V009-3. reservation의 승인 그룹 칸. 기존 테이블이라 FK와 CHECK는 검사 없이 걸고 V009-4에서 검사한다 -->
+  <changeSet id="V009-3" author="hig">
+    <comment>부킹이 지금 속한 승인 그룹 칸, 그룹 FK, 파트너 가부킹 완료의 그룹 필수 CHECK</comment>
+
+    <addColumn tableName="reservation" schemaName="reservation">
+      <column name="approval_group_id" type="UUID"
+              remarks="지금 속한 승인 그룹. 파트너의 가부킹 완료는 꼭 있고, 가부킹 취소 뒤에도 남는다. 승인 정보를 고치면 새 그룹으로 바뀐다"/>
+    </addColumn>
+
+    <sql>
+      ALTER TABLE reservation.reservation
+        ADD CONSTRAINT fk_reservation_approval_group FOREIGN KEY (approval_group_id)
+            REFERENCES reservation.booking_approval_group (id) NOT VALID
+    </sql>
+
+    <!-- APPROVED는 파트너 부킹만 가질 수 있다(ck_reservation_approved_partner) -->
+    <sql>
+      ALTER TABLE reservation.reservation
+        ADD CONSTRAINT ck_reservation_approved_group CHECK (status &lt;&gt; 'APPROVED' OR approval_group_id IS NOT NULL) NOT VALID
+    </sql>
+
+    <rollback>
+      <sql>ALTER TABLE reservation.reservation DROP CONSTRAINT IF EXISTS ck_reservation_approved_group</sql>
+      <sql>ALTER TABLE reservation.reservation DROP CONSTRAINT IF EXISTS fk_reservation_approval_group</sql>
+      <dropColumn tableName="reservation" schemaName="reservation" columnName="approval_group_id"/>
+    </rollback>
+  </changeSet>
+
+  <!-- V009-4. 앞 changeSet과 다른 트랜잭션에서 검사한다. 읽기·쓰기를 막지 않는다 -->
+  <changeSet id="V009-4" author="hig">
+    <comment>승인 그룹 FK와 그룹 필수 CHECK를 기존 행에 대해 검사한다</comment>
+
+    <sql>ALTER TABLE reservation.reservation VALIDATE CONSTRAINT fk_reservation_approval_group</sql>
+    <sql>ALTER TABLE reservation.reservation VALIDATE CONSTRAINT ck_reservation_approved_group</sql>
+
+    <rollback/>
+  </changeSet>
+
+  <!-- V009-5. 그룹으로 부킹 찾기. 앞선 실패로 남은 INVALID 인덱스를 먼저 지운다 -->
+  <changeSet id="V009-5" author="hig" runInTransaction="false">
+    <comment>승인 그룹으로 부킹을 찾는 인덱스</comment>
+
+    <sql>DROP INDEX CONCURRENTLY IF EXISTS reservation.idx_reservation_approval_group</sql>
+    <sql>CREATE INDEX CONCURRENTLY idx_reservation_approval_group ON reservation.reservation (approval_group_id)</sql>
+
+    <rollback>
+      <sql>DROP INDEX CONCURRENTLY IF EXISTS reservation.idx_reservation_approval_group</sql>
+    </rollback>
+  </changeSet>
+
+  <!-- V009-6. 바뀐 뜻을 칸 설명에 맞춘다 -->
+  <changeSet id="V009-6" author="hig">
+    <comment>만료 없음, 기한 변경(HOLD_CHANGED), 승인 정보 수정(APPROVAL_UPDATED)을 칸 설명에 넣는다</comment>
+
+    <setColumnRemarks schemaName="reservation" tableName="reservation" columnName="hold_expires_at" columnDataType="TIMESTAMP WITH TIME ZONE"
+                      remarks="선점 만료 일시. 진행 중(PENDING/CONSULTING/APPROVED)일 때만 값이 있다. 파트너 부킹은 null이면 만료 없음"/>
+
+    <setColumnRemarks schemaName="reservation" tableName="reservation_history" columnName="action" columnDataType="VARCHAR(30)"
+                      remarks="동작 (REQUESTED, APPROVED, REJECTED, CANCELLED, HOLD_CHANGED, APPROVAL_UPDATED, APPROVAL_CANCELLED, EXPIRED, COMPLETED)"/>
+
+    <setColumnRemarks schemaName="reservation" tableName="reservation_history" columnName="to_status" columnDataType="VARCHAR(18)"
+                      remarks="바뀐 뒤 상태. 기한 변경과 승인 정보 수정은 전과 같다"/>
+
+    <rollback>
+      <setColumnRemarks schemaName="reservation" tableName="reservation" columnName="hold_expires_at" columnDataType="TIMESTAMP WITH TIME ZONE"
+                        remarks="선점 만료 일시. 진행 중(PENDING/CONSULTING)일 때만 값이 있다"/>
+      <setColumnRemarks schemaName="reservation" tableName="reservation_history" columnName="action" columnDataType="VARCHAR(30)"
+                        remarks="동작 (REQUESTED, APPROVED, REJECTED, CANCELLED, EXTENDED, APPROVAL_CANCELLED, EXPIRED, COMPLETED)"/>
+      <setColumnRemarks schemaName="reservation" tableName="reservation_history" columnName="to_status" columnDataType="VARCHAR(18)"
+                        remarks="바뀐 뒤 상태. 연장은 전과 같다"/>
+    </rollback>
+  </changeSet>
+
+</databaseChangeLog>
