@@ -15,6 +15,8 @@
   <include file="/db/changelog/reservation/V005__contract_pricing_policy.xml"/>
   <!-- V006: 파트너 부킹 칸·CHECK, APPROVED를 넣은 진행 중 인덱스, 부킹 이력, 잠금 행 -->
   <include file="/db/changelog/reservation/V006__partner_booking.xml"/>
+  <!-- V007: 계약 출처(NORMAL, EXISTING_SALE) 칸과 CHECK -->
+  <include file="/db/changelog/reservation/V007__contract_origin.xml"/>
   <!-- V008: 계약 대상(가부킹 승인 때 고르는 병원 등) -->
   <include file="/db/changelog/reservation/V008__contract_target.xml"/>
 
