@@ -1,7 +1,8 @@
 package com.media.bus.app.migration
 
 import com.media.bus.common.exceptions.BusinessException
-import com.media.bus.reservation.booking.entity.BookingApprovalGroupTable
+import com.media.bus.reservation.booking.entity.BookingConfirmGroupTable
+import com.media.bus.reservation.booking.entity.BookingConfirmItemTable
 import com.media.bus.reservation.booking.entity.ReservationHistoryTable
 import com.media.bus.reservation.contracttarget.dto.ContractTargetSearchCondition
 import com.media.bus.reservation.contracttarget.dto.CreateContractTargetCommand
@@ -64,10 +65,11 @@ class ContractTargetPostgresIT {
     @BeforeEach
     fun clean() {
         transaction(db) {
-            val grouped = ReservationTable.select(ReservationTable.id).where { ReservationTable.approvalGroupId.isNotNull() }
+            BookingConfirmItemTable.deleteAll()
+            val grouped = ReservationTable.select(ReservationTable.id).where { ReservationTable.confirmGroupId.isNotNull() }
             ReservationHistoryTable.deleteWhere { ReservationHistoryTable.reservationId inSubQuery grouped }
-            ReservationTable.deleteWhere { ReservationTable.approvalGroupId.isNotNull() }
-            BookingApprovalGroupTable.deleteAll()
+            ReservationTable.deleteWhere { ReservationTable.confirmGroupId.isNotNull() }
+            BookingConfirmGroupTable.deleteAll()
             ContractTargetTable.deleteAll()
         }
     }
