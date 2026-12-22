@@ -8,6 +8,8 @@ import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.partner.dto.CreatePartnerAccountRequest
 import com.media.bus.iam.partner.dto.PartnerAccount
 import com.media.bus.iam.partner.service.PartnerAccountService
+import org.slf4j.LoggerFactory
+import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Service
 import java.util.*
 
@@ -19,6 +21,8 @@ class PartnerAccountFacade(
     private val loginSessionService: LoginSessionService,
     private val auditLogService: AuditLogService,
 ) {
+
+    private val log = LoggerFactory.getLogger(javaClass)
 
     /** 이메일과 전화번호가 나오므로 조회 조건 없이 건수만 감사 기록한다 */
     fun findAccounts(adminId: UUID, agencyId: UUID): List<PartnerAccount> =
@@ -49,7 +53,7 @@ class PartnerAccountFacade(
             )
         }
 
-    /** 임시 비밀번호로 바꾸고 모든 세션을 끝낸다. 이 회사의 파트너 계정이 아니면 A0051이다 */
+    /** 임시 비밀번호로 바꾸고 감사 기록을 남긴 뒤 모든 세션을 끝낸다. 이 회사의 파트너 계정이 아니면 A0051이다 */
     fun reissuePassword(
         adminId: UUID,
         agencyId: UUID,
@@ -57,7 +61,6 @@ class PartnerAccountFacade(
         password: String,
     ) {
         partnerAccountService.reissuePassword(agencyId, memberId, passwordVerifier.encode(password))
-        loginSessionService.endAll(memberId)
         auditLogService.adminAction(
             adminId,
             AuditAction.PARTNER_PASSWORD_REISSUE,
@@ -65,6 +68,7 @@ class PartnerAccountFacade(
             memberId,
             "agencyId" to agencyId.toString(),
         )
+        endSessions(memberId)
     }
 
     fun suspend(
@@ -94,5 +98,14 @@ class PartnerAccountFacade(
     ) {
         partnerAccountService.logout(agencyId, memberId)
         auditLogService.adminAction(adminId, AuditAction.MEMBER_FORCE_LOGOUT, AuditTargetType.MEMBER, memberId)
+    }
+
+    /** 세션 저장소 장애로 끝내지 못하면 ERROR만 남긴다. 남은 세션은 로그인 재확인에서 끊긴다 */
+    private fun endSessions(memberId: UUID) {
+        try {
+            loginSessionService.endAll(memberId)
+        } catch (e: DataAccessException) {
+            log.error("[PartnerAccountFacade] 임시 비밀번호 다시 발급 뒤 세션 끝내기 실패. memberId={}", memberId, e)
+        }
     }
 }
