@@ -131,8 +131,9 @@ class SalesZoneService(
     }
 
     private fun requireDisjointRequest(regionCodes: List<String>, regionNames: Map<String, String>) {
+        val lineages = lineagesOf(regionCodes)
         val overlapped = regionCodes.flatMapIndexed { index, first ->
-            regionCodes.drop(index + 1).filter { ZoneRegionCodes.overlaps(first, it) }.map { first to it }
+            regionCodes.drop(index + 1).filter { overlaps(first, it, lineages) }.map { first to it }
         }
 
         if (overlapped.isNotEmpty()) {
@@ -148,7 +149,8 @@ class SalesZoneService(
         stored: List<SalesZoneDistrictEntity>,
         zoneNames: Map<UUID, String>,
     ) {
-        val conflicts = codes.flatMap { code -> stored.filter { ZoneRegionCodes.overlaps(code, it.regionCode) }.map { code to it } }
+        val lineages = lineagesOf(codes + stored.map { it.regionCode })
+        val conflicts = codes.flatMap { code -> stored.filter { overlaps(code, it.regionCode, lineages) }.map { code to it } }
         if (conflicts.isEmpty()) return
 
         val names = regionPort.getRegionsByCodes((conflicts.flatMap { listOf(it.first, it.second.regionCode) }).toSet()).associate {
@@ -161,6 +163,35 @@ class SalesZoneService(
 
         throw BusinessException(SalesZoneOverlapResult(detail))
     }
+
+    /** 지역마다 자기 코드와 모든 상위 지역 코드를 모은다. stop 포트가 준 상위 코드를 따라 올라간다 */
+    private fun lineagesOf(codes: Collection<String>): Map<String, Set<String>> {
+        val parents = mutableMapOf<String, String?>()
+        var pending = codes.toSet()
+
+        while (pending.isNotEmpty()) {
+            val found = regionPort.getRegionsByCodes(pending).associate { it.code to it.parentCode }
+            pending.forEach { parents[it] = found[it] }
+            pending = found.values.filterNotNull().filterNot(parents::containsKey).toSet()
+        }
+
+        return codes.associateWith { lineageOf(it, parents) }
+    }
+
+    private fun lineageOf(code: String, parents: Map<String, String?>): Set<String> {
+        val lineage = linkedSetOf(code)
+        var parent = parents[code]
+        while (parent != null && lineage.add(parent)) parent = parents[parent]
+
+        return lineage
+    }
+
+    /** 두 지역이 같거나 한쪽이 부모 사슬로 다른 쪽을 품으면 참이다 */
+    private fun overlaps(
+        first: String,
+        second: String,
+        lineages: Map<String, Set<String>>,
+    ): Boolean = first in lineages[second].orEmpty() || second in lineages[first].orEmpty()
 
     private fun regionLabel(code: String, names: Map<String, String>): String = names[code]?.let { "$it($code)" } ?: code
 
