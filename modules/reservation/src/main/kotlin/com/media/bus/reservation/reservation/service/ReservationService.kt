@@ -84,7 +84,7 @@ class ReservationService(
                 )
             }
 
-            expire(holder, now)
+            HoldExpiry.expire(holder, now)
             holder.flush()
             log.info(
                 "[ReservationService] 만료된 선점 정리: reservationId={}, stopId={}, slotNo={}",
@@ -327,7 +327,7 @@ class ReservationService(
     fun expireOverdueHolds(): List<SlotRef> {
         val now = now()
         val overdue = reservationRepository.findExpiredHoldsForUpdate(now, holdProperties.expiryBatchSize)
-        overdue.forEach { expire(it, now) }
+        overdue.forEach { HoldExpiry.expire(it, now) }
 
         if (overdue.isNotEmpty()) {
             log.info("[ReservationService] 선점 만료 처리: count={}, reservationIds={}", overdue.size, overdue.map { it.id.value })
@@ -349,9 +349,6 @@ class ReservationService(
     private fun findMemberReservationForUpdate(reservationId: UUID): ReservationEntity =
         reservationRepository.findByIdForUpdate(reservationId)?.takeIf { it.channel == BookingChannel.MEMBER }
             ?: throw BusinessException(ReservationResult.RESERVATION_NOT_FOUND)
-
-    private fun expire(reservation: ReservationEntity, now: OffsetDateTime) =
-        transition(reservation, ReservationStatus.EXPIRED, note = "선점 기간 만료", now = now)
 
     /** 상태와 이력을 함께 바꾼다. */
     private fun transition(
