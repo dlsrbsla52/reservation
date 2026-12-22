@@ -145,7 +145,7 @@ class PartnerBookingFacade(
         stopIds: Collection<UUID>,
         startDate: LocalDate,
         agencyId: UUID,
-        contractMonths: Int?,
+        contractMonths: Int? = null,
     ): Map<UUID, SlotState> {
         if (stopIds.isEmpty()) return emptyMap()
 
