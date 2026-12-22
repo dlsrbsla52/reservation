@@ -3,10 +3,13 @@ package com.media.bus.reservation.contract.entity
 import com.media.bus.common.entity.common.DateBaseEntity
 import com.media.bus.common.entity.common.UuidV7
 import com.media.bus.reservation.contract.dto.request.CreateContractRequest
+import com.media.bus.reservation.contract.entity.enums.PaymentCycle
+import com.media.bus.reservation.contract.entity.enums.PaymentMethod
 import com.media.bus.reservation.contract.entity.enums.PaymentStatus
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
 import java.math.BigDecimal
+import java.time.OffsetDateTime
 import java.util.*
 
 /** 계약 상세 Exposed DAO 엔티티 */
@@ -29,6 +32,19 @@ class ContractDetailEntity(
                 paymentCycle = request.paymentCycle
                 paymentMethod = request.paymentMethod
                 paymentStatus = PaymentStatus.UNPAID
+            }
+
+        /** 기존 판매분 계약 상세. 0원 월납 계좌이체이고 0원을 낸 것으로 둔다 */
+        fun createExistingSale(contract: ContractEntity, paidAt: OffsetDateTime): ContractDetailEntity =
+            new(UuidV7.generate()) {
+                contractId = contract.id.value
+                totalAmount = BigDecimal.ZERO
+                payAmount = BigDecimal.ZERO
+                paymentCycle = PaymentCycle.MONTHLY
+                paymentMethod = PaymentMethod.BANK_TRANSFER
+                paymentStatus = PaymentStatus.PAID
+                paidAmount = BigDecimal.ZERO
+                this.paidAt = paidAt
             }
     }
 
