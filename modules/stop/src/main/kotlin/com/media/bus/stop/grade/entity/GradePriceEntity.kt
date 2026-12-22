@@ -1,11 +1,14 @@
 package com.media.bus.stop.grade.entity
 
 import com.media.bus.common.entity.common.BaseEntity
+import com.media.bus.common.entity.common.UuidV7
 import com.media.bus.stop.grade.entity.enums.SalesGrade
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.util.*
 
 /** 등급별 월 단가 Exposed DAO 엔티티. 만든 뒤 바꾸지 않는다 */
@@ -21,7 +24,14 @@ class GradePriceEntity(
             effectiveFrom: LocalDate,
             monthlyPrice: BigDecimal,
             createdBy: UUID,
-        ): GradePriceEntity = TODO()
+        ): GradePriceEntity =
+            new(UuidV7.generate()) {
+                this.grade = grade
+                this.effectiveFrom = effectiveFrom
+                this.monthlyPrice = monthlyPrice
+                this.createdBy = createdBy
+                this.createdAt = OffsetDateTime.now(ZoneId.of("Asia/Seoul"))
+            }
     }
 
     var grade by GradePriceTable.grade

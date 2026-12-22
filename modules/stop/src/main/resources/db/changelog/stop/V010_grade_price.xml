@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog logicalFilePath="db/changelog/stop/V010_grade_price.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- ============================================================
+       V010. 등급별 월 단가
+       - grade_price: 등급과 적용 시작일마다 한 줄. 고치지 않고 새 줄을 쌓는다
+       - 같은 등급과 시작일은 하나뿐이다(동시에 등록해도 DB가 막는다)
+       - 금액은 0보다 큰 정수 원이다
+       ============================================================ -->
+
+  <changeSet id="V010-1" author="bus">
+    <comment>등급별 월 단가. 시작일이 오늘이거나 앞날인 줄만 지울 수 있고, 확정한 부킹은 단가를 따로 복사해 둔다</comment>
+    <createTable schemaName="stop" tableName="grade_price" remarks="등급별 월 단가">
+      <column name="id" type="UUID" remarks="PK">
+        <constraints primaryKey="true" primaryKeyName="pk_grade_price" nullable="false"/>
+      </column>
+      <column name="grade" type="varchar(20)" remarks="등급 (SSA | SA | A | B)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="effective_from" type="date" remarks="적용 시작일(한국 날짜)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="monthly_price" type="NUMERIC(15,2)" remarks="월 단가(원). 0보다 큰 정수 원">
+        <constraints nullable="false"/>
+      </column>
+      <column name="created_by" type="UUID" remarks="등록한 관리자">
+        <constraints nullable="false"/>
+      </column>
+      <column name="created_at" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="CURRENT_TIMESTAMP" remarks="생성일시">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <addUniqueConstraint schemaName="stop" tableName="grade_price" columnNames="grade, effective_from"
+                         constraintName="uq_grade_price_grade_effective_from"/>
+    <sql><![CDATA[
+      ALTER TABLE stop.grade_price ADD CONSTRAINT ck_grade_price_monthly_price
+        CHECK (monthly_price > 0 AND monthly_price = trunc(monthly_price))
+    ]]></sql>
+    <rollback>
+      <dropTable schemaName="stop" tableName="grade_price"/>
+    </rollback>
+  </changeSet>
+
+</databaseChangeLog>
