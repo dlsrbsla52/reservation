@@ -22,7 +22,7 @@ import java.util.*
 @Repository
 class PartnerBookingRepository {
 
-    /** 파트너 부킹 검색 조건. 신청 일시는 [createdFrom] 이상 [createdBefore] 미만이다. [endedBefore]가 있으면 확정 그룹의 종료일이 그날보다 앞인 확정만 */
+    /** 파트너 부킹 검색 조건. 신청 일시는 [createdFrom] 이상 [createdBefore] 미만이다. [confirmGroupId]는 지금 그 그룹인 확정만, [endedBefore]가 있으면 확정 그룹의 종료일이 그날보다 앞인 확정만 */
     data class Filter(
         val agencyId: UUID? = null,
         val status: ReservationStatus? = null,
@@ -151,7 +151,10 @@ class PartnerBookingRepository {
         keywordPredicate(filter.keyword)?.let { conditions += it }
         filter.createdFrom?.let { conditions += ReservationTable.createdAt greaterEq it }
         filter.createdBefore?.let { conditions += ReservationTable.createdAt less it }
-        filter.confirmGroupId?.let { conditions += ReservationTable.confirmGroupId eq it }
+        filter.confirmGroupId?.let {
+            conditions +=
+                (ReservationTable.status eq ReservationStatus.CONFIRMED) and (ReservationTable.confirmGroupId eq it)
+        }
         filter.endedBefore?.let { conditions += endedBefore(it) }
 
         return conditions.reduce { acc, op -> acc and op }
