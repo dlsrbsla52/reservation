@@ -43,9 +43,9 @@ data class CreatePartnerBookingRequest(
     val memo: String?,
 )
 
-/** 부킹 신청 결과 */
+/** 부킹 신청 결과. 저장을 시도한 정류장이 하나도 없으면(모두 구역 밖이거나 등급이 없음) bookingGroupId가 없다 */
 data class PartnerBookingCreateResponse(
-    val bookingGroupId: UUID,
+    val bookingGroupId: UUID?,
     val successCount: Int,
     val failureCount: Int,
     val results: List<PartnerBookingCreateResult>,
