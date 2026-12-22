@@ -19,5 +19,7 @@
   <include file="/db/changelog/reservation/V007__contract_origin.xml"/>
   <!-- V008: 계약 대상(가부킹 승인 때 고르는 병원 등) -->
   <include file="/db/changelog/reservation/V008__contract_target.xml"/>
+  <!-- V009: 가부킹 승인 그룹, 기본 유지 기간 설정, reservation.approval_group_id와 CHECK·FK -->
+  <include file="/db/changelog/reservation/V009__booking_approval_group.xml"/>
 
 </databaseChangeLog>
