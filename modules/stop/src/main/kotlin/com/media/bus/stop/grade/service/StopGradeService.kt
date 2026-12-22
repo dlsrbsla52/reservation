@@ -134,8 +134,11 @@ class StopGradeService(
     private fun findLocked(tableId: UUID): GradeTableView =
         gradeTableRepository.findView(tableId, lock = true) ?: throw BusinessException(StopResult.GRADE_TABLE_NOT_FOUND)
 
+    /** 잠그는 동안 다른 적용이 적용 중인 등급표를 바꿨으면 S0025로 거절한다 */
     private fun switchCurrent(tableId: UUID, adminId: UUID) {
-        gradeTableRepository.lockCurrent()
+        val locked = gradeTableRepository.lockCurrent()
+        if (locked != gradeTableRepository.findCurrentId()) throw BusinessException(StopResult.GRADE_TABLE_NOT_ACTIVATABLE)
+
         gradeTableRepository.retireCurrent()
         gradeTableRepository.markCurrent(tableId, adminId)
     }
