@@ -1,6 +1,7 @@
 package com.media.bus.app.security
 
 import com.media.bus.app.support.BOOKED_OK
+import com.media.bus.app.support.BookingForm
 import com.media.bus.app.support.PartnerApiFixture
 import com.media.bus.app.support.PartnerApiTestConfig
 import com.media.bus.app.support.PartnerPortCreateHook
@@ -39,9 +40,12 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Import
+import java.net.http.HttpResponse
+import java.time.LocalDate
+import java.time.Month
 import java.util.*
 
-/** 파트너의 정류장 검색 상태, 부킹 신청의 정류장별 결과, 입력 검증을 실제 요청으로 확인한다 */
+/** 파트너의 정류장 검색 상태, 부킹 신청의 정류장별 결과와 기간 규칙, 입력 검증을 실제 요청으로 확인한다. 구역은 신청을 막지 않는다 */
 @BusAppContextTest
 @Import(PartnerApiTestConfig::class, PartnerPortCreateHook::class)
 @DisplayName("파트너 정류장 검색과 부킹 신청")
@@ -79,9 +83,10 @@ class PartnerBookingRequestSpecTest {
         val stops = api.inTransaction {
             saveStops(
                 StopSpec("$token 다른 회사 신청"),
-                StopSpec("$token 다른 회사 확정"),
+                StopSpec("$token 다른 회사 가부킹 완료"),
                 StopSpec("$token 회원 예약"),
                 StopSpec("$token 비어 있음"),
+                StopSpec("$token 다른 회사 확정"),
             )
         }
         val taken = api.inTransaction {
@@ -89,6 +94,7 @@ class PartnerBookingRequestSpecTest {
                 insertPartnerBooking(otherAgencyId, stops[0]).id,
                 insertPartnerBooking(otherAgencyId, stops[1], ReservationStatus.APPROVED).id,
                 insertMemberReservation(stops[2]),
+                insertPartnerBooking(otherAgencyId, stops[4], ReservationStatus.CONFIRMED).id,
             )
         }
 
@@ -97,7 +103,13 @@ class PartnerBookingRequestSpecTest {
 
         api.assertSuccess(search)
         assertThat(api.statesOf(search)).containsExactlyInAnyOrderEntriesOf(
-            mapOf(stops[0].pk to BOOKED, stops[1].pk to BOOKED, stops[2].pk to BOOKED, stops[3].pk to AVAILABLE),
+            mapOf(
+                stops[0].pk to BOOKED,
+                stops[1].pk to BOOKED,
+                stops[2].pk to BOOKED,
+                stops[3].pk to AVAILABLE,
+                stops[4].pk to BOOKED,
+            ),
         )
         assertThat(api.items(search).filter { it.has("ourBooking") }).isEmpty()
         api.assertSuccess(created)
@@ -106,14 +118,19 @@ class PartnerBookingRequestSpecTest {
             stops[1].pk to ALREADY_BOOKED,
             stops[2].pk to ALREADY_BOOKED,
             stops[3].pk to BOOKED_OK,
+            stops[4].pk to ALREADY_BOOKED,
         )
-        assertThat(api.inTransaction { taken.map { bookingRow(it).status } })
-            .containsExactly(ReservationStatus.PENDING, ReservationStatus.APPROVED, ReservationStatus.PENDING)
+        assertThat(api.inTransaction { taken.map { bookingRow(it).status } }).containsExactly(
+            ReservationStatus.PENDING,
+            ReservationStatus.APPROVED,
+            ReservationStatus.PENDING,
+            ReservationStatus.CONFIRMED,
+        )
         assertThat(api.inTransaction { bookingsOf(agencyId) }.map { it.stopId }).containsExactly(stops[3].pk)
     }
 
     @Test
-    fun `희망 시작일 뒤에 끝나는 계약이 있으면 아직 시작하지 않았어도 검색에서 BOOKED이고 신청하면 R0016이다`() {
+    fun `개월 수 없이 검색하면 희망 시작일 뒤에 끝나는 계약이 있는 정류장은 아직 시작하지 않았어도 BOOKED이고 그 계약이 신청 기간과 겹치면 R0016이다`() {
         val agencyId = api.saveAgency()
         val partner = api.readyPartner(agencyId)
         val stops = api.inTransaction {
@@ -152,7 +169,71 @@ class PartnerBookingRequestSpecTest {
     }
 
     @Test
-    fun `구역 밖 정류장은 OUT_OF_ZONE이고 신청하면 그 정류장만 A0057이며 지역이 없는 정류장은 신청된다`() {
+    fun `신청과 개월 수를 준 검색은 시작일 0시부터 개월 수 뒤 0시 앞까지와 겹치는 계약만 막고 양 끝에 닿는 계약은 막지 않는다`() {
+        val agencyId = api.saveAgency()
+        val partner = api.readyPartner(agencyId)
+        val stops = api.inTransaction {
+            saveStops(
+                StopSpec("$token 진행 중 계약"),
+                StopSpec("$token 기간 끝 1초 앞에 시작하는 계약"),
+                StopSpec("$token 기간 끝 0시에 시작하는 계약"),
+                StopSpec("$token 시작일 0시 1초 뒤에 끝나는 계약"),
+                StopSpec("$token 시작일 0시에 끝나는 계약"),
+                StopSpec("$token 기간 뒤에 시작하는 계약"),
+            )
+        }
+        val start = startDate.startInKorea()
+        val end = startDate.plusMonths(MONTHS.toLong()).startInKorea()
+        api.inTransaction {
+            insertContract(stops[0], today.minusDays(10).startInKorea(), start.plusDays(30))
+            insertContract(stops[1], end.minusSeconds(1), end.plusDays(100), ContractStatus.PENDING)
+            insertContract(stops[2], end, end.plusDays(100))
+            insertContract(stops[3], today.minusDays(60).startInKorea(), start.plusSeconds(1))
+            insertContract(stops[4], today.minusDays(60).startInKorea(), start)
+            insertContract(stops[5], end.plusDays(10), end.plusDays(100), ContractStatus.PENDING)
+        }
+        val blocked = setOf(0, 1, 3)
+
+        val search = api.searchStops(partner.headers, token, startDate, "&contractMonths=$MONTHS")
+        val created = api.requestBookings(partner.headers, stops.map { it.pk }, startDate, form = BookingForm(contractMonths = MONTHS))
+
+        api.assertSuccess(search)
+        assertThat(api.statesOf(search)).containsExactlyInAnyOrderEntriesOf(
+            stops.withIndex().associate { (index, stop) -> stop.pk to if (index in blocked) BOOKED else AVAILABLE },
+        )
+        api.assertSuccess(created)
+        assertThat(api.outcomes(created)).containsExactlyElementsOf(
+            stops.withIndex().map { (index, stop) -> stop.pk to if (index in blocked) ALREADY_BOOKED else BOOKED_OK },
+        )
+        assertThat(api.inTransaction { bookingsOf(agencyId) }.map { it.stopId })
+            .containsExactlyInAnyOrder(stops[2].pk, stops[4].pk, stops[5].pk)
+    }
+
+    @Test
+    fun `1월 31일부터 1개월이면 기간 끝은 2월 말일 0시라 그때 시작하는 계약은 막지 않고 1초 앞에 시작하는 계약은 막는다`() {
+        val agencyId = api.saveAgency()
+        val partner = api.readyPartner(agencyId)
+        val january31 = LocalDate.of(today.year, 1, 31).let { if (it.isBefore(today)) it.plusYears(1) else it }
+        val endOfFebruary = january31.plusMonths(1)
+        val stops = api.inTransaction { saveStops(StopSpec("$token 2월 말일 0시에 시작"), StopSpec("$token 2월 말일 0시 1초 앞에 시작")) }
+        api.inTransaction {
+            insertContract(stops[0], endOfFebruary.startInKorea(), endOfFebruary.plusDays(90).startInKorea())
+            insertContract(stops[1], endOfFebruary.startInKorea().minusSeconds(1), endOfFebruary.plusDays(90).startInKorea())
+        }
+
+        val search = api.searchStops(partner.headers, token, january31, "&contractMonths=1")
+        val created = api.requestBookings(partner.headers, stops.map { it.pk }, january31, form = BookingForm(contractMonths = 1))
+
+        assertThat(endOfFebruary.month to endOfFebruary.plusDays(1).dayOfMonth).isEqualTo(Month.FEBRUARY to 1)
+        api.assertSuccess(search)
+        assertThat(api.statesOf(search)).containsExactlyInAnyOrderEntriesOf(mapOf(stops[0].pk to AVAILABLE, stops[1].pk to BOOKED))
+        api.assertSuccess(created)
+        assertThat(api.outcomes(created)).containsExactly(stops[0].pk to BOOKED_OK, stops[1].pk to ALREADY_BOOKED)
+        assertThat(api.inTransaction { bookingsOf(agencyId) }.single().contractMonths).isEqualTo(1)
+    }
+
+    @Test
+    fun `다른 회사 구역과 구역이 없는 지역의 정류장도 검색에서 AVAILABLE이고 신청되며 응답에 OUT_OF_ZONE과 A0057이 없다`() {
         val agencyId = api.saveAgency()
         val otherAgencyId = api.saveAgency()
         val partner = api.readyPartner(agencyId)
@@ -173,28 +254,19 @@ class PartnerBookingRequestSpecTest {
         val created = api.requestBookings(partner.headers, stops.map { it.pk }, startDate)
 
         api.assertSuccess(ourSearch)
-        assertThat(api.statesOf(ourSearch)).containsExactlyInAnyOrderEntriesOf(
-            mapOf(stops[0].pk to AVAILABLE, stops[1].pk to OUT_OF_ZONE, stops[2].pk to OUT_OF_ZONE, stops[3].pk to AVAILABLE),
-        )
+        assertThat(api.statesOf(ourSearch)).containsExactlyInAnyOrderEntriesOf(stops.associate { it.pk to AVAILABLE })
         api.assertSuccess(otherSearch)
-        assertThat(api.statesOf(otherSearch)).containsExactlyInAnyOrderEntriesOf(
-            mapOf(stops[0].pk to OUT_OF_ZONE, stops[1].pk to AVAILABLE, stops[2].pk to OUT_OF_ZONE, stops[3].pk to AVAILABLE),
-        )
+        assertThat(api.statesOf(otherSearch)).containsExactlyInAnyOrderEntriesOf(stops.associate { it.pk to AVAILABLE })
         api.assertSuccess(created)
-        assertThat(api.outcomes(created)).containsExactly(
-            stops[0].pk to BOOKED_OK,
-            stops[1].pk to OUT_OF_ZONE_CODE,
-            stops[2].pk to OUT_OF_ZONE_CODE,
-            stops[3].pk to BOOKED_OK,
-        )
+        assertThat(api.outcomes(created)).containsExactlyElementsOf(stops.map { it.pk to BOOKED_OK })
         val saved = api.inTransaction { bookingsOf(agencyId) }
-        assertThat(saved.map { it.stopId }).containsExactlyInAnyOrder(stops[0].pk, stops[3].pk)
+        assertThat(saved.map { it.stopId }).containsExactlyInAnyOrderElementsOf(stops.map { it.pk })
         assertThat(saved.map { it.bookingGroupId }.distinct()).containsExactly(api.data(created).uuid("bookingGroupId"))
-        assertThat(api.inTransaction { bookingsOn(stops[1]) + bookingsOn(stops[2]) }).isEmpty()
+        assertNoZoneBlock(ourSearch, otherSearch, created)
     }
 
     @Test
-    fun `검색 상태는 우리 부킹과 구역 밖과 부킹됨과 부킹 가능 가운데 먼저 맞는 것이다`() {
+    fun `검색 상태는 우리 부킹과 부킹됨과 부킹 가능 가운데 먼저 맞는 것이고 구역은 보지 않는다`() {
         val agencyId = api.saveAgency()
         val otherAgencyId = api.saveAgency()
         val partner = api.readyPartner(agencyId)
@@ -204,9 +276,10 @@ class PartnerBookingRequestSpecTest {
                 StopSpec("$token 구역 밖 우리 부킹", region = NO_ZONE_REGION),
                 StopSpec("$token 구역 밖 다른 회사 부킹", region = NO_ZONE_REGION),
                 StopSpec("$token 구역 밖 계약", region = NO_ZONE_REGION),
-                StopSpec("$token 계약 있는 우리 확정", region = OUR_REGION),
+                StopSpec("$token 계약 있는 우리 가부킹 완료", region = OUR_REGION),
                 StopSpec("$token 다른 회사 부킹", region = OUR_REGION),
                 StopSpec("$token 비어 있음", region = OUR_REGION),
+                StopSpec("$token 계약 있는 우리 확정", region = NO_ZONE_REGION),
             )
         }
         val start = startDate.startInKorea()
@@ -217,7 +290,9 @@ class PartnerBookingRequestSpecTest {
             val approved = insertPartnerBooking(agencyId, stops[3], ReservationStatus.APPROVED, requesterId = partner.member.id)
             insertContract(stops[3], start.plusDays(10), start.plusDays(40))
             insertPartnerBooking(otherAgencyId, stops[4])
-            listOf(outside.id, approved.id)
+            val confirmed = insertPartnerBooking(agencyId, stops[6], ReservationStatus.CONFIRMED, requesterId = partner.member.id)
+            insertContract(stops[6], start.plusDays(10), start.plusDays(40))
+            listOf(outside.id, approved.id, confirmed.id)
         }
 
         val response = api.searchStops(partner.headers, token, startDate)
@@ -226,23 +301,25 @@ class PartnerBookingRequestSpecTest {
         assertThat(api.statesOf(response)).containsExactlyInAnyOrderEntriesOf(
             mapOf(
                 stops[0].pk to OURS,
-                stops[1].pk to OUT_OF_ZONE,
-                stops[2].pk to OUT_OF_ZONE,
+                stops[1].pk to BOOKED,
+                stops[2].pk to BOOKED,
                 stops[3].pk to OURS,
                 stops[4].pk to BOOKED,
                 stops[5].pk to AVAILABLE,
+                stops[6].pk to OURS,
             ),
         )
         val ourBookings = api.items(response).filter { it.has("ourBooking") }.associate {
             it.uuid("stopId") to (it.path("ourBooking").uuid("bookingId") to it.path("ourBooking").path("status").asString())
         }
         assertThat(ourBookings).containsExactlyInAnyOrderEntriesOf(
-            mapOf(stops[0].pk to (ours[0] to "PENDING"), stops[3].pk to (ours[1] to "APPROVED")),
+            mapOf(stops[0].pk to (ours[0] to "PENDING"), stops[3].pk to (ours[1] to "APPROVED"), stops[6].pk to (ours[2] to "CONFIRMED")),
         )
+        assertNoZoneBlock(response)
     }
 
     @Test
-    fun `등급이 없는 정류장은 구역 밖이어도 R0015이고 결과는 요청 순서다`() {
+    fun `등급이 없거나 관리 대상이 아닌 정류장만 R0015이고 구역 밖 정류장은 신청되며 결과는 요청 순서다`() {
         val agencyId = api.saveAgency()
         val partner = api.readyPartner(agencyId)
         api.saveZone("PARTNER", agencyId, OUR_REGION)
@@ -257,29 +334,27 @@ class PartnerBookingRequestSpecTest {
         }
 
         val created = api.requestBookings(partner.headers, stops.map { it.pk }, startDate)
-        val rejected = api.requestBookings(partner.headers, listOf(stops[3].pk, stops[2].pk, stops[1].pk), startDate)
+        val rejected = api.requestBookings(partner.headers, listOf(stops[3].pk, stops[1].pk), startDate)
 
         api.assertSuccess(created)
         assertThat(api.outcomes(created)).containsExactly(
             stops[0].pk to BOOKED_OK,
             stops[1].pk to NOT_BOOKABLE,
-            stops[2].pk to OUT_OF_ZONE_CODE,
+            stops[2].pk to BOOKED_OK,
             stops[3].pk to NOT_BOOKABLE,
             stops[4].pk to BOOKED_OK,
         )
         assertThat(api.data(created).has("bookingGroupId")).isTrue()
         api.assertSuccess(rejected)
-        assertThat(api.outcomes(rejected)).containsExactly(
-            stops[3].pk to NOT_BOOKABLE,
-            stops[2].pk to OUT_OF_ZONE_CODE,
-            stops[1].pk to NOT_BOOKABLE,
-        )
+        assertThat(api.outcomes(rejected)).containsExactly(stops[3].pk to NOT_BOOKABLE, stops[1].pk to NOT_BOOKABLE)
         assertThat(api.data(rejected).has("bookingGroupId")).isFalse()
-        assertThat(api.inTransaction { bookingsOf(agencyId) }.map { it.stopId }).containsExactlyInAnyOrder(stops[0].pk, stops[4].pk)
+        assertThat(api.inTransaction { bookingsOf(agencyId) }.map { it.stopId })
+            .containsExactlyInAnyOrder(stops[0].pk, stops[2].pk, stops[4].pk)
+        assertNoZoneBlock(created, rejected)
     }
 
     @Test
-    fun `모든 정류장이 구역 밖이면 200으로 정류장마다 A0057만 오고 bookingGroupId가 없다`() {
+    fun `모든 정류장이 다른 회사 구역이거나 구역 없는 지역이어도 200으로 모두 신청되고 bookingGroupId가 있다`() {
         val agencyId = api.saveAgency()
         val partner = api.readyPartner(agencyId)
         api.saveZone("PARTNER", agencyId, OUR_REGION)
@@ -293,10 +368,13 @@ class PartnerBookingRequestSpecTest {
         assertThat(response.statusCode()).isEqualTo(200)
         api.assertSuccess(response)
         val result = api.data(response)
-        assertThat(result.names()).containsExactlyInAnyOrder("successCount", "failureCount", "results")
-        assertThat(result.path("successCount").asInt() to result.path("failureCount").asInt()).isEqualTo(0 to 2)
-        assertThat(api.outcomes(response)).containsExactly(stops[0].pk to OUT_OF_ZONE_CODE, stops[1].pk to OUT_OF_ZONE_CODE)
-        assertThat(api.inTransaction { bookingsOf(agencyId) }).isEmpty()
+        assertThat(result.names()).containsExactlyInAnyOrder("bookingGroupId", "successCount", "failureCount", "results")
+        assertThat(result.path("successCount").asInt() to result.path("failureCount").asInt()).isEqualTo(2 to 0)
+        assertThat(api.outcomes(response)).containsExactly(stops[0].pk to BOOKED_OK, stops[1].pk to BOOKED_OK)
+        val saved = api.inTransaction { bookingsOf(agencyId) }
+        assertThat(saved.map { it.stopId }).containsExactlyInAnyOrder(stops[0].pk, stops[1].pk)
+        assertThat(saved.map { it.bookingGroupId }.distinct()).containsExactly(result.uuid("bookingGroupId"))
+        assertNoZoneBlock(response)
     }
 
     @Test
@@ -348,7 +426,7 @@ class PartnerBookingRequestSpecTest {
     }
 
     @Test
-    fun `희망 시작일이 어제거나 빠지면 구역 밖 정류장만 있어도 400이고 부킹이 생기지 않으며 오늘은 받는다`() {
+    fun `희망 시작일이 어제거나 빠지면 다른 신청 정보가 맞고 구역 밖 정류장만 있어도 400이고 부킹이 생기지 않으며 오늘은 받는다`() {
         val agencyId = api.saveAgency()
         val partner = api.readyPartner(agencyId)
         api.saveZone("PARTNER", agencyId, OUR_REGION)
@@ -359,8 +437,13 @@ class PartnerBookingRequestSpecTest {
             api.requestBookings(partner.headers, listOf(stops[0].pk), yesterday),
             api.requestBookings(partner.headers, listOf(stops[1].pk), yesterday),
             api.requestBookings(partner.headers, stops.map { it.pk }, yesterday),
-            api.send("POST", "/partner/bookings", partner.headers, """{"stopIds":["${stops[0].pk}"]}"""),
-            api.send("POST", "/partner/bookings", partner.headers, """{"stopIds":["${stops[0].pk}"],"desiredStartDate":null}"""),
+            api.send("POST", "/partner/bookings", partner.headers, """{"stopIds":["${stops[0].pk}"]${BookingForm().fields()}}"""),
+            api.send(
+                "POST",
+                "/partner/bookings",
+                partner.headers,
+                """{"stopIds":["${stops[0].pk}"],"desiredStartDate":null${BookingForm().fields()}}""",
+            ),
         )
 
         rejected.forEach { api.assertRejected(it, 400, VALIDATION_FAIL) }
@@ -381,7 +464,7 @@ class PartnerBookingRequestSpecTest {
         val rejected = listOf(
             api.requestBookings(partner.headers, emptyList(), startDate),
             api.requestBookings(partner.headers, ids, startDate),
-            api.send("POST", "/partner/bookings", partner.headers, """{"desiredStartDate":"$startDate"}"""),
+            api.send("POST", "/partner/bookings", partner.headers, """{"desiredStartDate":"$startDate"${BookingForm().fields()}}"""),
         )
         val hundred = api.requestBookings(partner.headers, ids.take(100), startDate)
 
@@ -414,8 +497,14 @@ class PartnerBookingRequestSpecTest {
         assertThat(api.outcomes(retried)).containsExactly(stops[0].pk to BOOKED_OK, stops[1].pk to BOOKED_OK)
     }
 
+    /** 구역 밖 상태와 구역 밖 코드가 응답 어디에도 없다 */
+    private fun assertNoZoneBlock(vararg responses: HttpResponse<String>) = responses.forEach { response ->
+        assertThat(response.body()).describedAs(response.uri().path).doesNotContain(OUT_OF_ZONE, OUT_OF_ZONE_CODE)
+    }
+
     private companion object {
 
+        const val MONTHS = 3
         const val AVAILABLE = "AVAILABLE"
         const val BOOKED = "BOOKED"
         const val OURS = "OURS"

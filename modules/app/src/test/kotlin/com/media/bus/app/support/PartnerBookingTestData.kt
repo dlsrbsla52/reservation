@@ -7,15 +7,18 @@ import com.media.bus.iam.port.dto.booking.PartnerBookingCreateInfo
 import com.media.bus.iam.sales.entity.SalesAgencyEntity
 import com.media.bus.iam.sales.zone.entity.SalesZoneDistrictTable
 import com.media.bus.iam.sales.zone.entity.SalesZoneTable
-import com.media.bus.reservation.booking.entity.BookingApprovalGroupEntity
+import com.media.bus.reservation.booking.entity.BookingConfirmGroupEntity
+import com.media.bus.reservation.booking.entity.BookingConfirmItemEntity
 import com.media.bus.reservation.booking.entity.PartnerBookingSettingEntity
 import com.media.bus.reservation.booking.entity.PartnerBookingSettingTable
 import com.media.bus.reservation.booking.entity.ReservationHistoryEntity
 import com.media.bus.reservation.booking.entity.ReservationHistoryTable
 import com.media.bus.reservation.booking.entity.enums.BookingAction
 import com.media.bus.reservation.booking.entity.enums.BookingActorType
+import com.media.bus.reservation.booking.entity.enums.UnitPriceSource
 import com.media.bus.reservation.contract.entity.ContractTable
 import com.media.bus.reservation.contract.entity.enums.ContractStatus
+import com.media.bus.reservation.contract.pricing.PaymentPlan
 import com.media.bus.reservation.contracttarget.entity.ContractTargetEntity
 import com.media.bus.reservation.reservation.entity.ReservationEntity
 import com.media.bus.reservation.reservation.entity.ReservationTable
@@ -63,29 +66,75 @@ data class BookingStop(
     val name: String,
 )
 
-/** 준비할 정류장. region이 없으면 지역 확인 전, grade가 없으면 등급표에 없고, managed가 거짓이면 관리 대상도 아니다 */
+/** 준비할 정류장. region이 없으면 지역 확인 전, grade가 없으면 등급표에 없고, managed가 거짓이면 관리 대상도 아니다. arsNo가 있으면 지어낸 번호 대신 쓴다 */
 data class StopSpec(
     val name: String,
     val region: String? = null,
     val grade: String? = "A",
     val managed: Boolean = true,
     val hasArsNo: Boolean = true,
+    val arsNo: String? = null,
 )
 
-/** 신청 API를 거치지 않고 넣은 파트너 부킹. approval은 가부킹 완료로 넣었을 때만 있다 */
+/** 신청 API를 거치지 않고 넣은 파트너 부킹. confirmation은 확정으로 넣었거나 확정 그룹을 남겼을 때만 있다 */
 data class InsertedBooking(
     val id: UUID,
     val bookingGroupId: UUID,
     val holdExpiresAt: OffsetDateTime?,
-    val approval: InsertedApproval?,
+    val confirmation: InsertedConfirmation?,
 )
 
-/** 직접 넣은 승인 그룹과 그 계약 대상 */
-data class InsertedApproval(
+/** 직접 넣은 확정 그룹과 그 계약 대상 */
+data class InsertedConfirmation(
     val groupId: UUID,
     val contractTargetId: UUID,
     val contractTargetName: String,
 )
+
+/** 직접 넣을 확정 그룹과 줄의 값. 파트너에게 보이면 안 되는 값을 찾기 쉽게 겹치지 않는 값을 쓴다 */
+data class ConfirmSpec(
+    val target: TargetSpec = TargetSpec(),
+    val bookingDate: LocalDate = koreaToday(),
+    val contractStartDate: LocalDate = koreaToday().plusDays(30),
+    val contractEndDate: LocalDate = koreaToday().plusDays(119),
+    val paymentType: PaymentPlan = PaymentPlan.MONTHLY,
+    val grade: String = "A",
+    val unitPrice: BigDecimal = BigDecimal("1000000"),
+    val unitPriceSource: UnitPriceSource = UnitPriceSource.GRADE,
+    val regionName: String? = null,
+    val creativeNote: String? = null,
+    val reportNote: String? = null,
+    val replacementNote: String? = null,
+    val note: String? = null,
+)
+
+/** 부킹에 넣을 담당자 */
+data class ContactSpec(
+    val contactName: String,
+    val contactPhone: String,
+    val contactEmail: String,
+)
+
+/** 신청 본문의 신청 정보. null인 칸은 본문에서 뺀다 */
+data class BookingForm(
+    val contractMonths: Int? = 3,
+    val advertiserName: String? = "테스트병원",
+    val contactName: String? = "테스트담당자",
+    val contactPhone: String? = "010-0000-0000",
+    val contactEmail: String? = "contact@example.com",
+    val memo: String? = null,
+) {
+
+    /** 본문에 덧붙일 `,"이름":값` 칸들 */
+    fun fields(): String = listOfNotNull(
+        contractMonths?.let { "\"contractMonths\":$it" },
+        advertiserName?.let { "\"advertiserName\":\"$it\"" },
+        contactName?.let { "\"contactName\":\"$it\"" },
+        contactPhone?.let { "\"contactPhone\":\"$it\"" },
+        contactEmail?.let { "\"contactEmail\":\"$it\"" },
+        memo?.let { "\"memo\":\"$it\"" },
+    ).joinToString("") { ",$it" }
+}
 
 /** 계약 대상에 넣을 값. 파트너에게 보이면 안 되는 칸을 찾기 쉽게 겹치지 않는 값을 쓴다 */
 data class TargetSpec(
@@ -108,6 +157,11 @@ data class SavedBookingRow(
     val desiredStartDate: LocalDate,
     val advertiserName: String?,
     val memo: String?,
+    val contractMonths: Int?,
+    val contactName: String?,
+    val contactPhone: String?,
+    val contactEmail: String?,
+    val confirmGroupId: UUID?,
 )
 
 /** 파트너 부킹 테스트의 테이블·역할·지역을 준비하고 판매 구역과 부킹 설정을 비운다. 구역은 같은 기간에 지역이 겹칠 수 없고, 설정이 없어야 기본(만료 없음)이다 */
@@ -140,7 +194,7 @@ fun saveStops(vararg specs: StopSpec): List<BookingStop> {
     clearGradeTables()
     val saved = specs.map { spec ->
         val made = newTestStop(spec.name)
-        val stop = if (spec.hasArsNo) made else made.copy(arsNo = null)
+        val stop = if (spec.hasArsNo) made.copy(arsNo = spec.arsNo ?: made.arsNo) else made.copy(arsNo = null)
         val pk = stop.save()
         if (spec.managed) saveManagedStop(pk, region = spec.region)
         stop to BookingStop(pk, stop.stopId, stop.arsNo, stop.name)
@@ -155,7 +209,7 @@ fun saveStops(vararg specs: StopSpec): List<BookingStop> {
 fun insertContractTarget(spec: TargetSpec = TargetSpec()): UUID =
     ContractTargetEntity.create(spec.name, spec.businessNo, spec.address, spec.memo, UUID.randomUUID()).id.value
 
-/** 신청 API를 거치지 않고 부킹과 신청 이력을 넣는다. holdExpiresAt이 null이면 만료 없음, 가부킹 완료면 계약 대상과 승인 그룹도 넣는다. 트랜잭션 안에서 부른다 */
+/** 신청 API를 거치지 않고 부킹과 신청 이력을 넣는다. holdExpiresAt이 null이면 만료 없음이다. 확정이면 계약 대상과 확정 그룹·줄도 넣고 만료 일시를 비운다. keepConfirmGroup이 참이면 확정이 아니어도 확정 그룹을 남긴다(되돌린 부킹). 트랜잭션 안에서 부른다 */
 fun insertPartnerBooking(
     agencyId: UUID,
     stop: BookingStop,
@@ -165,7 +219,10 @@ fun insertPartnerBooking(
     advertiserName: String? = null,
     memo: String? = null,
     holdExpiresAt: OffsetDateTime? = OffsetDateTime.now(KOREA).plusDays(7),
-    target: TargetSpec = TargetSpec(),
+    contractMonths: Int? = null,
+    contact: ContactSpec? = null,
+    confirm: ConfirmSpec = ConfirmSpec(),
+    keepConfirmGroup: Boolean = false,
 ): InsertedBooking {
     val now = OffsetDateTime.now(KOREA)
     val groupId = UUID.randomUUID()
@@ -183,6 +240,10 @@ fun insertPartnerBooking(
         bookingGroupId = groupId,
         advertiserName = advertiserName,
         requestMemo = memo,
+        contractMonths = contractMonths,
+        contactName = contact?.contactName,
+        contactPhone = contact?.contactPhone,
+        contactEmail = contact?.contactEmail,
     )
     ReservationHistoryEntity.create(
         booking,
@@ -195,29 +256,56 @@ fun insertPartnerBooking(
         holdExpiresAt,
     )
 
-    val approval = if (status == ReservationStatus.APPROVED) insertApproval(agencyId, desiredStartDate, target) else null
-    val savedHold = holdExpiresAt.takeIf { status.holdsSlot }
+    val confirmed = status == ReservationStatus.CONFIRMED
+    val confirmation = if (confirmed || keepConfirmGroup) insertConfirmation(agencyId, booking.id.value, stop, confirm) else null
+    val savedHold = holdExpiresAt.takeIf { status.holdsSlot && !confirmed }
 
-    if (status != ReservationStatus.PENDING) {
+    if (status != ReservationStatus.PENDING || confirmation != null) {
         ReservationTable.update({ ReservationTable.id eq booking.id.value }) {
             it[ReservationTable.status] = status
             it[ReservationTable.holdExpiresAt] = savedHold
-            it[approvalGroupId] = approval?.groupId
+            it[confirmGroupId] = confirmation?.groupId
         }
     }
 
-    return InsertedBooking(booking.id.value, groupId, savedHold, approval)
+    return InsertedBooking(booking.id.value, groupId, savedHold, confirmation)
 }
 
-private fun insertApproval(
+private fun insertConfirmation(
     agencyId: UUID,
-    startDate: LocalDate,
-    target: TargetSpec,
-): InsertedApproval {
-    val targetId = insertContractTarget(target)
-    val group = BookingApprovalGroupEntity.create(agencyId, targetId, startDate, startDate.plusDays(89), UUID.randomUUID(), null, null)
+    bookingId: UUID,
+    stop: BookingStop,
+    spec: ConfirmSpec,
+): InsertedConfirmation {
+    val targetId = insertContractTarget(spec.target)
+    val group = BookingConfirmGroupEntity.create(
+        agencyId,
+        targetId,
+        spec.bookingDate,
+        spec.contractStartDate,
+        spec.contractEndDate,
+        spec.paymentType,
+        UUID.randomUUID(),
+        null,
+    )
+    BookingConfirmItemEntity.create(
+        group.id.value,
+        bookingId,
+        stop.standardStopId,
+        stop.arsNo,
+        stop.name,
+        spec.grade,
+        spec.unitPrice,
+        spec.unitPriceSource,
+        spec.regionName,
+        spec.creativeNote,
+        spec.reportNote,
+        spec.replacementNote,
+        spec.note,
+        UUID.randomUUID(),
+    )
 
-    return InsertedApproval(group.id.value, targetId, target.name)
+    return InsertedConfirmation(group.id.value, targetId, spec.target.name)
 }
 
 /** 일반 회원 예약을 넣는다. 트랜잭션 안에서 부른다 */
@@ -300,6 +388,11 @@ private fun ResultRow.toSavedRow() = SavedBookingRow(
     desiredStartDate = this[ReservationTable.desiredContractStartDate],
     advertiserName = this[ReservationTable.advertiserName],
     memo = this[ReservationTable.requestMemo],
+    contractMonths = this[ReservationTable.contractMonths],
+    contactName = this[ReservationTable.contactName],
+    contactPhone = this[ReservationTable.contactPhone],
+    contactEmail = this[ReservationTable.contactEmail],
+    confirmGroupId = this[ReservationTable.confirmGroupId],
 )
 
 /** 회사 이름 */
@@ -352,17 +445,31 @@ fun PartnerApiFixture.bookingBoard(
     extra: String = "",
 ): HttpResponse<String> = send("GET", "/partner/booking-board?keyword=${encode(keyword)}&size=100$extra", headers)
 
-/** 부킹 신청. extraFields는 `,"이름":값`으로 본문에 덧붙일 칸이다 */
+/** 부킹 신청. form은 신청 정보(기본은 모두 채움), extraFields는 `,"이름":값`으로 본문에 덧붙일 칸이다 */
 fun PartnerApiFixture.requestBookings(
     headers: Map<String, String>,
     stopIds: List<UUID>,
     desiredStartDate: LocalDate,
     extraFields: String = "",
+    form: BookingForm = BookingForm(),
 ): HttpResponse<String> {
     val ids = stopIds.joinToString { "\"$it\"" }
 
-    return send("POST", "/partner/bookings", headers, """{"stopIds":[$ids],"desiredStartDate":"$desiredStartDate"$extraFields}""")
+    return send(
+        "POST",
+        "/partner/bookings",
+        headers,
+        """{"stopIds":[$ids],"desiredStartDate":"$desiredStartDate"${form.fields()}$extraFields}""",
+    )
 }
+
+/** 정류장 확인. code는 그대로 쿼리에 넣는다. extra는 `&이름=값`으로 덧붙일 쿼리다 */
+fun PartnerApiFixture.checkStop(
+    headers: Map<String, String>,
+    code: String,
+    startDate: LocalDate,
+    extra: String = "",
+): HttpResponse<String> = send("GET", "/partner/stops/check?code=${encode(code)}&startDate=$startDate$extra", headers)
 
 /** 우리 회사 부킹 목록. 한 페이지에 100건까지 받는다 */
 fun PartnerApiFixture.myBookings(headers: Map<String, String>, extra: String = ""): HttpResponse<String> =
