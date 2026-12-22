@@ -10,6 +10,7 @@ import com.media.bus.stop.repository.StopRepository
 import com.media.bus.stop.result.StopResult
 import com.media.bus.stop.support.Coordinate
 import com.media.bus.stop.support.StopIdentity
+import com.media.bus.stop.support.StopName
 import org.jetbrains.exposed.v1.dao.flushCache
 import org.jetbrains.exposed.v1.exceptions.ExposedSQLException
 import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
@@ -73,7 +74,7 @@ class RouteFileImportService(
         val arsNo = if (rawArsNo ==
             null
         ) null else StopIdentity.normalizeGradeArsNo(rawArsNo) ?: return Checked.Rejected(RouteFileRejectReason.INVALID_ARS_NO)
-        val name = row.stopName?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_NAME_LENGTH }
+        val name = row.stopName?.let(StopName::normalize)?.takeIf { it.isNotEmpty() && it.length <= MAX_NAME_LENGTH }
             ?: return Checked.Rejected(RouteFileRejectReason.INVALID_NAME)
         val x = Coordinate.parseOrNullLongitude(row.xCrd)
         val y = Coordinate.parseOrNullLatitude(row.yCrd)

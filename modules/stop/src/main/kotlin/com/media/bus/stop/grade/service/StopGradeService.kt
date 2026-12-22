@@ -21,6 +21,7 @@ import com.media.bus.stop.repository.StopKey
 import com.media.bus.stop.repository.StopRepository
 import com.media.bus.stop.result.StopResult
 import com.media.bus.stop.support.StopIdentity
+import com.media.bus.stop.support.StopName
 import org.jetbrains.exposed.v1.exceptions.ExposedSQLException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -222,7 +223,7 @@ class StopGradeService(
             when {
                 stop == null -> missing += issue
                 stop.arsNo != line.arsNo -> codeMismatches += issue
-                stop.stopName.trim() != line.stopName.orEmpty().trim() -> nameDifferences += issue
+                StopName.normalize(stop.stopName) != StopName.normalize(line.stopName.orEmpty()) -> nameDifferences += issue
             }
         }
 
@@ -247,7 +248,7 @@ class StopGradeService(
         lineNo = row.lineNo,
         standardStopId = row.stopId?.trim()?.take(MAX_ID_LENGTH),
         arsNo = row.arsNo?.trim()?.let { StopIdentity.normalizeGradeArsNo(it) ?: it }?.take(MAX_ID_LENGTH),
-        stopName = row.stopName?.trim()?.take(MAX_NAME_LENGTH),
+        stopName = row.stopName?.let(StopName::normalize)?.take(MAX_NAME_LENGTH),
         grade = row.grade?.trim()?.take(MAX_GRADE_LENGTH),
     )
 
