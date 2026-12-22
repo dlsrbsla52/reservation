@@ -8,6 +8,7 @@ import com.media.bus.iam.sales.repository.SalesAgencyRepository
 import com.media.bus.iam.sales.service.SalesCalendar
 import com.media.bus.iam.sales.zone.dto.SalesZone
 import com.media.bus.iam.sales.zone.dto.SalesZoneDistrict
+import com.media.bus.iam.sales.zone.dto.SalesZoneDistrictEnd
 import com.media.bus.iam.sales.zone.entity.SalesZoneDistrictEntity
 import com.media.bus.iam.sales.zone.entity.SalesZoneEntity
 import com.media.bus.iam.sales.zone.entity.enums.ZoneType
@@ -93,15 +94,17 @@ class SalesZoneService(
         districtId: UUID,
         effectiveTo: LocalDate,
         adminId: UUID,
-    ): Change<SalesZone> {
+    ): SalesZoneDistrictEnd {
         val zones = salesZoneRepository.lockAll()
         val zone = zones.firstOrNull { it.id.value == zoneId } ?: throw BusinessException(AuthResult.SALES_ZONE_NOT_FOUND)
         val district = salesZoneRepository.findDistrictById(districtId)?.takeIf { it.zoneId == zoneId }
             ?: throw BusinessException(AuthResult.SALES_ZONE_DISTRICT_NOT_FOUND)
 
         val before = viewOf(zone)
+        val regionCode = district.regionCode
+        val removed = effectiveTo < district.effectiveFrom
 
-        if (effectiveTo < district.effectiveFrom) {
+        if (removed) {
             district.delete()
         } else {
             requireNoOverlap(
@@ -112,7 +115,7 @@ class SalesZoneService(
             district.endOn(effectiveTo)
         }
 
-        return Change(before, viewOf(zone))
+        return SalesZoneDistrictEnd(before, viewOf(zone), regionCode, removed)
     }
 
     private fun requireActiveRegions(regionCodes: List<String>): Map<String, String> {
