@@ -136,7 +136,17 @@ class ContractService(
     ): Set<UUID> =
         if (stopIds.isEmpty()) emptySet() else contractRepository.findStopIdsOccupiedAfter(stopIds, slotNo, from)
 
-    /** 가부킹 승인의 계약 기준. 정류장들에서 `[start, end)`와 겹치는 점유 계약을 모두 돌려준다. 직접 계약 등록의 겹침과 같은 경계다. */
+    /** 파트너 신청의 계약 기준. `[start, end)`와 겹치는 점유 계약이 있는 정류장을 돌려준다. 직접 계약 등록의 겹침과 같은 경계다. */
+    @Transactional(readOnly = true)
+    fun findStopsContractedDuring(
+        stopIds: Collection<UUID>,
+        slotNo: Short,
+        start: OffsetDateTime,
+        end: OffsetDateTime,
+    ): Set<UUID> =
+        if (stopIds.isEmpty()) emptySet() else contractRepository.findStopIdsOccupiedDuring(stopIds, slotNo, start, end)
+
+    /** 가부킹 확정의 계약 기준. 정류장들에서 `[start, end)`와 겹치는 점유 계약을 모두 돌려준다. 직접 계약 등록의 겹침과 같은 경계다. */
     @Transactional(readOnly = true)
     fun findOccupyingOverlaps(
         stopIds: Collection<UUID>,

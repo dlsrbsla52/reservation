@@ -5,6 +5,7 @@ import com.media.bus.common.exceptions.BaseException
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.result.Result
 import com.media.bus.common.result.type.CommonResult
+import com.media.bus.common.validation.InputValidator
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.reservation.booking.dto.*
 import com.media.bus.reservation.booking.entity.enums.BookingAction
@@ -46,12 +47,20 @@ class PartnerBookingFacade(
 
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 정류장마다 선착순으로 잡고 정류장별 결과를 돌려준다. 희망 시작일이 오늘보다 앞이면 전체를 거절한다. 기본 유지 기간은 묶음마다 한 번 읽는다. 새 칸의 검증과 기간 규칙은 아직 없다 */
+    /** 정류장마다 선착순으로 잡고 정류장별 결과를 돌려준다. 희망 시작일이 오늘보다 앞이거나 신청 칸이 틀리면 전체를 거절한다. 기본 유지 기간은 묶음마다 한 번 읽고, 그때 DB 자리가 없으면 정류장마다 00270이다 */
     fun create(command: CreatePartnerBookingCommand): PartnerBookingBatch {
+        InputValidator.validate(command)
+
         if (command.desiredStartDate.isBefore(LocalDate.now(KST))) throw BusinessException(CommonResult.VALIDATION_FAIL)
 
         val bookingGroupId = UuidV7.generate()
-        val holdDays = settingService.findDefaultHoldDays()
+        val holdDays = try {
+            settingService.findDefaultHoldDays()
+        } catch (_: BulkheadFullException) {
+            log.warn("[PartnerBookingFacade] 동시 요청 한도 초과로 신청 묶음 실패: agencyId={}, stops={}", command.agencyId, command.stopIds.size)
+
+            return PartnerBookingBatch(bookingGroupId, command.stopIds.map { failure(it, CommonResult.BULKHEAD_FULL) })
+        }
 
         return PartnerBookingBatch(bookingGroupId, command.stopIds.map { bookOne(command, bookingGroupId, holdDays, it) })
     }
@@ -140,16 +149,18 @@ class PartnerBookingFacade(
 
     private fun failure(stopId: UUID, result: Result) = PartnerBookingItem(stopId, false, null, null, result.code, result.message)
 
-    /** 정류장마다 상태를 돌려준다. 요청한 정류장은 모두 맵에 있다. 개월 수가 있으면 [시작일, 시작일 + 개월 수)로 보는 것은 아직 없다 */
+    /** 정류장마다 상태를 돌려준다. 요청한 정류장은 모두 맵에 있다. 개월 수가 있으면 신청과 같은 기간 [시작일, 시작일 + 개월 수)로 계약을 보고, 1~60이 아니면 400이다 */
     fun findSlotStates(
         stopIds: Collection<UUID>,
         startDate: LocalDate,
         agencyId: UUID,
         contractMonths: Int? = null,
     ): Map<UUID, SlotState> {
+        if (contractMonths != null && contractMonths !in CONTRACT_MONTHS) throw BusinessException(CommonResult.VALIDATION_FAIL)
+
         if (stopIds.isEmpty()) return emptyMap()
 
-        return partnerBookingService.findSlotStates(stopIds.toSet(), SLOT_NO, startDate, agencyId)
+        return partnerBookingService.findSlotStates(stopIds.toSet(), SLOT_NO, startDate, agencyId, contractMonths)
     }
 
     /** 지금 잡혀 있는 정류장을 회원 예약까지 최신순으로 돌려준다 */
@@ -367,6 +378,8 @@ class PartnerBookingFacade(
         const val MAX_PAGE_SIZE = 100
 
         const val MAX_CONFIRM_SIZE = 100
+
+        val CONTRACT_MONTHS = 1..60
 
         val HOLD_DAYS = 1..365
 
