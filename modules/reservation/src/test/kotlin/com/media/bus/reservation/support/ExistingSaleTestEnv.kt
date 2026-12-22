@@ -7,7 +7,10 @@ import com.media.bus.reservation.booking.dto.CreatePartnerBookingCommand
 import com.media.bus.reservation.booking.dto.PartnerBookingItem
 import com.media.bus.reservation.booking.entity.BookingLockTable
 import com.media.bus.reservation.booking.entity.ReservationHistoryTable
+import com.media.bus.reservation.booking.lock.BookingLockPreparer
+import com.media.bus.reservation.booking.lock.BookingLockRepository
 import com.media.bus.reservation.booking.service.PartnerBookingFacade
+import com.media.bus.reservation.contract.dto.request.CreateContractRequest
 import com.media.bus.reservation.contract.dto.request.ExistingSaleRow
 import com.media.bus.reservation.contract.entity.ContractDetailTable
 import com.media.bus.reservation.contract.entity.ContractTable
@@ -16,8 +19,8 @@ import com.media.bus.reservation.contract.entity.enums.ContractStatus
 import com.media.bus.reservation.contract.entity.enums.PaymentCycle
 import com.media.bus.reservation.contract.entity.enums.PaymentMethod
 import com.media.bus.reservation.contract.entity.enums.PaymentStatus
-import com.media.bus.reservation.contract.service.ContractService
 import com.media.bus.reservation.contract.service.ExistingSaleImportFacade
+import com.media.bus.reservation.contract.service.InternalContractFacade
 import com.media.bus.reservation.reservation.dto.request.CreateStopReservationRequest
 import com.media.bus.reservation.reservation.dto.response.CreateReservationResponse
 import com.media.bus.reservation.reservation.dto.response.StopInfo
@@ -70,7 +73,7 @@ class ExistingSaleTestEnv(
     dataSource: DataSource,
 ) : AutoCloseable {
 
-    private val redis = InMemoryHoldGate()
+    val redis = InMemoryHoldGate()
     private val stops = ConcurrentHashMap<UUID, StopInfo>()
     private val stopLookupPort = mockk<StopLookupPort>().also { port ->
         every { port.getStopByPk(any()) } answers { firstArg<Set<UUID>>().mapNotNull(stops::get) }
@@ -80,7 +83,9 @@ class ExistingSaleTestEnv(
     private val transactionTemplate = TransactionTemplate(context.getBean(PlatformTransactionManager::class.java))
 
     val existingSales: ExistingSaleImportFacade get() = context.getBean(ExistingSaleImportFacade::class.java)
-    val contractService: ContractService get() = context.getBean(ContractService::class.java)
+    val contracts: InternalContractFacade get() = context.getBean(InternalContractFacade::class.java)
+    val lockPreparer: BookingLockPreparer get() = context.getBean(BookingLockPreparer::class.java)
+    val locks: BookingLockRepository get() = context.getBean(BookingLockRepository::class.java)
 
     override fun close() = context.close()
 
@@ -101,6 +106,24 @@ class ExistingSaleTestEnv(
 
         return stop
     }
+
+    /** 관리자가 직접 등록하는 일반 계약 요청. 시작일 0시부터 종료일 0시까지다 */
+    fun contractRequest(
+        stop: StopInfo,
+        startDate: LocalDate,
+        endDate: LocalDate,
+    ): CreateContractRequest = CreateContractRequest(
+        stopId = stop.id,
+        contractName = "테스트 계약",
+        totalAmount = BigDecimal("1000"),
+        payAmount = null,
+        paymentCycle = PaymentCycle.MONTHLY,
+        paymentMethod = PaymentMethod.BANK_TRANSFER,
+        memberId = null,
+        note = null,
+        contractStartDate = startDate.kst(),
+        contractEndDate = endDate.kst(),
+    )
 
     /** 정류장이 정해진 판매분 한 줄 */
     fun row(stop: StopInfo, endDate: LocalDate): ExistingSaleRow = ExistingSaleRow(stop.id, stop.stopName, endDate)
@@ -162,6 +185,10 @@ class ExistingSaleTestEnv(
     fun bookingStatus(id: UUID): ReservationStatus =
         tx { ReservationTable.selectAll().where { ReservationTable.id eq id }.single()[ReservationTable.status] }
 
+    /** 정류장에 저장된 회원 예약과 파트너 부킹의 상태 */
+    fun bookingStatusesOn(stop: StopInfo): List<ReservationStatus> =
+        tx { ReservationTable.selectAll().where { ReservationTable.stopId eq stop.id }.map { it[ReservationTable.status] } }
+
     /** 정류장에 저장된 모든 계약 */
     fun contractsOn(stop: StopInfo): List<SavedContract> = tx {
         ContractTable.selectAll().where { ContractTable.stopId eq stop.id }.map { row ->
@@ -194,12 +221,10 @@ class ExistingSaleTestEnv(
 
         private val SEQUENCE = AtomicInteger()
 
-        /** 빈 H2에 예약 모듈의 테이블을 만들어 띄운다. PostgreSQL 잠금 함수는 아무 일도 하지 않는 함수로 대신한다 */
+        /** 빈 H2에 예약 모듈의 테이블을 만들어 띄운다 */
         fun h2(): ExistingSaleTestEnv {
             val name = "existing_sale_${UUID.randomUUID().toString().take(8)}"
-            val url = "jdbc:h2:mem:$name;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;" +
-                "INIT=CREATE ALIAS IF NOT EXISTS pg_advisory_xact_lock FOR 'java.lang.Math.abs(long)'"
-            val env = ExistingSaleTestEnv(DriverManagerDataSource(url))
+            val env = ExistingSaleTestEnv(DriverManagerDataSource("jdbc:h2:mem:$name;MODE=PostgreSQL;DB_CLOSE_DELAY=-1"))
             env.tx {
                 TransactionManager.current().exec("CREATE SCHEMA IF NOT EXISTS reservation")
                 SchemaUtils.create(

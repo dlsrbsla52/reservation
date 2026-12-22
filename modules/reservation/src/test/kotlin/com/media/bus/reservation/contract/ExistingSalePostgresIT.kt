@@ -1,10 +1,9 @@
 package com.media.bus.reservation.contract
 
-import com.media.bus.reservation.contract.dto.request.CreateContractRequest
+import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.reservation.contract.entity.enums.ContractOrigin
 import com.media.bus.reservation.contract.entity.enums.ExistingSaleOutcome
-import com.media.bus.reservation.contract.entity.enums.PaymentCycle
-import com.media.bus.reservation.contract.entity.enums.PaymentMethod
+import com.media.bus.reservation.contract.result.ContractResult
 import com.media.bus.reservation.reservation.dto.response.StopInfo
 import com.media.bus.reservation.reservation.entity.enums.BookingChannel
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
@@ -23,8 +22,8 @@ import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import org.springframework.jdbc.datasource.DriverManagerDataSource
-import java.math.BigDecimal
 import java.sql.SQLException
+import java.sql.Types
 import java.util.*
 
 /** 기존 판매분의 changelog(V007)와 동시에 넣을 때 계약이 한 번만 생기는지를 본다 (실제 PostgreSQL 필요, 기본 비활성) */
@@ -56,7 +55,7 @@ class ExistingSalePostgresIT {
     )
 
     @Test
-    fun `출처를 주지 않고 넣은 계약은 NORMAL이고 정해진 두 값이 아니면 CHECK로 막힌다`() {
+    fun `출처를 주지 않고 넣은 계약은 NORMAL이고 비우거나 정해진 두 값이 아니면 막힌다`() {
         val stop = env.stop()
         val id = UUID.randomUUID()
         raw.connection.use { connection ->
@@ -73,8 +72,9 @@ class ExistingSalePostgresIT {
         }
 
         assertThat(env.contractsOn(stop).single().origin).isEqualTo(ContractOrigin.NORMAL)
-        val error = assertThrows<SQLException> { setOrigin(id, "OTHER") }
-        assertThat(error.sqlState).isEqualTo("23514")
+        assertThat(assertThrows<SQLException> { setOrigin(id, "OTHER") }.sqlState).isEqualTo("23514")
+        assertThat(assertThrows<SQLException> { setOrigin(id, null) }.sqlState).isEqualTo("23502")
+        assertThat(env.contractsOn(stop).single().origin).isEqualTo(ContractOrigin.NORMAL)
         setOrigin(id, ContractOrigin.EXISTING_SALE.name)
         assertThat(env.contractsOn(stop).single().origin).isEqualTo(ContractOrigin.EXISTING_SALE)
     }
@@ -141,9 +141,13 @@ class ExistingSalePostgresIT {
             )
 
             val sale = outcomes[0].getOrThrow()
+            val normalFailure = (outcomes[1].exceptionOrNull() as? BusinessException)?.result
             val contracts = env.contractsOn(stop)
             assertThat(contracts).hasSize(1)
-            assertThat(sale).isIn(ExistingSaleOutcome.CREATED.name, ExistingSaleOutcome.ALREADY_SOLD.name)
+            assertThat(sale to normalFailure).isIn(
+                ExistingSaleOutcome.CREATED.name to ContractResult.CONTRACT_PERIOD_OVERLAP,
+                ExistingSaleOutcome.ALREADY_SOLD.name to null,
+            )
             val expected = if (sale == ExistingSaleOutcome.CREATED.name) ContractOrigin.EXISTING_SALE else ContractOrigin.NORMAL
             assertThat(contracts.single().origin).isEqualTo(expected)
             assertThat(outcomes[1].isSuccess).isEqualTo(expected == ContractOrigin.NORMAL)
@@ -162,27 +166,13 @@ class ExistingSalePostgresIT {
     }
 
     private fun overlappingContract(stop: StopInfo) {
-        env.contractService.createContract(
-            stop,
-            CreateContractRequest(
-                stopId = stop.id,
-                contractName = "테스트 계약",
-                totalAmount = BigDecimal("1000"),
-                payAmount = null,
-                paymentCycle = PaymentCycle.MONTHLY,
-                paymentMethod = PaymentMethod.BANK_TRANSFER,
-                memberId = null,
-                note = null,
-                contractStartDate = today().plusDays(1).kst(),
-                contractEndDate = today().plusDays(10).kst(),
-            ),
-        )
+        env.contracts.createContract(env.contractRequest(stop, today().plusDays(1), today().plusDays(10)))
     }
 
-    private fun setOrigin(id: UUID, origin: String) {
+    private fun setOrigin(id: UUID, origin: String?) {
         raw.connection.use { connection ->
             connection.prepareStatement("UPDATE reservation.contract SET origin = ? WHERE id = ?").use {
-                it.setString(1, origin)
+                if (origin == null) it.setNull(1, Types.VARCHAR) else it.setString(1, origin)
                 it.setObject(2, id)
                 it.executeUpdate()
             }

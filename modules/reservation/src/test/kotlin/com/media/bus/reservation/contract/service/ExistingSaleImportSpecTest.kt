@@ -1,13 +1,11 @@
 package com.media.bus.reservation.contract.service
 
-import com.media.bus.reservation.contract.dto.request.CreateContractRequest
 import com.media.bus.reservation.contract.entity.enums.ContractOrigin
 import com.media.bus.reservation.contract.entity.enums.ContractStatus
 import com.media.bus.reservation.contract.entity.enums.ExistingSaleOutcome
 import com.media.bus.reservation.contract.entity.enums.PaymentCycle
 import com.media.bus.reservation.contract.entity.enums.PaymentMethod
 import com.media.bus.reservation.contract.entity.enums.PaymentStatus
-import com.media.bus.reservation.reservation.dto.response.StopInfo
 import com.media.bus.reservation.reservation.entity.enums.BookingChannel
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import com.media.bus.reservation.reservation.result.ReservationResult
@@ -63,10 +61,10 @@ class ExistingSaleImportSpecTest {
     }
 
     @Test
-    fun `일반 계약은 출처가 NORMAL로 저장된다`() {
+    fun `관리자가 직접 등록한 일반 계약은 출처가 NORMAL로 저장된다`() {
         val stop = env.stop()
 
-        env.contractService.createContract(stop, normalContract(stop))
+        env.contracts.createContract(env.contractRequest(stop, today().plusDays(400), today().plusDays(500)))
 
         assertThat(env.contractsOn(stop).single().origin).isEqualTo(ContractOrigin.NORMAL)
     }
@@ -247,17 +245,4 @@ class ExistingSaleImportSpecTest {
     }
 
     private fun endOf(date: LocalDate): OffsetDateTime = date.atTime(23, 59, 59).atZone(KST).toOffsetDateTime()
-
-    private fun normalContract(stop: StopInfo) = CreateContractRequest(
-        stopId = stop.id,
-        contractName = "테스트 계약",
-        totalAmount = BigDecimal("1000"),
-        payAmount = null,
-        paymentCycle = PaymentCycle.MONTHLY,
-        paymentMethod = PaymentMethod.BANK_TRANSFER,
-        memberId = null,
-        note = null,
-        contractStartDate = today().plusDays(400).kst(),
-        contractEndDate = today().plusDays(500).kst(),
-    )
 }
