@@ -1,11 +1,13 @@
 package com.media.bus.stop.grade.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.validation.InputValidator
 import com.media.bus.stop.grade.dto.GradeActivateResult
 import com.media.bus.stop.grade.dto.GradeAppendResult
 import com.media.bus.stop.grade.dto.GradeBlockingError
 import com.media.bus.stop.grade.dto.GradeReport
 import com.media.bus.stop.grade.dto.GradeStopIssue
+import com.media.bus.stop.grade.dto.GradeTableCreateInput
 import com.media.bus.stop.grade.dto.GradeTableRow
 import com.media.bus.stop.grade.dto.GradeTableView
 import com.media.bus.stop.grade.entity.enums.GradeErrorType
@@ -37,7 +39,7 @@ class StopGradeService(
 
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 준비 중(DRAFT)인 등급표를 만든다 */
+    /** 준비 중(DRAFT)인 등급표를 만든다. 줄 수가 1보다 작거나 메모가 200자를 넘으면 00260이다 */
     @Transactional
     fun create(
         baseDate: LocalDate,
@@ -45,6 +47,7 @@ class StopGradeService(
         memo: String?,
         adminId: UUID,
     ): GradeTableView {
+        InputValidator.validate(GradeTableCreateInput(declaredCount, memo))
         val created = gradeTableRepository.create(baseDate, declaredCount, memo, adminId)
         log.info("[StopGradeService] 등급표 생성: tableId={}, declaredCount={}", created.id, declaredCount)
 
