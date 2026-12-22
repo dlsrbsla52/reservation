@@ -6,7 +6,9 @@ import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.reservation.booking.dto.CreatePartnerBookingCommand
 import com.media.bus.reservation.booking.dto.PartnerBookingBatch
 import com.media.bus.reservation.booking.dto.PartnerBookingItem
+import com.media.bus.reservation.booking.entity.BookingApprovalGroupTable
 import com.media.bus.reservation.booking.entity.BookingLockTable
+import com.media.bus.reservation.booking.entity.PartnerBookingSettingTable
 import com.media.bus.reservation.booking.entity.ReservationHistoryTable
 import com.media.bus.reservation.booking.entity.enums.BookingAction
 import com.media.bus.reservation.booking.entity.enums.BookingActorType
@@ -18,6 +20,7 @@ import com.media.bus.reservation.contract.entity.ContractTable
 import com.media.bus.reservation.contract.entity.enums.ContractStatus
 import com.media.bus.reservation.contract.service.ContractService
 import com.media.bus.reservation.contract.service.InternalContractFacade
+import com.media.bus.reservation.contracttarget.entity.ContractTargetTable
 import com.media.bus.reservation.reservation.dto.request.CreateStopReservationRequest
 import com.media.bus.reservation.reservation.dto.response.CreateReservationResponse
 import com.media.bus.reservation.reservation.dto.response.StopInfo
@@ -309,6 +312,9 @@ class BookingTestEnv(
                     BookingLockTable,
                     ContractTable,
                     ContractDetailTable,
+                    ContractTargetTable,
+                    BookingApprovalGroupTable,
+                    PartnerBookingSettingTable,
                 )
             }
 

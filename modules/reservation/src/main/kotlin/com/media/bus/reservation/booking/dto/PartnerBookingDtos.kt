@@ -42,11 +42,11 @@ sealed interface SlotState {
     /** 다른 곳에서 잡았거나 계약 중 */
     data object Booked : SlotState
 
-    /** 우리 회사가 잡음 */
+    /** 우리 회사가 잡음. holdExpiresAt이 null이면 만료 없음이다 */
     data class Ours(
         val bookingId: UUID,
         val status: ReservationStatus,
-        val holdExpiresAt: OffsetDateTime,
+        val holdExpiresAt: OffsetDateTime?,
     ) : SlotState
 }
 
@@ -58,7 +58,7 @@ data class BookingBoardRow(
     val ours: Boolean,
 )
 
-/** 파트너 부킹. decisionReason은 마지막 승인·반려·확정 취소의 사유다 */
+/** 파트너 부킹. decisionReason은 마지막 승인·반려·가부킹 취소의 사유, approval은 가부킹 완료(APPROVED)일 때만 있다 */
 data class PartnerBookingView(
     val bookingId: UUID,
     val bookingGroupId: UUID,
@@ -74,6 +74,7 @@ data class PartnerBookingView(
     val createdAt: OffsetDateTime,
     val holdExpiresAt: OffsetDateTime?,
     val decisionReason: String?,
+    val approval: BookingApprovalView?,
 )
 
 /** 부킹 이력의 한 줄 */
@@ -94,7 +95,7 @@ data class PartnerBookingDetailView(
     val history: List<BookingHistoryView>,
 )
 
-/** 부킹 관리 검색 조건. 날짜는 신청일(한국 날짜)이고 양 끝을 포함한다 */
+/** 부킹 관리 검색 조건. 날짜는 신청일(한국 날짜)이고 양 끝을 포함한다. endedOnly면 가부킹 완료 중 승인 종료일이 오늘(한국)보다 앞인 것만 */
 data class PartnerBookingSearchCondition(
     val status: ReservationStatus?,
     val agencyId: UUID?,
@@ -102,6 +103,8 @@ data class PartnerBookingSearchCondition(
     val keyword: String?,
     val createdFrom: LocalDate?,
     val createdTo: LocalDate?,
+    val approvalGroupId: UUID?,
+    val endedOnly: Boolean,
 )
 
 /** 회사의 동시 부킹 한도와 지금 쓰는 수 */

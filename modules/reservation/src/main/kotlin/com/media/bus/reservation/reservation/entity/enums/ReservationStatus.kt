@@ -9,7 +9,7 @@ enum class ReservationStatus(
 ) : BaseEnum {
     PENDING("상담 대기"),
     CONSULTING("상담 중"),
-    APPROVED("부킹 확정"),
+    APPROVED("가부킹 완료"),
     COMPLETED("상담 완료"),
     CANCELLED("취소됨"),
     REJECTED("반려됨"),

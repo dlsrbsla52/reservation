@@ -214,17 +214,14 @@ class PartnerBookingFacade(
     /** 회원 예약이거나 없으면 R0017로 거절한다 */
     fun findDetailForAdmin(bookingId: UUID): PartnerBookingDetailView = partnerBookingService.findDetail(bookingId, null)
 
-    /** 승인하고 그때부터 유지 기간을 다시 건다 */
-    fun approve(
-        adminId: UUID,
-        bookingId: UUID,
-        reason: String?,
-    ): ValueChange {
-        val slot = partnerBookingService.findSlotOf(bookingId)
-        bookingLockPreparer.prepare(BookingLockKey.slot(slot.stopId, slot.slotNo))
+    /** 저장하지 않고 승인과 같은 확인을 한다. 잠그지 않는다. 요청 전체가 어긋나면 예외(400·R0021·R0018·R0019)이고 건별 실패는 Rejected다 */
+    fun checkApproval(command: ApproveBookingsCommand): ApprovalResult = TODO()
 
-        return partnerBookingService.approve(adminId, bookingId, reason, slot)
-    }
+    /** 같은 회사의 가부킹 신청을 한 그룹으로 모두 승인하거나 하나도 승인하지 않는다. 만료 일시는 그때 설정으로 다시 정한다 */
+    fun approve(adminId: UUID, command: ApproveBookingsCommand): ApprovalResult = TODO()
+
+    /** 가부킹 완료된 부킹만 새 그룹으로 옮겨 기간과 계약 대상을 고친다. 앞 그룹과 만료 일시는 그대로 둔다 */
+    fun updateApproval(adminId: UUID, command: UpdateApprovalCommand): ApprovalUpdateResult = TODO()
 
     /** 승인 전 부킹을 반려한다 */
     fun reject(
@@ -233,7 +230,7 @@ class PartnerBookingFacade(
         reason: String,
     ): ValueChange = decline(adminId, bookingId, BookingAction.REJECTED, reason)
 
-    /** 확정된 부킹을 취소한다. 상태는 REJECTED가 된다 */
+    /** 가부킹 완료를 취소한다(가부킹 취소). 상태는 REJECTED가 된다 */
     fun cancelApproval(
         adminId: UUID,
         bookingId: UUID,
@@ -253,12 +250,18 @@ class PartnerBookingFacade(
         return change.values
     }
 
-    /** 확정된 부킹의 만료 일시를 뒤로 미룬다 */
-    fun extend(
+    /** 가부킹 신청·완료의 만료 일시를 바꾼다(앞당기기·미루기·없애기). null이면 만료 없음이고 상태는 그대로다 */
+    fun changeHold(
         adminId: UUID,
         bookingId: UUID,
-        holdExpiresAt: OffsetDateTime,
-    ): ValueChange = partnerBookingService.extend(adminId, bookingId, holdExpiresAt)
+        holdExpiresAt: OffsetDateTime?,
+    ): ValueChange = TODO()
+
+    /** 설정 행이 없으면 기본 유지 기간 없음(만료 없음)으로 돌려준다 */
+    fun findSetting(): PartnerBookingSettingView = TODO()
+
+    /** 기본 유지 기간을 바꾼다. null이면 만료 없음, 1~365가 아니면 400이다. 이미 있는 부킹의 만료 일시는 바뀌지 않는다 */
+    fun updateSetting(adminId: UUID, defaultHoldDays: Int?): ValueChange = TODO()
 
     /** 파트너 부킹들을 한 번에 돌려준다. 없는 것과 회원 예약은 빠진다 */
     fun findByIds(bookingIds: Collection<UUID>): List<PartnerBookingView> = partnerBookingService.findByIds(bookingIds.toSet())

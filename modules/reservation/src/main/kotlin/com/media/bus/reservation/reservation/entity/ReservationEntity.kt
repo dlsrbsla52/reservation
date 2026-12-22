@@ -18,14 +18,14 @@ class ReservationEntity(
 
     companion object : UUIDEntityClass<ReservationEntity>(ReservationTable) {
 
-        /** 예약 생성 팩토리 메서드. */
+        /** 예약 생성 팩토리 메서드. holdExpiresAt이 null이면 만료되지 않는다(파트너 부킹의 기본 유지 기간이 없을 때) */
         fun create(
             memberId: UUID,
             stopId: UUID,
             slotNo: Short,
             consultationRequestedAt: OffsetDateTime,
             desiredContractStartDate: LocalDate,
-            holdExpiresAt: OffsetDateTime,
+            holdExpiresAt: OffsetDateTime?,
             stopName: String? = null,
             arsNo: String? = null,
             channel: BookingChannel = BookingChannel.MEMBER,
@@ -84,6 +84,9 @@ class ReservationEntity(
         private set
 
     var arsNo by ReservationTable.arsNo
+        private set
+
+    var approvalGroupId by ReservationTable.approvalGroupId
         private set
 
     val slot: SlotRef

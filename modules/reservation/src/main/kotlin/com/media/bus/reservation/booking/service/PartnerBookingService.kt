@@ -105,7 +105,7 @@ class PartnerBookingService(
             reservation = booking,
             action = BookingAction.REQUESTED,
             fromStatus = null,
-            toStatus = BookingAction.REQUESTED.to,
+            toStatus = booking.status,
             actorType = BookingActorType.PARTNER,
             actorId = command.requesterId,
             reason = null,
@@ -238,41 +238,7 @@ class PartnerBookingService(
     fun findSlotOf(bookingId: UUID): SlotRef =
         partnerBookingRepository.findById(bookingId)?.slot ?: throw BusinessException(ReservationResult.BOOKING_NOT_FOUND)
 
-    /** 정류장 → 부킹 행 순서로 잠그고 승인한다. 희망 시작일과 오늘 중 늦은 날 뒤에 끝나는 계약이 있으면 R0008이다 */
-    @Transactional
-    fun approve(
-        adminId: UUID,
-        bookingId: UUID,
-        reason: String?,
-        slot: SlotRef,
-    ): ValueChange {
-        bookingLockRepository.lock(BookingLockKey.slot(slot.stopId, slot.slotNo))
-        val now = now()
-        val booking = lockBooking(bookingId)
-        val before = statusValues(booking)
-
-        PartnerBookingTransition.apply(
-            booking,
-            BookingAction.APPROVED,
-            BookingActorType.ADMIN,
-            adminId,
-            now,
-            reason = reason,
-            holdExpiresAt = now.plus(holdProperties.duration),
-        ) {
-            val basis = maxOf(booking.desiredContractStartDate, now.toLocalDate())
-
-            if (isContractedAfter(booking.stopId, booking.slotNo, basis)) {
-                throw BusinessException(ReservationResult.STOP_UNDER_CONTRACT)
-            }
-        }
-
-        log.info("[PartnerBookingService] 부킹 승인: bookingId={}, adminId={}, holdExpiresAt={}", bookingId, adminId, booking.holdExpiresAt)
-
-        return ValueChange(before, statusValues(booking))
-    }
-
-    /** 승인 전 부킹을 반려하거나(REJECTED) 확정을 취소한다(APPROVAL_CANCELLED). 풀린 정류장을 돌려준다 */
+    /** 승인 전 부킹을 반려하거나(REJECTED) 가부킹을 취소한다(APPROVAL_CANCELLED). 풀린 정류장을 돌려준다 */
     @Transactional
     fun decline(
         adminId: UUID,
@@ -283,42 +249,18 @@ class PartnerBookingService(
         val booking = lockBooking(bookingId)
         val before = statusValues(booking)
 
-        PartnerBookingTransition.apply(booking, action, BookingActorType.ADMIN, adminId, now(), reason = reason)
+        PartnerBookingTransition.apply(
+            booking,
+            action,
+            BookingActorType.ADMIN,
+            adminId,
+            now(),
+            holdExpiresAt = booking.holdExpiresAt,
+            reason = reason,
+        )
         log.info("[PartnerBookingService] 부킹 {}: bookingId={}, adminId={}", action.displayName, bookingId, adminId)
 
         return ReservationChange(ValueChange(before, statusValues(booking)), booking.slot)
-    }
-
-    /** 확정된 부킹의 만료 일시를 지금 만료 일시보다 뒤로 미룬다 */
-    @Transactional
-    fun extend(
-        adminId: UUID,
-        bookingId: UUID,
-        holdExpiresAt: OffsetDateTime,
-    ): ValueChange {
-        val now = now()
-        val booking = lockBooking(bookingId)
-        val previous = booking.holdExpiresAt
-
-        PartnerBookingTransition.apply(
-            booking,
-            BookingAction.EXTENDED,
-            BookingActorType.ADMIN,
-            adminId,
-            now,
-            holdExpiresAt = holdExpiresAt,
-        ) {
-            if (!holdExpiresAt.isAfter(now) || (previous != null && !holdExpiresAt.isAfter(previous))) {
-                throw BusinessException(ReservationResult.RESERVATION_HOLD_INVALID_EXPIRY)
-            }
-        }
-
-        log.info("[PartnerBookingService] 부킹 기한 연장: bookingId={}, from={}, to={}", bookingId, previous, holdExpiresAt)
-
-        return ValueChange(
-            before = mapOf("holdExpiresAt" to previous?.toString()),
-            after = mapOf("holdExpiresAt" to booking.holdExpiresAt?.toString()),
-        )
     }
 
     /** 회사의 승인 전 부킹을 취소한다. 다른 회사 것은 R0017이다. 풀린 정류장을 돌려준다 */
@@ -331,7 +273,7 @@ class PartnerBookingService(
         val booking = lockBooking(bookingId).takeIf { it.agencyId == agencyId }
             ?: throw BusinessException(ReservationResult.BOOKING_NOT_FOUND)
 
-        PartnerBookingTransition.apply(booking, BookingAction.CANCELLED, BookingActorType.PARTNER, requesterId, now())
+        PartnerBookingTransition.apply(booking, BookingAction.CANCELLED, BookingActorType.PARTNER, requesterId, now(), booking.holdExpiresAt)
         log.info("[PartnerBookingService] 부킹 취소: bookingId={}, agencyId={}, requesterId={}", bookingId, agencyId, requesterId)
 
         return booking.slot
@@ -376,6 +318,7 @@ class PartnerBookingService(
             createdAt = booking.createdAt,
             holdExpiresAt = booking.holdExpiresAt,
             decisionReason = decisionReason,
+            approval = null,
         )
     }
 
