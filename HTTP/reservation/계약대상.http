@@ -1,0 +1,37 @@
+### 계약 대상(병원 등) — ADMIN_MASTER·ADMIN_DEVELOPER + MANAGE
+### 관리자 로그인은 계약.http 의 로그인 요청을 먼저 실행한다. 값은 모두 지어낸 더미다.
+
+### 계약 대상 목록 (최근 등록순. keyword: 이름·주소·사업자등록번호 일부, status: ACTIVE|INACTIVE)
+GET {{domain-gateway}}/api/v1/admin/reservation/contract-targets?keyword=더미&status=ACTIVE&page=0&size=20
+X-Site: admin
+
+### 계약 대상 등록 (이름만 있으면 된다. 사업자등록번호는 하이픈을 빼고 숫자 10자리로 저장)
+POST {{domain-gateway}}/api/v1/admin/reservation/contract-targets
+Content-Type: {{json}}
+X-Site: admin
+
+{
+    "name": "더미 병원",
+    "businessNo": "123-45-67890",
+    "address": "더미 주소",
+    "memo": "더미 메모"
+}
+
+> {% client.global.set("contractTargetId", response.body.data.id); %}
+
+### 계약 대상 상세 (사용 중지된 대상도 보인다)
+GET {{domain-gateway}}/api/v1/admin/reservation/contract-targets/{{contractTargetId}}
+X-Site: admin
+
+### 계약 대상 수정 (모든 칸을 바꾼다. 빠진 칸은 비운다. 사용 중지는 status INACTIVE)
+PUT {{domain-gateway}}/api/v1/admin/reservation/contract-targets/{{contractTargetId}}
+Content-Type: {{json}}
+X-Site: admin
+
+{
+    "name": "더미 병원",
+    "businessNo": "1234567890",
+    "address": "더미 주소",
+    "memo": null,
+    "status": "INACTIVE"
+}
