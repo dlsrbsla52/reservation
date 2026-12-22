@@ -5,7 +5,9 @@ import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.reservation.booking.dto.CreatePartnerBookingCommand
 import com.media.bus.reservation.booking.dto.PartnerBookingItem
+import com.media.bus.reservation.booking.entity.BookingApprovalGroupTable
 import com.media.bus.reservation.booking.entity.BookingLockTable
+import com.media.bus.reservation.booking.entity.PartnerBookingSettingTable
 import com.media.bus.reservation.booking.entity.ReservationHistoryTable
 import com.media.bus.reservation.booking.lock.BookingLockPreparer
 import com.media.bus.reservation.booking.lock.BookingLockRepository
@@ -21,6 +23,7 @@ import com.media.bus.reservation.contract.entity.enums.PaymentMethod
 import com.media.bus.reservation.contract.entity.enums.PaymentStatus
 import com.media.bus.reservation.contract.service.ExistingSaleImportFacade
 import com.media.bus.reservation.contract.service.InternalContractFacade
+import com.media.bus.reservation.contracttarget.entity.ContractTargetTable
 import com.media.bus.reservation.reservation.dto.request.CreateStopReservationRequest
 import com.media.bus.reservation.reservation.dto.response.CreateReservationResponse
 import com.media.bus.reservation.reservation.dto.response.StopInfo
@@ -234,6 +237,9 @@ class ExistingSaleTestEnv(
                     BookingLockTable,
                     ContractTable,
                     ContractDetailTable,
+                    PartnerBookingSettingTable,
+                    BookingApprovalGroupTable,
+                    ContractTargetTable,
                 )
             }
 
