@@ -15,6 +15,7 @@ import com.media.bus.iam.partner.dto.PartnerAccount
 import com.media.bus.iam.partner.entity.SalesAgencyMemberEntity
 import com.media.bus.iam.partner.repository.SalesAgencyMemberRepository
 import com.media.bus.iam.sales.repository.SalesAgencyRepository
+import com.media.bus.iam.support.flushNewMember
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -60,6 +61,8 @@ class PartnerAccountService(
         if (memberRepository.existsByEmail(request.email)) throw BusinessException(CommonResult.DUPLICATE_EMAIL_FAIL)
 
         val member = MemberEntity.createAdmin(request.loginId, encodedPassword, request.email, request.phoneNumber, request.memberName)
+        flushNewMember()
+
         val role = roleRepository.findByName(MemberType.PARTNER.name) ?: throw ServiceException(AuthResult.ROLE_NOT_FOUND)
         MemberRoleEntity.create(member, role)
         SalesAgencyMemberEntity.create(agencyId, member.id.value, adminId)

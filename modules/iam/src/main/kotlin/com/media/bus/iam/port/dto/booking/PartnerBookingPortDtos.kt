@@ -36,11 +36,11 @@ data class StopSlotStateInfo(
     val booking: PartnerStopBooking?,
 )
 
-/** 우리 회사가 잡은 부킹의 요약 */
+/** 우리 회사가 잡은 부킹의 요약. holdExpiresAt이 없으면 만료 없음이다 */
 data class PartnerStopBooking(
     val bookingId: UUID,
     val status: String,
-    val holdExpiresAt: OffsetDateTime,
+    val holdExpiresAt: OffsetDateTime?,
 )
 
 /** 현황판의 한 줄. 다른 값을 더하지 않는다 */
@@ -51,7 +51,7 @@ data class BookingBoardStop(
     val ours: Boolean,
 )
 
-/** 파트너 부킹. 회사와 직원의 이름은 iam이 채운다 */
+/** 파트너 부킹. 회사와 직원의 이름은 iam이 채운다. approval은 가부킹 완료(APPROVED)일 때만 있다 */
 data class PartnerBookingInfo(
     val bookingId: UUID,
     val bookingGroupId: UUID,
@@ -67,6 +67,7 @@ data class PartnerBookingInfo(
     val createdAt: OffsetDateTime,
     val holdExpiresAt: OffsetDateTime?,
     val decisionReason: String?,
+    val approval: BookingApprovalInfo?,
 )
 
 /** 부킹 이력의 한 줄 */
@@ -93,7 +94,7 @@ data class BookingQuotaInfo(
     val used: Long,
 )
 
-/** 부킹 관리 검색 조건 (`PartnerBookingAdminPort` 입력). status는 부킹 상태 이름이다 */
+/** 부킹 관리 검색 조건 (`PartnerBookingAdminPort` 입력). status는 부킹 상태 이름이고, endedOnly가 참이면 승인 종료일이 지난 가부킹 완료만 */
 data class PartnerBookingSearch(
     val status: String?,
     val agencyId: UUID?,
@@ -101,4 +102,6 @@ data class PartnerBookingSearch(
     val keyword: String?,
     val createdFrom: LocalDate?,
     val createdTo: LocalDate?,
+    val approvalGroupId: UUID?,
+    val endedOnly: Boolean?,
 )

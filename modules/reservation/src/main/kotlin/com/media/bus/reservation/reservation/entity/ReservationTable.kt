@@ -26,4 +26,5 @@ object ReservationTable : DateBaseTable("reservation.reservation") {
     val requestMemo = varchar("request_memo", 500).nullable()
     val stopName = varchar("stop_name", 50).nullable()
     val arsNo = varchar("ars_no", 50).nullable()
+    val approvalGroupId = javaUUID("approval_group_id").nullable()
 }

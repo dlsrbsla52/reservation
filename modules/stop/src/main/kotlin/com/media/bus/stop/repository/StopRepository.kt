@@ -18,14 +18,15 @@ class StopRepository {
     @Transactional(readOnly = true)
     fun findById(pk: UUID): StopEntity? = StopEntity.findById(pk)
 
+    /** bookableOnly면 부킹할 수 있는 정류소일 때만 돌려준다. */
     @Transactional(readOnly = true)
-    fun findByStopId(stopId: String): StopEntity? =
-        StopEntity.find { StopTable.stopId eq stopId }.firstOrNull()
+    fun findByStopId(stopId: String, bookableOnly: Boolean = false): StopEntity? =
+        StopEntity.find { (StopTable.stopId eq stopId).bookableIf(bookableOnly) }.firstOrNull()
 
-    /** 정류장 번호(ARS)가 같은 정류소를 모두 조회한다. 서울·경기 정류장이 같은 번호를 쓸 수 있다. */
+    /** 정류장 번호(ARS)가 같은 정류소를 모두 조회한다. 서울·경기 정류장이 같은 번호를 쓸 수 있다. bookableOnly면 부킹할 수 있는 것만 준다. */
     @Transactional(readOnly = true)
-    fun findByArsNo(arsNo: String): List<StopEntity> =
-        StopEntity.find { StopTable.arsNo eq arsNo }
+    fun findByArsNo(arsNo: String, bookableOnly: Boolean = false): List<StopEntity> =
+        StopEntity.find { (StopTable.arsNo eq arsNo).bookableIf(bookableOnly) }
             .orderBy(StopTable.stopId to SortOrder.ASC)
             .toList()
 
@@ -33,17 +34,18 @@ class StopRepository {
     fun findByStopIdIn(stopIds: Collection<String>): List<StopEntity> =
         StopEntity.find { StopTable.stopId inList stopIds.toList() }.toList()
 
+    /** bookableOnly면 부킹할 수 있는 정류소 가운데서 찾는다. */
     @Transactional(readOnly = true)
-    fun findByStopNameStartingWith(stopName: String): List<StopEntity> =
-        StopEntity.find { StopTable.stopName like "${escapeLike(stopName)}%" }
+    fun findByStopNameStartingWith(stopName: String, bookableOnly: Boolean = false): List<StopEntity> =
+        StopEntity.find { (StopTable.stopName like "${escapeLike(stopName)}%").bookableIf(bookableOnly) }
             .limit(MAX_NAME_RESULTS + 1).toList()
 
-    /** pk(UUID) 복수 기반 일괄 조회 — 예약 모듈의 N+1 정류소 조회 제거용. */
+    /** pk(UUID) 복수 기반 일괄 조회 — 예약 모듈의 N+1 정류소 조회 제거용. bookableOnly면 부킹할 수 있는 것만 준다. */
     @Transactional(readOnly = true)
-    fun findByIdIn(pks: Collection<UUID>): List<StopEntity> {
+    fun findByIdIn(pks: Collection<UUID>, bookableOnly: Boolean = false): List<StopEntity> {
         if (pks.isEmpty()) return emptyList()
 
-        return StopEntity.find { StopTable.id inList pks.toList() }.toList()
+        return StopEntity.find { (StopTable.id inList pks.toList()).bookableIf(bookableOnly) }.toList()
     }
 
     /** 정류장 ID들 가운데 DB에 있는 것의 PK·번호·이름을 한 번에 읽는다. ID마다 묻지 않고 묶음으로 조회한다. */
@@ -54,6 +56,8 @@ class StopRepository {
                 .where { StopTable.stopId inList chunk }
                 .map { StopKey(it[StopTable.id].value, it[StopTable.stopId], it[StopTable.arsNo], it[StopTable.stopName]) }
         }.associateBy { it.stopId }
+
+    private fun Op<Boolean>.bookableIf(bookableOnly: Boolean): Op<Boolean> = if (bookableOnly) this and bookableStopPredicate() else this
 
     /** 목록 조회 술어를 한 곳에서 만든다. */
     private fun listPredicate(
