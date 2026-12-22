@@ -7,10 +7,17 @@ import com.media.bus.common.result.type.CommonResult
 import com.media.bus.reservation.booking.dto.ConfirmBookingsCommand
 import com.media.bus.reservation.booking.dto.ConfirmConflict
 import com.media.bus.reservation.booking.dto.ConfirmFailure
+import com.media.bus.reservation.booking.dto.ConfirmItemCommand
+import com.media.bus.reservation.booking.dto.ConfirmNotes
+import com.media.bus.reservation.booking.dto.ConfirmNotesChange
 import com.media.bus.reservation.booking.dto.ConfirmResult
 import com.media.bus.reservation.booking.dto.ConfirmUpdateResult
 import com.media.bus.reservation.booking.dto.UpdateConfirmCommand
+import com.media.bus.reservation.booking.entity.BookingConfirmGroupEntity
+import com.media.bus.reservation.booking.entity.BookingConfirmItemEntity
 import com.media.bus.reservation.booking.entity.enums.BookingAction
+import com.media.bus.reservation.booking.entity.enums.BookingActorType
+import com.media.bus.reservation.booking.entity.enums.UnitPriceSource
 import com.media.bus.reservation.booking.lock.BookingLockKey
 import com.media.bus.reservation.booking.lock.BookingLockRepository
 import com.media.bus.reservation.booking.repository.BookingConfirmGroupRepository
@@ -19,6 +26,7 @@ import com.media.bus.reservation.contract.entity.ContractEntity
 import com.media.bus.reservation.contract.service.ContractService
 import com.media.bus.reservation.contracttarget.service.ContractTargetService
 import com.media.bus.reservation.reservation.entity.ReservationEntity
+import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import com.media.bus.reservation.reservation.hold.SlotRef
 import com.media.bus.reservation.reservation.result.ReservationResult
 import org.slf4j.LoggerFactory
@@ -53,7 +61,12 @@ class BookingConfirmService(
 
     /** 잠그지 않고 확정과 같은 건별 확인만 한다 */
     @Transactional(readOnly = true)
-    fun check(command: ConfirmBookingsCommand): ConfirmResult = TODO()
+    fun check(command: ConfirmBookingsCommand): ConfirmResult {
+        val bookings = partnerBookingRepository.findByIds(command.bookingIds).associateBy { it.id.value }
+        val failures = inspectConfirm(command, bookings)
+
+        return if (failures.isEmpty()) ConfirmResult.Confirmed(null) else ConfirmResult.Rejected(failures)
+    }
 
     /** 잠금 안에서 계약 대상과 모든 건을 다시 확인하고, 다 지나면 그룹 한 줄과 부킹마다 줄·상태·이력을 쓴다. 만료 일시는 없앤다 */
     @Transactional
@@ -61,7 +74,49 @@ class BookingConfirmService(
         adminId: UUID,
         command: ConfirmBookingsCommand,
         slots: Collection<SlotRef>,
-    ): ConfirmResult = TODO()
+    ): ConfirmResult {
+        val bookings = lockInOrder(command.bookingIds, slots)
+        contractTargetService.requireActive(command.contractTargetId)
+        val failures = inspectConfirm(command, bookings)
+
+        if (failures.isNotEmpty()) {
+            logRejected(failures)
+
+            return ConfirmResult.Rejected(failures)
+        }
+
+        val now = now()
+        val ordered = command.bookingIds.map(bookings::getValue)
+        val items = command.items.associateBy { it.bookingId }
+        val group = BookingConfirmGroupEntity.create(
+            agencyId = agencyOf(ordered),
+            contractTargetId = command.contractTargetId,
+            bookingDate = command.bookingDate,
+            contractStartDate = command.contractStartDate,
+            contractEndDate = command.contractEndDate,
+            paymentType = command.paymentType,
+            confirmedBy = adminId,
+            previousGroupId = null,
+        )
+        group.flush()
+        val groupId = group.id.value
+
+        ordered.forEach { booking ->
+            createItem(groupId, booking, items.getValue(booking.id.value), adminId)
+            booking.moveToConfirmGroup(groupId, now)
+            PartnerBookingTransition.apply(booking, BookingAction.CONFIRMED, BookingActorType.ADMIN, adminId, now, holdExpiresAt = null)
+        }
+
+        log.info(
+            "[BookingConfirmService] 가부킹 확정: groupId={}, agencyId={}, bookingIds={}, adminId={}",
+            groupId,
+            group.agencyId,
+            command.bookingIds,
+            adminId,
+        )
+
+        return ConfirmResult.Confirmed(groupId)
+    }
 
     /** 확정과 같은 순서로 잠그고, 다 지나면 새 그룹과 새 줄을 만들어 그 부킹만 옮긴다. 앞 그룹과 앞 줄은 그대로다. 계약 대상은 바꿀 때만 다시 본다 */
     @Transactional
@@ -69,7 +124,152 @@ class BookingConfirmService(
         adminId: UUID,
         command: UpdateConfirmCommand,
         slots: Collection<SlotRef>,
-    ): ConfirmUpdateResult = TODO()
+    ): ConfirmUpdateResult {
+        val bookings = lockInOrder(command.bookingIds, slots)
+        val currentGroupIds = bookings.values.filter { it.status == ReservationStatus.CONFIRMED }.mapNotNull { it.confirmGroupId }.toSet()
+        val currentGroups = confirmGroupRepository.findGroups(currentGroupIds)
+
+        if (currentGroups.values.any { it.contractTargetId != command.contractTargetId }) {
+            contractTargetService.requireActive(command.contractTargetId)
+        }
+
+        val failures =
+            inspect(command.bookingIds, bookings, BookingAction.CONFIRM_UPDATED, command.contractStartDate, command.contractEndDate)
+
+        if (failures.isNotEmpty()) {
+            logRejected(failures)
+
+            return ConfirmUpdateResult.Rejected(failures)
+        }
+
+        val now = now()
+        val ordered = command.bookingIds.map(bookings::getValue)
+        val movedFrom = ordered.mapNotNull { it.confirmGroupId }.distinct()
+        val currentItems = confirmGroupRepository.findCurrentItems(currentGroupsByBooking(ordered))
+        val overrides = command.items.associateBy { it.bookingId }
+        val group = BookingConfirmGroupEntity.create(
+            agencyId = agencyOf(ordered),
+            contractTargetId = command.contractTargetId,
+            bookingDate = command.bookingDate,
+            contractStartDate = command.contractStartDate,
+            contractEndDate = command.contractEndDate,
+            paymentType = command.paymentType,
+            confirmedBy = adminId,
+            previousGroupId = movedFrom.firstOrNull(),
+        )
+        group.flush()
+        val groupId = group.id.value
+
+        ordered.forEach { booking ->
+            val current = currentItems[booking.id.value] ?: missingItem(booking)
+            val override = overrides[booking.id.value]
+            BookingConfirmItemEntity.create(
+                groupId = groupId,
+                reservationId = booking.id.value,
+                standardStopId = current.standardStopId,
+                arsNo = current.arsNo,
+                stopName = current.stopName,
+                grade = current.grade,
+                unitPrice = override?.unitPrice ?: current.unitPrice,
+                unitPriceSource = if (override?.unitPrice != null) UnitPriceSource.MANUAL else current.unitPriceSource,
+                regionName = override?.regionName ?: current.regionName,
+                creativeNote = current.creativeNote,
+                reportNote = current.reportNote,
+                replacementNote = current.replacementNote,
+                note = current.note,
+                updatedBy = adminId,
+            )
+            booking.moveToConfirmGroup(groupId, now)
+            PartnerBookingTransition.apply(booking, BookingAction.CONFIRM_UPDATED, BookingActorType.ADMIN, adminId, now, booking.holdExpiresAt)
+        }
+
+        log.info(
+            "[BookingConfirmService] 확정 정보 수정: groupId={}, previousGroupIds={}, bookingIds={}, adminId={}",
+            groupId,
+            movedFrom,
+            command.bookingIds,
+            adminId,
+        )
+
+        return ConfirmUpdateResult.Updated(groupId, movedFrom.mapNotNull(currentGroups::get))
+    }
+
+    /** 부킹 행을 잠근 뒤 지금 그룹의 줄에서 글자 칸 넷만 바꾼다. 그룹과 이력은 그대로다. 확정이 아니면 R0006 */
+    @Transactional
+    fun updateNotes(
+        adminId: UUID,
+        bookingId: UUID,
+        notes: ConfirmNotes,
+    ): ConfirmNotesChange {
+        val booking = partnerBookingRepository.findByIdForUpdate(bookingId) ?: throw BusinessException(ReservationResult.BOOKING_NOT_FOUND)
+
+        if (booking.status != ReservationStatus.CONFIRMED) throw BusinessException(ReservationResult.RESERVATION_INVALID_STATE_TRANSITION)
+
+        val item = confirmGroupRepository.findCurrentItems(currentGroupsByBooking(listOf(booking)))[bookingId] ?: missingItem(booking)
+        val changed = item.changeNotes(notes, adminId, now())
+        log.info("[BookingConfirmService] 확정 글자 칸 수정: bookingId={}, groupId={}, fields={}", bookingId, item.groupId.value, changed)
+
+        return ConfirmNotesChange(bookingId, item.groupId.value, changed)
+    }
+
+    /** iam이 넘긴 값을 확정한 때의 값으로 복사해 줄을 만든다. 값이 빈 건은 확인에서 걸러져 여기 오지 않는다 */
+    private fun createItem(
+        groupId: UUID,
+        booking: ReservationEntity,
+        item: ConfirmItemCommand,
+        adminId: UUID,
+    ): BookingConfirmItemEntity {
+        val standardStopId = item.standardStopId
+        val stopName = item.stopName
+        val grade = item.grade
+        val unitPrice = item.unitPrice
+        val unitPriceSource = item.unitPriceSource
+
+        if (standardStopId == null || stopName == null || grade == null || unitPrice == null || unitPriceSource == null) {
+            log.error("[BookingConfirmService] 확인을 지난 확정 값이 비어 있음: bookingId={}", booking.id.value)
+            throw ServiceException(CommonResult.ERROR)
+        }
+
+        return BookingConfirmItemEntity.create(
+            groupId = groupId,
+            reservationId = booking.id.value,
+            standardStopId = standardStopId,
+            arsNo = item.arsNo,
+            stopName = stopName,
+            grade = grade,
+            unitPrice = unitPrice,
+            unitPriceSource = unitPriceSource,
+            regionName = item.regionName,
+            creativeNote = item.notes.creativeNote,
+            reportNote = item.notes.reportNote,
+            replacementNote = item.notes.replacementNote,
+            note = item.notes.note,
+            updatedBy = adminId,
+        )
+    }
+
+    /** 확정의 건별 확인. 정류장 값이 없으면 R0015, 단가가 없으면 R0020을 상태 확인 뒤, 계약 겹침 앞에 본다 */
+    private fun inspectConfirm(command: ConfirmBookingsCommand, bookings: Map<UUID, ReservationEntity>): List<ConfirmFailure> {
+        val items = command.items.associateBy { it.bookingId }
+
+        return inspect(command.bookingIds, bookings, BookingAction.CONFIRMED, command.contractStartDate, command.contractEndDate) { id ->
+            items[id]?.let(::itemFault)
+        }
+    }
+
+    private fun itemFault(item: ConfirmItemCommand): Result? = when {
+        item.standardStopId == null || item.stopName == null || item.grade == null -> ReservationResult.STOP_NOT_BOOKABLE
+        item.unitPrice == null || item.unitPriceSource == null -> ReservationResult.BOOKING_UNIT_PRICE_MISSING
+        else -> null
+    }
+
+    private fun currentGroupsByBooking(bookings: List<ReservationEntity>): Map<UUID, UUID> =
+        bookings.mapNotNull { booking -> booking.confirmGroupId?.let { booking.id.value to it } }.toMap()
+
+    private fun missingItem(booking: ReservationEntity): Nothing {
+        log.error("[BookingConfirmService] 확정인데 지금 그룹의 줄이 없음: bookingId={}, groupId={}", booking.id.value, booking.confirmGroupId)
+        throw ServiceException(CommonResult.ERROR)
+    }
 
     /** 정류장 잠금 행을 키 순서로, 부킹 행을 ID 순서로 한 줄씩 잠근다. 확정과 확정 정보 수정이 함께 쓴다. 회원 예약과 없는 부킹은 빠진다 */
     private fun lockInOrder(bookingIds: Collection<UUID>, slots: Collection<SlotRef>): Map<UUID, ReservationEntity> {
@@ -78,13 +278,14 @@ class BookingConfirmService(
         return bookingIds.sorted().mapNotNull(partnerBookingRepository::findByIdForUpdate).associateBy { it.id.value }
     }
 
-    /** 건마다 코드 하나를 요청 순서로 돌려준다. 없음(R0017) → 받는 상태가 아님(R0006) → 넣은 기간과 겹치는 점유 계약(R0008) 순서다. 확정의 R0015·R0020은 R0006 뒤에 끼운다 */
+    /** 건마다 코드 하나를 요청 순서로 돌려준다. 없음(R0017) → 받는 상태가 아님(R0006) → [itemFault](확정의 R0015·R0020) → 넣은 기간과 겹치는 점유 계약(R0008) 순서다 */
     private fun inspect(
         bookingIds: List<UUID>,
         bookings: Map<UUID, ReservationEntity>,
         action: BookingAction,
         startDate: LocalDate,
         endDate: LocalDate,
+        itemFault: (UUID) -> Result? = { null },
     ): List<ConfirmFailure> {
         val stopIds = bookings.values.filter { it.status in action.from }.map { it.stopId }.toSet()
         val overlaps = contractService.findOccupyingOverlaps(stopIds, startOf(startDate), startOf(endDate.plusDays(1)))
@@ -93,10 +294,12 @@ class BookingConfirmService(
         return bookingIds.mapNotNull { id ->
             val booking = bookings[id]
             val overlapped = booking?.let { overlaps[it.slot] }.orEmpty()
+            val fault = itemFault(id)
 
             when {
                 booking == null -> failure(id, null, ReservationResult.BOOKING_NOT_FOUND)
                 booking.status !in action.from -> failure(id, booking.stopName, action.rejection)
+                fault != null -> failure(id, booking.stopName, fault)
                 overlapped.isNotEmpty() -> ConfirmFailure(
                     bookingId = id,
                     stopName = booking.stopName,

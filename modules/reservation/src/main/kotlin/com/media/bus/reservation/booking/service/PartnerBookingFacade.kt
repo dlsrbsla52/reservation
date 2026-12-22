@@ -244,7 +244,11 @@ class PartnerBookingFacade(
         adminId: UUID,
         bookingId: UUID,
         reason: String?,
-    ): ValueChange = TODO()
+    ): ValueChange {
+        if (reason != null && reason.length > MAX_REASON_LENGTH) throw BusinessException(CommonResult.VALIDATION_FAIL)
+
+        return partnerBookingService.approve(adminId, bookingId, reason, settingService.findDefaultHoldDays())
+    }
 
     /** 저장하지 않고 확정과 같은 확인을 한다. 잠그지 않는다. 요청 전체가 어긋나면 예외(400·R0021·R0018·R0019)이고 건별 실패는 Rejected다 */
     fun checkConfirm(command: ConfirmBookingsCommand): ConfirmResult {
@@ -281,14 +285,22 @@ class PartnerBookingFacade(
         adminId: UUID,
         bookingId: UUID,
         reason: String,
-    ): ValueChange = TODO()
+    ): ValueChange {
+        if (reason.isBlank() || reason.length > MAX_REASON_LENGTH) throw BusinessException(CommonResult.VALIDATION_FAIL)
+
+        return partnerBookingService.revertConfirm(adminId, bookingId, reason)
+    }
 
     /** 확정 줄의 글자 칸 넷을 보낸 값으로 바꾼다(null이면 비운다). 이력은 남기지 않는다. 확정이 아니면 R0006, 각 500자를 넘으면 400 */
     fun updateConfirmNotes(
         adminId: UUID,
         bookingId: UUID,
         notes: ConfirmNotes,
-    ): ConfirmNotesChange = TODO()
+    ): ConfirmNotesChange {
+        InputValidator.validate(notes)
+
+        return bookingConfirmService.updateNotes(adminId, bookingId, notes)
+    }
 
     /** 부킹은 1~100건이고 겹치지 않는다. 종료일은 시작일 이후다. items는 bookingIds마다 하나다 */
     private fun validateConfirm(command: ConfirmBookingsCommand) {
@@ -298,10 +310,26 @@ class PartnerBookingFacade(
     }
 
     /** items가 bookingIds와 같은 부킹을 한 번씩 담는지, 글자 칸과 지역 이름의 길이, 단가가 0보다 큰지 본다 */
-    private fun validateItems(command: ConfirmBookingsCommand): Unit = TODO()
+    private fun validateItems(command: ConfirmBookingsCommand) {
+        val itemIds = command.items.map { it.bookingId }
+
+        if (itemIds.size != command.bookingIds.size || itemIds.toSet() != command.bookingIds.toSet()) {
+            throw BusinessException(CommonResult.VALIDATION_FAIL)
+        }
+
+        command.items.forEach(InputValidator::validate)
+    }
 
     /** items의 부킹이 bookingIds 안에 있고 겹치지 않는지, 단가와 지역 이름이 맞는지 본다 */
-    private fun validateOverrides(command: UpdateConfirmCommand): Unit = TODO()
+    private fun validateOverrides(command: UpdateConfirmCommand) {
+        val itemIds = command.items.map { it.bookingId }
+
+        if (itemIds.toSet().size != itemIds.size || !command.bookingIds.containsAll(itemIds)) {
+            throw BusinessException(CommonResult.VALIDATION_FAIL)
+        }
+
+        command.items.forEach(InputValidator::validate)
+    }
 
     private fun validateBookingIds(bookingIds: List<UUID>) {
         if (bookingIds.size !in 1..MAX_CONFIRM_SIZE || bookingIds.toSet().size != bookingIds.size) {
@@ -378,6 +406,8 @@ class PartnerBookingFacade(
         const val MAX_PAGE_SIZE = 100
 
         const val MAX_CONFIRM_SIZE = 100
+
+        const val MAX_REASON_LENGTH = 500
 
         val CONTRACT_MONTHS = 1..60
 

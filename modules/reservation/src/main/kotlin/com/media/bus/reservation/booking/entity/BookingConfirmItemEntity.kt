@@ -1,11 +1,13 @@
 package com.media.bus.reservation.booking.entity
 
+import com.media.bus.reservation.booking.dto.ConfirmNotes
 import com.media.bus.reservation.booking.entity.enums.UnitPriceSource
 import org.jetbrains.exposed.v1.core.dao.id.CompositeID
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.dao.CompositeEntity
 import org.jetbrains.exposed.v1.dao.CompositeEntityClass
 import java.math.BigDecimal
+import java.time.OffsetDateTime
 import java.util.*
 
 /** 확정 줄 Exposed DAO 엔티티. 키는 (그룹, 부킹)이다 */
@@ -83,4 +85,29 @@ class BookingConfirmItemEntity(
         private set
     var updatedAt by BookingConfirmItemTable.updatedAt
         private set
+
+    val notes: ConfirmNotes
+        get() = ConfirmNotes(creativeNote, reportNote, replacementNote, note)
+
+    /** 글자 칸 넷을 보낸 값으로 바꾸고(null이면 비운다) 값이 바뀐 칸 이름을 돌려준다 */
+    fun changeNotes(
+        notes: ConfirmNotes,
+        updatedBy: UUID,
+        now: OffsetDateTime,
+    ): List<String> {
+        val changed = listOfNotNull(
+            "creativeNote".takeIf { creativeNote != notes.creativeNote },
+            "reportNote".takeIf { reportNote != notes.reportNote },
+            "replacementNote".takeIf { replacementNote != notes.replacementNote },
+            "note".takeIf { note != notes.note },
+        )
+        creativeNote = notes.creativeNote
+        reportNote = notes.reportNote
+        replacementNote = notes.replacementNote
+        note = notes.note
+        this.updatedBy = updatedBy
+        updatedAt = now
+
+        return changed
+    }
 }

@@ -229,6 +229,56 @@ class PartnerBookingService(
     @Transactional(readOnly = true)
     fun countActive(agencyId: UUID): Long = partnerBookingRepository.countActiveByAgency(agencyId, now())
 
+    /** 가부킹 신청 한 건을 승인한다. 신청 때의 만료는 버리고 [holdDays]로 다시 정한다(null이면 만료 없음). 계약은 보지 않는다 */
+    @Transactional
+    fun approve(
+        adminId: UUID,
+        bookingId: UUID,
+        reason: String?,
+        holdDays: Int?,
+    ): ValueChange {
+        val now = now()
+        val booking = lockBooking(bookingId)
+        val before = statusValues(booking)
+
+        PartnerBookingTransition.apply(
+            booking,
+            BookingAction.APPROVED,
+            BookingActorType.ADMIN,
+            adminId,
+            now,
+            holdExpiresAt = holdDays?.let { now.plusDays(it.toLong()) },
+            reason = reason,
+        )
+        log.info("[PartnerBookingService] 가부킹 승인: bookingId={}, adminId={}, holdExpiresAt={}", bookingId, adminId, booking.holdExpiresAt)
+
+        return ValueChange(before, statusValues(booking))
+    }
+
+    /** 확정을 가부킹 완료로 되돌린다. 만료는 없음이고 정류장은 그대로 잡고 있다. 지금 그룹 칸은 남는다 */
+    @Transactional
+    fun revertConfirm(
+        adminId: UUID,
+        bookingId: UUID,
+        reason: String,
+    ): ValueChange {
+        val booking = lockBooking(bookingId)
+        val before = statusValues(booking)
+
+        PartnerBookingTransition.apply(
+            booking,
+            BookingAction.CONFIRM_REVERTED,
+            BookingActorType.ADMIN,
+            adminId,
+            now(),
+            holdExpiresAt = null,
+            reason = reason,
+        )
+        log.info("[PartnerBookingService] 확정 되돌리기: bookingId={}, groupId={}, adminId={}", bookingId, booking.confirmGroupId, adminId)
+
+        return ValueChange(before, statusValues(booking))
+    }
+
     /** 가부킹 신청을 반려하거나(REJECTED) 가부킹을 취소한다(APPROVAL_CANCELLED). 풀린 정류장을 돌려준다 */
     @Transactional
     fun decline(
