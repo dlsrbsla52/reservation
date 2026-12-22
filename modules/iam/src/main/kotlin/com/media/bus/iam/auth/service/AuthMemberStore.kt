@@ -19,9 +19,7 @@ import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.iam.member.repository.MemberRepository
-import org.jetbrains.exposed.v1.dao.flushCache
-import org.jetbrains.exposed.v1.exceptions.ExposedSQLException
-import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
+import com.media.bus.iam.support.flushNewMember
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.*
@@ -127,19 +125,6 @@ class AuthMemberStore(
         return member.id.value
     }
 
-    /** 중복 검사와 저장 사이에 같은 아이디나 이메일이 먼저 저장됐으면 중복으로 알린다. */
-    private fun flushNewMember() {
-        try {
-            TransactionManager.current().flushCache()
-        } catch (e: ExposedSQLException) {
-            if (e.sqlState != SQLSTATE_UNIQUE_VIOLATION) throw e
-            val duplicateEmail = e.message.orEmpty().contains(EMAIL_CONSTRAINT, ignoreCase = true)
-            throw BusinessException(
-                if (duplicateEmail) CommonResult.DUPLICATE_EMAIL_FAIL else CommonResult.DUPLICATE_USERNAME_FAIL,
-            )
-        }
-    }
-
     /** 비밀번호를 계산하는 사이에 비밀번호가 바뀌었거나 회원이 없어졌으면 거절한다. */
     private fun reload(credential: MemberCredential, onChanged: Result): MemberEntity =
         memberRepository.findById(credential.memberId)?.takeIf { it.password == credential.passwordHash }
@@ -170,10 +155,4 @@ class AuthMemberStore(
     }
 
     private fun MemberEntity.toCredential() = MemberCredential(id.value, password)
-
-    private companion object {
-
-        const val SQLSTATE_UNIQUE_VIOLATION = "23505"
-        const val EMAIL_CONSTRAINT = "uq_member_email"
-    }
 }
