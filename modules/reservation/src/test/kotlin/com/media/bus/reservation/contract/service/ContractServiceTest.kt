@@ -1,6 +1,7 @@
 package com.media.bus.reservation.contract.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.reservation.booking.lock.BookingLockRepository
 import com.media.bus.reservation.contract.dto.request.CreateContractRequest
 import com.media.bus.reservation.contract.entity.enums.PaymentCycle
 import com.media.bus.reservation.contract.entity.enums.PaymentMethod
@@ -19,7 +20,7 @@ import java.util.*
 class ContractServiceTest {
 
     private val contractRepository = mockk<ContractRepository>()
-    private val contractService = ContractService(contractRepository)
+    private val contractService = ContractService(contractRepository, mockk<BookingLockRepository>(relaxUnitFun = true))
 
     private val stopInfo = StopInfo(
         id = UUID.randomUUID(),

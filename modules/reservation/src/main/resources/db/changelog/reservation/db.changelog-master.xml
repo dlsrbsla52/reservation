@@ -13,5 +13,7 @@
   <!-- V004: 정류장 중복 정리 뒤 테스트 예약·계약 비우기(정책 Q1 임시 기준) -->
   <include file="/db/changelog/reservation/V004__clear_test_data_before_stop_dedupe.xml"/>
   <include file="/db/changelog/reservation/V005__contract_pricing_policy.xml"/>
+  <!-- V006: 파트너 부킹 칸·CHECK, APPROVED를 넣은 진행 중 인덱스, 부킹 이력, 잠금 행 -->
+  <include file="/db/changelog/reservation/V006__partner_booking.xml"/>
 
 </databaseChangeLog>

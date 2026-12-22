@@ -2,6 +2,8 @@ package com.media.bus.reservation.contract.service
 
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.web.wrapper.PageResult
+import com.media.bus.reservation.booking.lock.BookingLockKey
+import com.media.bus.reservation.booking.lock.BookingLockRepository
 import com.media.bus.reservation.contract.dto.request.CreateContractRequest
 import com.media.bus.reservation.contract.dto.response.ContractResponse
 import com.media.bus.reservation.contract.entity.ContractDetailEntity
@@ -28,6 +30,7 @@ import java.util.*
 @Service
 class ContractService(
     private val contractRepository: ContractRepository,
+    private val bookingLockRepository: BookingLockRepository,
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -45,7 +48,7 @@ class ContractService(
             throw BusinessException(ContractResult.CONTRACT_INVALID_PERIOD)
         }
 
-        contractRepository.lockSlot(stopInfo.id, slotNo)
+        bookingLockRepository.lock(BookingLockKey.slot(stopInfo.id, slotNo))
 
         if (contractRepository.existsOccupyingOverlap(
                 stopInfo.id,
@@ -123,6 +126,15 @@ class ContractService(
         at: OffsetDateTime,
     ): Boolean =
         contractRepository.existsOccupyingAt(stopId, slotNo, at)
+
+    /** 파트너 부킹의 계약 기준. [from]보다 뒤에 끝나는 점유 계약이 있는 정류장을 돌려준다. 회원 예약은 [isSlotOccupiedAt]을 쓴다. */
+    @Transactional(readOnly = true)
+    fun findStopsContractedAfter(
+        stopIds: Collection<UUID>,
+        slotNo: Short,
+        from: OffsetDateTime,
+    ): Set<UUID> =
+        if (stopIds.isEmpty()) emptySet() else contractRepository.findStopIdsOccupiedAfter(stopIds, slotNo, from)
 
     /** 본인 계약 목록 조회 (페이지네이션). */
     @Transactional(readOnly = true)

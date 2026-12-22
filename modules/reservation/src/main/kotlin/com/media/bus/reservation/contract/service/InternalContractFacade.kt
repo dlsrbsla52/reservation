@@ -3,6 +3,8 @@ package com.media.bus.reservation.contract.service
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.validation.InputValidator
 import com.media.bus.common.web.wrapper.PageResult
+import com.media.bus.reservation.booking.lock.BookingLockKey
+import com.media.bus.reservation.booking.lock.BookingLockPreparer
 import com.media.bus.reservation.contract.dto.request.AdminContractSearchCondition
 import com.media.bus.reservation.contract.dto.request.CreateContractRequest
 import com.media.bus.reservation.contract.dto.response.AdminContractView
@@ -11,6 +13,7 @@ import com.media.bus.reservation.contract.entity.enums.ContractStatus
 import com.media.bus.reservation.contract.entity.enums.PaymentStatus
 import com.media.bus.reservation.contract.result.ContractResult
 import com.media.bus.reservation.reservation.service.StopResolutionService
+import com.media.bus.reservation.slot.StopSlot
 import com.media.bus.reservation.support.ValueChange
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -25,6 +28,7 @@ class InternalContractFacade(
     private val memberVerificationService: MemberVerificationService,
     private val stopResolutionService: StopResolutionService,
     private val contractService: ContractService,
+    private val bookingLockPreparer: BookingLockPreparer,
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -45,6 +49,7 @@ class InternalContractFacade(
         InputValidator.validate(request)
         memberVerificationService.verifyMemberIfPresent(request.memberId)
         val stopInfo = stopResolutionService.resolveStop(request.stopId)
+        bookingLockPreparer.prepare(BookingLockKey.slot(stopInfo.id, StopSlot.DEFAULT_NO))
         val contract = contractService.createContract(stopInfo, request)
 
         return ContractResponse.from(contract, stopNumber = stopInfo.stopId, stopName = stopInfo.stopName)
