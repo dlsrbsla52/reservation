@@ -13,6 +13,7 @@ import com.media.bus.app.support.bookingDetail
 import com.media.bus.app.support.bookingRow
 import com.media.bus.app.support.bookingsOn
 import com.media.bus.app.support.cancelBooking
+import com.media.bus.app.support.insertContractTarget
 import com.media.bus.app.support.insertMemberReservation
 import com.media.bus.app.support.insertPartnerBooking
 import com.media.bus.app.support.insertStopPrice
@@ -32,11 +33,12 @@ import com.media.bus.app.support.searchStops
 import com.media.bus.app.support.uuid
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.contract.entity.member.MemberType
+import com.media.bus.reservation.booking.dto.ApprovalResult
+import com.media.bus.reservation.booking.dto.ApproveBookingsCommand
 import com.media.bus.reservation.booking.service.PartnerBookingFacade
 import com.media.bus.reservation.reservation.entity.enums.BookingChannel
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.within
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -47,7 +49,6 @@ import tools.jackson.databind.JsonNode
 import java.math.BigDecimal
 import java.net.http.HttpResponse
 import java.time.OffsetDateTime
-import java.time.temporal.ChronoUnit
 import java.util.*
 
 /** 파트너 API의 응답 칸, 다른 회사 정보 숨김, 한도와 사용 수, 이력의 사유를 실제 요청으로 확인한다 */
@@ -121,7 +122,7 @@ class PartnerBookingApiSpecTest {
     }
 
     @Test
-    fun `정류장 검색은 계약의 칸 그대로 부킹할 수 있는 정류장만 돌려주고 우리 부킹에만 ourBooking이 있다`() {
+    fun `정류장 검색은 계약의 칸 그대로 부킹할 수 있는 정류장만 돌려주고 우리 부킹에만 ourBooking이 있으며 만료가 없으면 holdExpiresAt이 빠진다`() {
         val partner = api.readyPartner()
         val stops = api.inTransaction {
             saveStops(
@@ -146,11 +147,10 @@ class PartnerBookingApiSpecTest {
         val ours = byStop.getValue(stops[1].pk)
         assertStop(ours, stops[1], "OURS", "ourBooking")
         val ourBooking = ours.path("ourBooking")
-        val saved = api.inTransaction { bookingRow(bookingId) }
-        assertThat(ourBooking.names()).containsExactlyInAnyOrder("bookingId", "status", "holdExpiresAt")
+        assertThat(api.inTransaction { bookingRow(bookingId) }.holdExpiresAt).isNull()
+        assertThat(ourBooking.names()).containsExactlyInAnyOrder("bookingId", "status")
         assertThat(ourBooking.uuid("bookingId")).isEqualTo(bookingId)
         assertThat(ourBooking.path("status").asString()).isEqualTo("PENDING")
-        assertThat(dateTime(ourBooking, "holdExpiresAt")).isCloseTo(saved.holdExpiresAt, within(1, ChronoUnit.MILLIS))
     }
 
     @Test
@@ -193,7 +193,7 @@ class PartnerBookingApiSpecTest {
     }
 
     @Test
-    fun `신청 결과는 계약의 칸 그대로이고 부킹은 로그인한 파트너의 회사와 계정으로 저장된다`() {
+    fun `신청 결과는 계약의 칸 그대로이고 부킹은 로그인한 파트너의 회사와 계정으로 만료 없이 저장된다`() {
         val agencyId = api.saveAgency()
         val partner = api.readyPartner(agencyId)
         val stops = api.inTransaction { saveStops(StopSpec("$token 등급 있음"), StopSpec("$token 등급 없음", grade = null)) }
@@ -206,7 +206,7 @@ class PartnerBookingApiSpecTest {
         assertThat(result.path("successCount").asInt() to result.path("failureCount").asInt()).isEqualTo(1 to 1)
         assertThat(api.outcomes(response)).containsExactly(stops[0].pk to BOOKED_OK, stops[1].pk to NOT_BOOKABLE)
         val (success, failure) = result.path("results").toList()
-        assertThat(success.names()).containsExactlyInAnyOrder("stopId", "success", "bookingId", "holdExpiresAt")
+        assertThat(success.names()).containsExactlyInAnyOrder("stopId", "success", "bookingId")
         assertThat(failure.names()).containsExactlyInAnyOrder("stopId", "success", "errorCode", "message")
         val saved = api.inTransaction { bookingRow(success.uuid("bookingId")) }
         assertThat(saved.stopId).isEqualTo(stops[0].pk)
@@ -217,7 +217,7 @@ class PartnerBookingApiSpecTest {
         assertThat(saved.status).isEqualTo(ReservationStatus.PENDING)
         assertThat(saved.desiredStartDate).isEqualTo(startDate)
         assertThat(saved.advertiserName to saved.memo).isEqualTo(ADVERTISER to MEMO)
-        assertThat(dateTime(success, "holdExpiresAt")).isCloseTo(saved.holdExpiresAt, within(1, ChronoUnit.MILLIS))
+        assertThat(saved.holdExpiresAt).isNull()
         assertThat(api.inTransaction { bookingsOn(stops[1]) }).isEmpty()
     }
 
@@ -252,7 +252,7 @@ class PartnerBookingApiSpecTest {
         assertThat(first.path("advertiserName").asString() to first.path("memo").asString()).isEqualTo(ADVERTISER to MEMO)
         assertThat(first.path("requesterName").asString()).isEqualTo(MEMBER_NAME)
         assertThat(dateTime(first, "createdAt")).isBeforeOrEqualTo(OffsetDateTime.now())
-        assertThat(dateTime(first, "holdExpiresAt")).isCloseTo(saved.holdExpiresAt, within(1, ChronoUnit.MILLIS))
+        assertThat(saved.holdExpiresAt).isNull()
         val second = byId.getValue(colleagues)
         assertThat(second.names()).containsExactlyInAnyOrderElementsOf(BOOKING_NAMES)
         assertThat(second.path("requesterName").asString()).isEqualTo(COLLEAGUE_NAME)
@@ -274,7 +274,12 @@ class PartnerBookingApiSpecTest {
         val stops = api.inTransaction { saveStops(StopSpec("$token 승인"), StopSpec("$token 반려")) }
         val (approved, rejected) = bookedIds(api.requestBookings(partner.headers, stops.map { it.pk }, startDate))
         val bookings = context.getBean(PartnerBookingFacade::class.java)
-        bookings.approve(adminId, approved, APPROVE_REASON)
+        val targetId = api.inTransaction { insertContractTarget() }
+        val approval = bookings.approve(
+            adminId,
+            ApproveBookingsCommand(listOf(approved), startDate, startDate.plusDays(89), targetId, APPROVE_REASON),
+        )
+        assertThat(approval).isInstanceOf(ApprovalResult.Approved::class.java)
         bookings.reject(adminId, rejected, REJECT_REASON)
 
         val details = listOf(api.bookingDetail(partner.headers, approved), api.bookingDetail(partner.headers, rejected))
@@ -286,8 +291,8 @@ class PartnerBookingApiSpecTest {
         }
         assertDecision(details[0], "APPROVED", APPROVE_REASON)
         assertDecision(details[1], "REJECTED", REJECT_REASON)
-        assertThat(api.data(details[0]).path("booking").has("holdExpiresAt")).isTrue()
-        assertThat(api.data(details[1]).path("booking").has("holdExpiresAt")).isFalse()
+        assertThat(details.map { api.data(it).path("booking").has("approval") }).containsExactly(true, false)
+        assertThat(details.map { api.data(it).path("booking").has("holdExpiresAt") }).containsExactly(false, false)
     }
 
     @Test
@@ -326,10 +331,14 @@ class PartnerBookingApiSpecTest {
         )
 
         responses.forEach(api::assertSuccess)
+        val otherApproval = checkNotNull(other.approval)
         val hidden = listOf(
             api.agencyName(otherAgencyId),
             other.id.toString(),
             other.bookingGroupId.toString(),
+            otherApproval.groupId.toString(),
+            otherApproval.contractTargetId.toString(),
+            otherApproval.contractTargetName,
             otherDate.toString(),
             OTHER_ADVERTISER,
             OTHER_MEMO,
@@ -418,7 +427,6 @@ class PartnerBookingApiSpecTest {
             "desiredStartDate",
             "requesterName",
             "createdAt",
-            "holdExpiresAt",
         )
         val HISTORY_NAMES = listOf("action", "reason", "holdExpiresAt", "actorType", "createdAt")
         val PRICE_AND_GRADE_NAMES = listOf("grade", "salesGrade", "unitPrice", "price")

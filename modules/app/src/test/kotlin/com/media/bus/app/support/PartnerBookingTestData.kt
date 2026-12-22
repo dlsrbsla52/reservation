@@ -7,12 +7,16 @@ import com.media.bus.iam.port.dto.booking.PartnerBookingCreateInfo
 import com.media.bus.iam.sales.entity.SalesAgencyEntity
 import com.media.bus.iam.sales.zone.entity.SalesZoneDistrictTable
 import com.media.bus.iam.sales.zone.entity.SalesZoneTable
+import com.media.bus.reservation.booking.entity.BookingApprovalGroupEntity
+import com.media.bus.reservation.booking.entity.PartnerBookingSettingEntity
+import com.media.bus.reservation.booking.entity.PartnerBookingSettingTable
 import com.media.bus.reservation.booking.entity.ReservationHistoryEntity
 import com.media.bus.reservation.booking.entity.ReservationHistoryTable
 import com.media.bus.reservation.booking.entity.enums.BookingAction
 import com.media.bus.reservation.booking.entity.enums.BookingActorType
 import com.media.bus.reservation.contract.entity.ContractTable
 import com.media.bus.reservation.contract.entity.enums.ContractStatus
+import com.media.bus.reservation.contracttarget.entity.ContractTargetEntity
 import com.media.bus.reservation.reservation.entity.ReservationEntity
 import com.media.bus.reservation.reservation.entity.ReservationTable
 import com.media.bus.reservation.reservation.entity.enums.BookingChannel
@@ -68,11 +72,27 @@ data class StopSpec(
     val hasArsNo: Boolean = true,
 )
 
-/** 신청 API를 거치지 않고 넣은 파트너 부킹 */
+/** 신청 API를 거치지 않고 넣은 파트너 부킹. approval은 가부킹 완료로 넣었을 때만 있다 */
 data class InsertedBooking(
     val id: UUID,
     val bookingGroupId: UUID,
-    val holdExpiresAt: OffsetDateTime,
+    val holdExpiresAt: OffsetDateTime?,
+    val approval: InsertedApproval?,
+)
+
+/** 직접 넣은 승인 그룹과 그 계약 대상 */
+data class InsertedApproval(
+    val groupId: UUID,
+    val contractTargetId: UUID,
+    val contractTargetName: String,
+)
+
+/** 계약 대상에 넣을 값. 파트너에게 보이면 안 되는 칸을 찾기 쉽게 겹치지 않는 값을 쓴다 */
+data class TargetSpec(
+    val name: String = "테스트대상-${UUID.randomUUID().toString().take(8)}",
+    val businessNo: String? = null,
+    val address: String? = null,
+    val memo: String? = null,
 )
 
 /** 저장된 부킹 한 줄 */
@@ -90,13 +110,28 @@ data class SavedBookingRow(
     val memo: String?,
 )
 
-/** 파트너 부킹 테스트의 테이블·역할·지역을 준비하고 판매 구역을 비운다. 구역은 같은 기간에 지역이 겹칠 수 없어 테스트마다 비운다 */
+/** 파트너 부킹 테스트의 테이블·역할·지역을 준비하고 판매 구역과 부킹 설정을 비운다. 구역은 같은 기간에 지역이 겹칠 수 없고, 설정이 없어야 기본(만료 없음)이다 */
 fun PartnerApiFixture.prepareBookingTables() {
     prepareTables()
     inTransaction {
         seedTestRegions()
         SalesZoneDistrictTable.deleteAll()
         SalesZoneTable.deleteAll()
+        PartnerBookingSettingTable.deleteAll()
+    }
+}
+
+/** 기본 유지 기간을 [days]일로 정한 채 [block]을 실행하고 끝나면 설정을 지운다 */
+fun <T> PartnerApiFixture.withDefaultHoldDays(days: Int, block: () -> T): T {
+    inTransaction {
+        PartnerBookingSettingTable.deleteAll()
+        PartnerBookingSettingEntity.create(days, null, OffsetDateTime.now(KOREA))
+    }
+
+    try {
+        return block()
+    } finally {
+        inTransaction { PartnerBookingSettingTable.deleteAll() }
     }
 }
 
@@ -116,7 +151,11 @@ fun saveStops(vararg specs: StopSpec): List<BookingStop> {
     return saved.map { it.second }
 }
 
-/** 신청 API를 거치지 않고 파트너 부킹과 신청 이력을 넣는다. 트랜잭션 안에서 부른다 */
+/** 계약 대상을 넣는다. 트랜잭션 안에서 부른다 */
+fun insertContractTarget(spec: TargetSpec = TargetSpec()): UUID =
+    ContractTargetEntity.create(spec.name, spec.businessNo, spec.address, spec.memo, UUID.randomUUID()).id.value
+
+/** 신청 API를 거치지 않고 부킹과 신청 이력을 넣는다. holdExpiresAt이 null이면 만료 없음, 가부킹 완료면 계약 대상과 승인 그룹도 넣는다. 트랜잭션 안에서 부른다 */
 fun insertPartnerBooking(
     agencyId: UUID,
     stop: BookingStop,
@@ -125,9 +164,10 @@ fun insertPartnerBooking(
     desiredStartDate: LocalDate = koreaToday().plusDays(30),
     advertiserName: String? = null,
     memo: String? = null,
+    holdExpiresAt: OffsetDateTime? = OffsetDateTime.now(KOREA).plusDays(7),
+    target: TargetSpec = TargetSpec(),
 ): InsertedBooking {
     val now = OffsetDateTime.now(KOREA)
-    val holdExpiresAt = now.plusDays(7)
     val groupId = UUID.randomUUID()
     val booking = ReservationEntity.create(
         memberId = requesterId,
@@ -155,12 +195,29 @@ fun insertPartnerBooking(
         holdExpiresAt,
     )
 
+    val approval = if (status == ReservationStatus.APPROVED) insertApproval(agencyId, desiredStartDate, target) else null
+    val savedHold = holdExpiresAt.takeIf { status.holdsSlot }
+
     if (status != ReservationStatus.PENDING) {
-        booking.changeStatus(status, holdExpiresAt, now)
-        booking.extendHold(holdExpiresAt, now)
+        ReservationTable.update({ ReservationTable.id eq booking.id.value }) {
+            it[ReservationTable.status] = status
+            it[ReservationTable.holdExpiresAt] = savedHold
+            it[approvalGroupId] = approval?.groupId
+        }
     }
 
-    return InsertedBooking(booking.id.value, groupId, holdExpiresAt)
+    return InsertedBooking(booking.id.value, groupId, savedHold, approval)
+}
+
+private fun insertApproval(
+    agencyId: UUID,
+    startDate: LocalDate,
+    target: TargetSpec,
+): InsertedApproval {
+    val targetId = insertContractTarget(target)
+    val group = BookingApprovalGroupEntity.create(agencyId, targetId, startDate, startDate.plusDays(89), UUID.randomUUID(), null, null)
+
+    return InsertedApproval(group.id.value, targetId, target.name)
 }
 
 /** 일반 회원 예약을 넣는다. 트랜잭션 안에서 부른다 */
@@ -179,21 +236,25 @@ fun insertMemberReservation(stop: BookingStop): UUID {
     ).id.value
 }
 
-/** 계약을 넣는다. 기간은 시작을 포함하고 끝을 포함하지 않는다. 트랜잭션 안에서 부른다 */
+/** 계약을 넣고 ID를 돌려준다. 기간은 시작을 포함하고 끝을 포함하지 않는다. 트랜잭션 안에서 부른다 */
 fun insertContract(
     stop: BookingStop,
     start: OffsetDateTime,
     end: OffsetDateTime,
     status: ContractStatus = ContractStatus.ACTIVE,
-) {
+    name: String = "테스트 계약",
+): UUID {
+    val contractId = UUID.randomUUID()
     ContractTable.insert {
-        it[id] = UUID.randomUUID()
+        it[id] = contractId
         it[stopId] = stop.pk
-        it[contractName] = "테스트 계약"
+        it[contractName] = name
         it[this.status] = status
         it[contractStartDate] = start
         it[contractEndDate] = end
     }
+
+    return contractId
 }
 
 /** 정류장 단가를 넣는다. 트랜잭션 안에서 부른다 */
