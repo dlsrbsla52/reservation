@@ -1,6 +1,8 @@
 package com.media.bus.iam.partner.dto
 
 import com.fasterxml.jackson.annotation.JsonProperty
+import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.result.type.CommonResult
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Digits
@@ -21,7 +23,12 @@ data class ApprovePartnerBookingsRequest(
     val bookingIds: List<UUID>,
     @field:Size(max = 500, message = "사유는 500자 이하로 입력해주세요.")
     val reason: String?,
-)
+) {
+
+    init {
+        rejectNullElements(bookingIds)
+    }
+}
 
 /** 확정과 미리 확인 요청. 같은 회사의 가부킹 완료만 함께 보낸다. 기간은 한국 날짜이고 양 끝을 포함한다. items에 없는 부킹은 자동으로 채운 값을 쓴다 */
 data class ConfirmPartnerBookingsRequest(
@@ -41,7 +48,12 @@ data class ConfirmPartnerBookingsRequest(
     @field:Valid
     @field:Size(max = 100, message = "항목은 100건 이하로 보내주세요.")
     val items: List<ConfirmPartnerBookingItem>?,
-)
+) {
+
+    init {
+        rejectNullElements(bookingIds, items)
+    }
+}
 
 /** 확정할 부킹 한 건에 사람이 넣는 값. 단가는 화면에서 사람이 바꾼 것만 보낸다 */
 data class ConfirmPartnerBookingItem(
@@ -80,7 +92,12 @@ data class UpdatePartnerBookingConfirmRequest(
     @field:Valid
     @field:Size(max = 100, message = "항목은 100건 이하로 보내주세요.")
     val items: List<UpdatePartnerBookingConfirmItem>?,
-)
+) {
+
+    init {
+        rejectNullElements(bookingIds, items)
+    }
+}
 
 /** 확정 정보 수정에서 바꿀 단가와 지역. 글자 칸은 받지 않는다 */
 data class UpdatePartnerBookingConfirmItem(
@@ -112,7 +129,12 @@ data class RevertPartnerBookingConfirmsRequest(
     @field:NotBlank(message = "사유를 입력해주세요.")
     @field:Size(max = 500, message = "사유는 500자 이하로 입력해주세요.")
     val reason: String,
-)
+) {
+
+    init {
+        rejectNullElements(bookingIds)
+    }
+}
 
 /** 부킹 반려 요청 */
 data class RejectPartnerBookingsRequest(
@@ -121,7 +143,12 @@ data class RejectPartnerBookingsRequest(
     @field:NotBlank(message = "사유를 입력해주세요.")
     @field:Size(max = 500, message = "사유는 500자 이하로 입력해주세요.")
     val reason: String,
-)
+) {
+
+    init {
+        rejectNullElements(bookingIds)
+    }
+}
 
 /** 가부킹 취소 요청 */
 data class CancelPartnerBookingApprovalsRequest(
@@ -130,7 +157,12 @@ data class CancelPartnerBookingApprovalsRequest(
     @field:NotBlank(message = "사유를 입력해주세요.")
     @field:Size(max = 500, message = "사유는 500자 이하로 입력해주세요.")
     val reason: String,
-)
+) {
+
+    init {
+        rejectNullElements(bookingIds)
+    }
+}
 
 /** 기한 변경 요청. noExpiry가 참이면 만료 없음이고 아니면 holdExpiresAt이 있어야 한다. 둘 다 있거나 둘 다 없으면 400이다 */
 data class ChangePartnerBookingHoldRequest(
@@ -138,7 +170,12 @@ data class ChangePartnerBookingHoldRequest(
     val bookingIds: List<UUID>,
     val noExpiry: Boolean?,
     val holdExpiresAt: OffsetDateTime?,
-)
+) {
+
+    init {
+        rejectNullElements(bookingIds)
+    }
+}
 
 /** 기본 유지 기간 변경 요청. noExpiry가 참이면 만료 없음이고 아니면 defaultHoldDays가 있어야 한다. 둘 다 있거나 둘 다 없으면 400이다 */
 data class UpdatePartnerBookingSettingRequest(
@@ -277,3 +314,8 @@ data class BookingConfirmResponse(
     val items: List<BookingConfirmItem>,
     val failures: List<BookingConfirmFailure>,
 )
+
+/** 요청 목록에 null 원소가 있으면 400이다. MVC의 Jackson은 목록 원소의 Kotlin nullability를 보지 않는다 */
+private fun rejectNullElements(vararg lists: List<*>?) {
+    if (lists.any { list -> list.orEmpty().any { it == null } }) throw BusinessException(CommonResult.VALIDATION_FAIL)
+}
