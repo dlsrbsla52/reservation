@@ -36,6 +36,6 @@ class CorsConfig(
 
     companion object {
 
-        val ADMIN_ONLY_PATTERNS = listOf("/api/v1/admin/**", "/api/v1/auth/admin/**")
+        val ADMIN_ONLY_PATTERNS = listOf("/api/v1/admin/**", "/api/v1/auth/admin/**", "/api/v1/partner/**")
     }
 }

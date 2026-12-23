@@ -1,0 +1,136 @@
+### 파트너 부킹 관리 — ADMIN_MASTER·ADMIN_DEVELOPER + MANAGE
+### 관리자 로그인은 계약.http 의 로그인 요청을 먼저 실행한다. 값은 모두 지어낸 더미다.
+### bookingId, contractTargetId는 목록·계약대상.http 응답에서 고른다.
+
+### 부킹 목록 (신청 최신순. status: PENDING|APPROVED|CONFIRMED|REJECTED|CANCELLED|EXPIRED, endedOnly: 확정 종료일이 지난 확정만)
+GET {{domain-gateway}}/api/v1/admin/reservation/partner-bookings?status=APPROVED&createdFrom=2030-01-01&createdTo=2030-12-31&page=0&size=20
+X-Site: admin
+
+### 부킹 상세 (이력에 처리한 사람 이름)
+GET {{domain-gateway}}/api/v1/admin/reservation/partner-bookings/{{bookingId}}
+X-Site: admin
+
+### 가부킹 승인 (건별. 사유는 비워도 된다)
+POST {{domain-gateway}}/api/v1/admin/reservation/partner-bookings/approve
+Content-Type: {{json}}
+X-Site: admin
+
+{
+    "bookingIds": ["{{bookingId}}"],
+    "reason": "더미 사유"
+}
+
+### 확정 미리 확인 (저장하지 않는다. items는 사람이 바꾼 단가·지역과 글자 칸만)
+POST {{domain-gateway}}/api/v1/admin/reservation/partner-bookings/confirm/check
+Content-Type: {{json}}
+X-Site: admin
+
+{
+    "bookingIds": ["{{bookingId}}"],
+    "contractTargetId": "{{contractTargetId}}",
+    "bookingDate": "2030-03-20",
+    "contractStartDate": "2030-04-01",
+    "contractEndDate": "2030-05-31",
+    "paymentType": "MONTHLY",
+    "items": [
+        { "bookingId": "{{bookingId}}", "creativeNote": "더미 시안" }
+    ]
+}
+
+### 확정 (모두 되거나 하나도 안 된다)
+POST {{domain-gateway}}/api/v1/admin/reservation/partner-bookings/confirm
+Content-Type: {{json}}
+X-Site: admin
+
+{
+    "bookingIds": ["{{bookingId}}"],
+    "contractTargetId": "{{contractTargetId}}",
+    "bookingDate": "2030-03-20",
+    "contractStartDate": "2030-04-01",
+    "contractEndDate": "2030-05-31",
+    "paymentType": "MONTHLY"
+}
+
+### 확정 정보 수정 (새 그룹으로 옮긴다. items는 단가·지역만)
+POST {{domain-gateway}}/api/v1/admin/reservation/partner-bookings/confirm/update
+Content-Type: {{json}}
+X-Site: admin
+
+{
+    "bookingIds": ["{{bookingId}}"],
+    "contractTargetId": "{{contractTargetId}}",
+    "bookingDate": "2030-03-20",
+    "contractStartDate": "2030-04-02",
+    "contractEndDate": "2030-06-01",
+    "paymentType": "LUMP_SUM",
+    "items": [
+        { "bookingId": "{{bookingId}}", "unitPrice": 100000 }
+    ]
+}
+
+### 확정 글자 칸 수정 (네 칸을 보낸 값으로 바꾸고 빠진 칸은 비운다)
+PUT {{domain-gateway}}/api/v1/admin/reservation/partner-bookings/{{bookingId}}/confirm-notes
+Content-Type: {{json}}
+X-Site: admin
+
+{
+    "creativeNote": "더미 시안",
+    "reportNote": "더미 보고",
+    "replacementNote": null,
+    "note": "더미 비고"
+}
+
+### 확정 되돌리기 (건별, 사유 필수. 가부킹 완료가 되고 정류장은 계속 잡혀 있다)
+POST {{domain-gateway}}/api/v1/admin/reservation/partner-bookings/confirm/revert
+Content-Type: {{json}}
+X-Site: admin
+
+{
+    "bookingIds": ["{{bookingId}}"],
+    "reason": "더미 사유"
+}
+
+### 반려 (건별, 사유 필수)
+POST {{domain-gateway}}/api/v1/admin/reservation/partner-bookings/reject
+Content-Type: {{json}}
+X-Site: admin
+
+{
+    "bookingIds": ["{{bookingId}}"],
+    "reason": "더미 사유"
+}
+
+### 가부킹 취소 (건별, 사유 필수. 정류장이 풀린다)
+POST {{domain-gateway}}/api/v1/admin/reservation/partner-bookings/cancel-approval
+Content-Type: {{json}}
+X-Site: admin
+
+{
+    "bookingIds": ["{{bookingId}}"],
+    "reason": "더미 사유"
+}
+
+### 기한 변경 (noExpiry true면 만료 없음, 아니면 holdExpiresAt)
+POST {{domain-gateway}}/api/v1/admin/reservation/partner-bookings/hold
+Content-Type: {{json}}
+X-Site: admin
+
+{
+    "bookingIds": ["{{bookingId}}"],
+    "noExpiry": false,
+    "holdExpiresAt": "2030-04-30T18:00:00+09:00"
+}
+
+### 부킹 설정 조회
+GET {{domain-gateway}}/api/v1/admin/reservation/partner-bookings/setting
+X-Site: admin
+
+### 부킹 설정 변경 (noExpiry true면 만료 없음, 아니면 defaultHoldDays 1~365)
+PUT {{domain-gateway}}/api/v1/admin/reservation/partner-bookings/setting
+Content-Type: {{json}}
+X-Site: admin
+
+{
+    "noExpiry": false,
+    "defaultHoldDays": 7
+}

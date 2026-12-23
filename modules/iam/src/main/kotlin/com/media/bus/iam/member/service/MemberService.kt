@@ -139,6 +139,7 @@ class MemberService(
             phoneNumber = member.phoneNumber,
             memberType = memberType,
             status = member.status,
+            passwordChangeRequired = member.passwordChangeRequired,
             businessNumber = member.businessNumber,
             createdAt = member.createdAt,
             updatedAt = member.updatedAt,

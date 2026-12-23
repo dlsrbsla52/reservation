@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<databaseChangeLog logicalFilePath="db/changelog/iam/V015__create_partner_account.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- V015: 파트너 로그인 계정. 파트너는 관리자 유형이 아닌 새 회원 유형(PARTNER)이고, 계정 하나는 회사(auth.sales_agency) 하나에만 속한다.
+       권한은 READ·WRITE만 준다. 관리자 API는 필터와 @Authorize가 따로 막는다. -->
+  <changeSet id="V015-1" author="bus">
+    <comment>역할 PARTNER와 권한 READ, WRITE</comment>
+    <insert tableName="role" schemaName="auth">
+      <column name="id" value="a0000000-0000-0000-0000-000000000006"/>
+      <column name="name" value="PARTNER"/>
+      <column name="display_name" value="파트너"/>
+    </insert>
+    <sql>
+      INSERT INTO auth.role_permission (id, role_id, permission_id)
+      SELECT '00000000-0000-0000-0001-000000000001', r.id, p.id
+        FROM auth.role r, auth.permission p
+       WHERE r.name = 'PARTNER' AND p.name = 'READ';
+      INSERT INTO auth.role_permission (id, role_id, permission_id)
+      SELECT '00000000-0000-0000-0001-000000000002', r.id, p.id
+        FROM auth.role r, auth.permission p
+       WHERE r.name = 'PARTNER' AND p.name = 'WRITE';
+    </sql>
+    <rollback>
+      <sql>
+        DELETE FROM auth.role_permission WHERE role_id = 'a0000000-0000-0000-0000-000000000006';
+        DELETE FROM auth.role WHERE id = 'a0000000-0000-0000-0000-000000000006';
+      </sql>
+    </rollback>
+  </changeSet>
+
+  <changeSet id="V015-2" author="bus">
+    <comment>파트너 회사와 로그인 계정 연결 테이블</comment>
+    <createTable schemaName="auth" tableName="sales_agency_member"
+                 remarks="파트너 회사와 로그인 계정의 연결. 계정 하나는 회사 하나에만 속한다">
+      <column name="id" type="uuid" remarks="PK (UUID v7)">
+        <constraints primaryKey="true" nullable="false"/>
+      </column>
+      <column name="agency_id" type="uuid" remarks="소속 회사(auth.sales_agency) ID">
+        <constraints nullable="false" foreignKeyName="fk_sales_agency_member_agency"
+                     referencedTableSchemaName="auth" referencedTableName="sales_agency" referencedColumnNames="id"/>
+      </column>
+      <column name="member_id" type="uuid" remarks="파트너 계정(auth.member) ID. 한 계정은 한 회사에만 연결된다">
+        <constraints nullable="false" unique="true" uniqueConstraintName="uq_sales_agency_member_member_id"
+                     foreignKeyName="fk_sales_agency_member_member"
+                     referencedTableSchemaName="auth" referencedTableName="member" referencedColumnNames="id"/>
+      </column>
+      <column name="created_by" type="uuid" remarks="계정을 등록한 관리자 회원 ID">
+        <constraints nullable="false"/>
+      </column>
+      <column name="created_at" type="timestamptz" defaultValueComputed="now()" remarks="연결 시각">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+    <createIndex schemaName="auth" tableName="sales_agency_member" indexName="idx_sales_agency_member_agency_id">
+      <column name="agency_id"/>
+    </createIndex>
+    <rollback>
+      <dropTable schemaName="auth" tableName="sales_agency_member"/>
+    </rollback>
+  </changeSet>
+
+  <changeSet id="V015-3" author="bus" dbms="postgresql">
+    <comment>감사 로그 행위 주체 유형 설명에 PARTNER 추가</comment>
+    <setColumnRemarks schemaName="audit" tableName="audit_log"
+                      columnName="actor_type" remarks="행위 주체 유형 (MEMBER, ADMIN, PARTNER, SYSTEM, ANONYMOUS)"/>
+    <rollback>
+      <setColumnRemarks schemaName="audit" tableName="audit_log"
+                        columnName="actor_type" remarks="행위 주체 유형 (MEMBER, ADMIN, SYSTEM, ANONYMOUS)"/>
+    </rollback>
+  </changeSet>
+
+</databaseChangeLog>

@@ -8,6 +8,7 @@ import com.media.bus.iam.auth.repository.RolePermissionRepository
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.iam.member.repository.MemberRepository
+import com.media.bus.iam.partner.repository.SalesAgencyMemberRepository
 import io.mockk.every
 import io.mockk.mockk
 import org.assertj.core.api.Assertions.assertThat
@@ -24,7 +25,8 @@ class MemberPrincipalServiceTest {
     private val memberRepository = mockk<MemberRepository>()
     private val roleResolutionService = mockk<RoleResolutionService>()
     private val rolePermissionRepository = mockk<RolePermissionRepository>()
-    private val service = MemberPrincipalService(memberRepository, roleResolutionService, rolePermissionRepository)
+    private val salesAgencyMemberRepository = mockk<SalesAgencyMemberRepository>()
+    private val service = MemberPrincipalService(memberRepository, roleResolutionService, rolePermissionRepository, salesAgencyMemberRepository)
 
     private val memberId = UUID.randomUUID()
 

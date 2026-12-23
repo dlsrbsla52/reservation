@@ -7,6 +7,7 @@ import com.media.bus.stop.dto.request.StopSearchCriteria
 import com.media.bus.stop.dto.response.BusStopResponse
 import com.media.bus.stop.dto.response.StopPriceResponse
 import com.media.bus.stop.entity.enums.StopType
+import com.media.bus.stop.grade.service.ManagedStopQueryService
 import com.media.bus.stop.map.dto.StopBoundsCriteria
 import com.media.bus.stop.map.service.StopMapQueryService
 import com.media.bus.stop.region.dto.RegionResponse
@@ -28,6 +29,7 @@ class IamStopAdminAdapter(
     private val stopMapQueryService: StopMapQueryService,
     private val stopRegisterService: StopRegisterService,
     private val regionService: RegionService,
+    private val managedStopQueryService: ManagedStopQueryService,
 ) : StopAdminPort {
 
     override fun getStopByPk(pk: UUID): List<StopInfo> = search(StopSearchCriteria.ByPk(setOf(pk)))
@@ -132,6 +134,36 @@ class IamStopAdminAdapter(
         if (codes.isEmpty()) return emptyList()
 
         return callProvider { regionService.findByCodes(codes).map(::toRegionInfo) }
+    }
+
+    override fun getBookableStopPage(
+        keyword: String?,
+        page: Int,
+        size: Int,
+    ): PageResult<BookableStopInfo> = callProvider {
+        managedStopQueryService.findBookablePage(keyword, page, size).map {
+            BookableStopInfo(it.stopId, it.standardStopId, it.arsNo, it.stopName)
+        }
+    }
+
+    override fun getManagedStopInfos(stopIds: Collection<UUID>): Map<UUID, ManagedStopInfo> {
+        if (stopIds.isEmpty()) return emptyMap()
+
+        return callProvider {
+            managedStopQueryService.findInfoByIds(stopIds).mapValues { (_, info) -> ManagedStopInfo(info.grade?.name, info.bookable) }
+        }
+    }
+
+    override fun getRegionChains(stopIds: Collection<UUID>): Map<UUID, List<String>> {
+        if (stopIds.isEmpty()) return emptyMap()
+
+        return callProvider { managedStopQueryService.findRegionChains(stopIds) }
+    }
+
+    override fun getRegionNames(stopIds: Collection<UUID>): Map<UUID, String> {
+        if (stopIds.isEmpty()) return emptyMap()
+
+        return callProvider { managedStopQueryService.findRegionNames(stopIds) }
     }
 
     private fun search(criteria: StopSearchCriteria): List<StopInfo> =

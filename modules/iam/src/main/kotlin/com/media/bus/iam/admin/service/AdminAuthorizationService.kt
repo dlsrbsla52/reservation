@@ -127,6 +127,10 @@ class AdminAuthorizationService(
         val existingMemberRole = memberRoleRepository.findByMemberId(memberId)
         val previousRoleName = existingMemberRole?.role?.name
 
+        if (newRole.name == PARTNER_ROLE || previousRoleName == PARTNER_ROLE) {
+            throw BusinessException(AuthResult.PARTNER_ROLE_NOT_ASSIGNABLE)
+        }
+
         if (existingMemberRole != null) {
             existingMemberRole.role = newRole
         } else {
@@ -142,5 +146,10 @@ class AdminAuthorizationService(
         )
 
         return previousRoleName
+    }
+
+    private companion object {
+
+        const val PARTNER_ROLE = "PARTNER"
     }
 }

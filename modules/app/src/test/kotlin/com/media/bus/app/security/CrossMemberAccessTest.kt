@@ -192,7 +192,7 @@ class CrossMemberAccessTest {
     }
 
     private fun saveContract(memberId: UUID?): UUID = inTransaction {
-        val stop = StopInfo(id = UUID.randomUUID(), stopId = "12345", stopName = "테스트 정류소")
+        val stop = StopInfo(id = UUID.randomUUID(), stopId = "12345", stopName = "테스트 정류소", arsNo = "01234", bookable = true)
         val start = OffsetDateTime.now()
         val request = CreateContractRequest(
             stopId = stop.id,

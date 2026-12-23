@@ -11,4 +11,5 @@ data class HoldProperties(
     val gateTtl: Duration = Duration.ofSeconds(5),
     val occupiedCacheTtl: Duration = Duration.ofSeconds(30),
     val expiryBatchSize: Int = 100,
+    val maxActivePerAgency: Int = 200,
 )

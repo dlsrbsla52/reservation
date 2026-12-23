@@ -2,7 +2,7 @@
 
 > 읽을 때: `modules/iam`의 `sales/` 패키지, 요율 판·판매자 유형 기간, 그 감사 기록을 고칠 때. 규칙 요약은 `modules/iam/AGENTS.md`.
 
-- 대행사는 회원 유형이 아니라 로그인 없는 조직 데이터(`auth.sales_agency`)다. 직원의 급여형·인센티브형은 권한과 따로 적용 기간 데이터(`auth.seller_type_period`)다.
+- 파트너(대행사)는 조직 데이터(`auth.sales_agency`)다. 로그인하는 직원 계정은 iam `AGENTS.md`의 "파트너 계정과 부킹"을 본다. 직원의 급여형·인센티브형은 권한과 따로 적용 기간 데이터(`auth.seller_type_period`)다.
 - 판매자 유형 기간은 활성 관리자 회원에게만 넣는다. 겹침은 DB 제외 제약이 아니라 **회원 행을 `FOR UPDATE`로 잠근 뒤 서비스가 검사한다**(btree_gist가 reservation 스키마에 있고 iam changelog가 먼저 돈다). 새 기간은 마지막 기간의 시작일보다 뒤에서 시작해야 하고, 끝나지 않은 이전 기간은 새 시작일 전날로 끝난다(그 기간 ID를 새 기간의 `closed_period_id`에 남긴다).
 - 잘못 넣은 기간은 **그 회원의 마지막 기간이고 시작일이 하한(아래) 이후일 때만** 취소한다(`DELETE .../seller/{memberId}/type/{periodId}`, 행 삭제). 같은 회원 행 잠금을 쓰고, 그 기간이 자동으로 끝냈던 이전 기간은 종료일을 다시 비운다. 감사는 `SELLER_TYPE_ADD`·`SELLER_TYPE_CANCEL`이다(아래 "감사 로그").
 - 요율표(`commission_rate_table`)·할증 자치구(`commission_premium_district_version`)·대행사 요율(`sales_agency_rate`)은 **쌓기만 하는 판**이다. 고치거나 지우지 않는다. 기준일의 판은 시작일이 기준일 이하인 것 중 가장 늦은 것이고, 같은 시작일이면 **등록 순번(`revision`)이 큰 판**이다(정정용). 순번은 등록을 직렬화한 뒤(요율표는 유형별·할증 자치구는 하나의 `pg_advisory_xact_lock`, 대행사 요율은 대행사 행 `FOR UPDATE`) 같은 시작일의 최대값 + 1로 매기고, 유니크 제약이 뒷받침한다. 앱 시계(`created_at`)나 UUID 순서로 판정하지 않는다.

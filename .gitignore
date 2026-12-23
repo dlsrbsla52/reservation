@@ -43,6 +43,11 @@ out/
 !.env.example
 HTTP/env/http-client.private.env.json
 
+### 업무 자료 (정류장 등급·판매 목록. 관리자 화면에서 올린다) ###
+*.xlsx
+*.xls
+*.tsv
+
 ### 서버 설정·배포 상태 (scripts/deploy.sh 가 고쳐 쓴다) ###
 deploy/server.env
 deploy/state.env

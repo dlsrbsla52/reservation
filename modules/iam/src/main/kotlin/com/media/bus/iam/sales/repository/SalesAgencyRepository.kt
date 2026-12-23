@@ -6,6 +6,7 @@ import com.media.bus.iam.sales.entity.enums.SalesAgencyStatus
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.neq
 import org.springframework.stereotype.Repository
 import java.util.*
@@ -26,6 +27,9 @@ class SalesAgencyRepository {
 
         return query.orderBy(SalesAgencyTable.name to SortOrder.ASC).toList()
     }
+
+    /** 대행사들을 한 번에 읽는다. 없는 것은 빠진다 */
+    fun findAllByIds(ids: Collection<UUID>): List<SalesAgencyEntity> = SalesAgencyEntity.find { SalesAgencyTable.id inList ids }.toList()
 
     /** 다른 대행사가 같은 이름을 쓰는지 확인한다 */
     fun existsByName(name: String, excludeId: UUID? = null): Boolean =

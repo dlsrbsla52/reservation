@@ -1,41 +1,32 @@
 package com.media.bus.app.security
 
+import com.media.bus.app.support.createAdminTestTables
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.app.web.logIn
 import com.media.bus.app.web.seedTestRegions
 import com.media.bus.app.web.siteHeader
 import com.media.bus.content.dto.InquiryCreateRequest
 import com.media.bus.content.entity.InquiryEntity
-import com.media.bus.content.entity.InquiryTable
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.iam.admin.entity.CommissionRateHistoryTable
-import com.media.bus.iam.admin.entity.ManagerCommissionTable
 import com.media.bus.iam.audit.entity.AuditLogTable
 import com.media.bus.iam.audit.entity.enumerated.AuditResult
 import com.media.bus.iam.auth.entity.*
 import com.media.bus.iam.member.entity.MemberEntity
-import com.media.bus.iam.member.entity.MemberTable
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.iam.sales.entity.*
 import com.media.bus.iam.sales.service.SalesCalendar
 import com.media.bus.reservation.contract.entity.*
-import com.media.bus.reservation.reservation.entity.ReservationConsultationTable
 import com.media.bus.reservation.reservation.entity.ReservationEntity
-import com.media.bus.reservation.reservation.entity.ReservationTable
 import com.media.bus.stop.dto.request.SimpleStopCreateRequest
 import com.media.bus.stop.entity.StopEntity
-import com.media.bus.stop.entity.StopPriceTable
-import com.media.bus.stop.entity.StopTable
 import com.media.bus.stop.entity.enums.StopType
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.jdbc.SchemaUtils
 import org.jetbrains.exposed.v1.jdbc.selectAll
-import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
@@ -88,15 +79,7 @@ class AdminAuditLogTest {
     @BeforeEach
     fun setUp() {
         memberId = inTransaction {
-            listOf("auth", "audit", "reservation", "stop", "content")
-                .forEach { TransactionManager.current().exec("CREATE SCHEMA IF NOT EXISTS $it") }
-            SchemaUtils.create(
-                MemberTable, RoleTable, PermissionTable, MemberRoleTable, RolePermissionTable, ManagerCommissionTable,
-                CommissionRateHistoryTable, AuditLogTable, ReservationTable, ReservationConsultationTable, ContractTable,
-                ContractDetailTable, StopTable, StopPriceTable, InquiryTable, ContractPricingPolicyTable,
-                ContractPricingPlanRuleTable, ContractPricingDiscountTierTable, SalesAgencyTable, SellerTypePeriodTable,
-                CommissionRateTableTable, CommissionPremiumDistrictVersionTable, CommissionPremiumDistrictTable, SalesAgencyRateTable,
-            )
+            createAdminTestTables()
             seedTestRegions()
             val member = MemberEntity.create(
                 loginId,

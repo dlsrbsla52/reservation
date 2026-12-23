@@ -27,6 +27,9 @@ data class MemberResponse(
     @param:Schema(name = "status", description = "회원 계정 상태", example = "ACTIVE")
     val status: MemberStatus,
 
+    @param:Schema(name = "passwordChangeRequired", description = "비밀번호를 바꿔야 다른 API를 쓸 수 있는지", example = "false")
+    val passwordChangeRequired: Boolean,
+
     @param:Schema(name = "businessNumber", description = "기업회원 사업자 등록번호", example = "123-45-67890")
     val businessNumber: String?,
 

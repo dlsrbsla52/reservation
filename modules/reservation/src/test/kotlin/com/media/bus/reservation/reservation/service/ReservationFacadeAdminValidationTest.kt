@@ -2,6 +2,7 @@ package com.media.bus.reservation.reservation.service
 
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.result.type.CommonResult
+import com.media.bus.reservation.booking.lock.BookingLockPreparer
 import com.media.bus.reservation.contract.entity.enums.PaymentCycle
 import com.media.bus.reservation.contract.entity.enums.PaymentMethod
 import com.media.bus.reservation.reservation.dto.request.CompleteToContractRequest
@@ -26,7 +27,8 @@ class ReservationFacadeAdminValidationTest {
     private val stopResolutionService = mockk<StopResolutionService>()
     private val reservationService = mockk<ReservationService>()
     private val stopHoldGate = mockk<StopHoldGate>(relaxUnitFun = true)
-    private val facade = ReservationFacade(stopResolutionService, reservationService, stopHoldGate)
+    private val facade =
+        ReservationFacade(stopResolutionService, reservationService, stopHoldGate, mockk<BookingLockPreparer>(relaxUnitFun = true))
 
     private fun completeRequest(
         contractName: String = "계약",

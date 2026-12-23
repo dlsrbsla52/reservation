@@ -42,8 +42,8 @@ enum class AuthResult(
     SITE_HEADER_REQUIRED("A0032", "요청한 사이트를 확인할 수 없습니다.", HttpStatus.FORBIDDEN),
     RATE_LIMITED("A0033", "요청이 너무 많습니다. 잠시 후 다시 시도해주세요.", HttpStatus.TOO_MANY_REQUESTS),
     PASSWORD_CHANGE_REQUIRED("A0034", "비밀번호를 먼저 변경해주세요.", HttpStatus.FORBIDDEN),
-    SALES_AGENCY_NOT_FOUND("A0035", "대행사를 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
-    SALES_AGENCY_NAME_DUPLICATED("A0036", "같은 이름의 대행사가 이미 있습니다.", HttpStatus.CONFLICT),
+    SALES_AGENCY_NOT_FOUND("A0035", "파트너를 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
+    SALES_AGENCY_NAME_DUPLICATED("A0036", "같은 이름의 파트너가 이미 있습니다.", HttpStatus.CONFLICT),
     SELLER_NOT_ACTIVE_ADMIN("A0037", "활성 상태인 관리자에게만 판매자 유형을 지정할 수 있습니다."),
     SELLER_TYPE_PERIOD_OVERLAP("A0038", "이미 등록된 판매자 유형 기간과 겹칩니다. 새 기간은 마지막 기간의 시작일 뒤에서 시작해야 합니다.", HttpStatus.CONFLICT),
     INVALID_EFFECTIVE_PERIOD("A0039", "적용 종료일은 시작일보다 앞설 수 없습니다."),
@@ -56,6 +56,17 @@ enum class AuthResult(
     SELLER_TYPE_PERIOD_IN_CLOSED_MONTH("A0046", "이번 달 1일(한국 날짜) 전에 시작한 판매자 유형 기간은 취소할 수 없습니다.", HttpStatus.CONFLICT),
     COMMISSION_POLICY_VERSIONS_EMPTY("A0047", "인센티브형 요율표, 급여형 요율표, 할증 자치구 목록 중 하나 이상을 보내주세요."),
     PREMIUM_DISTRICT_REGION_INVALID("A0048", "할증 자치구는 사용 중인 시군구 코드(5자리)와 그 상위 시도 코드(2자리)로 보내주세요."),
+    PARTNER_NOT_ALLOWED("A0049", "거래가 중지됐거나 파트너 회사에 연결되지 않은 계정입니다.", HttpStatus.FORBIDDEN),
+    PARTNER_ROLE_NOT_ASSIGNABLE("A0050", "파트너 역할은 파트너 계정 메뉴에서만 정할 수 있습니다."),
+    PARTNER_ACCOUNT_NOT_FOUND("A0051", "이 회사의 파트너 계정을 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
+    SALES_ZONE_NOT_FOUND("A0056", "판매 구역을 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
+    SALES_ZONE_DISTRICT_OVERLAP("A0058", "같은 기간에 다른 구역에 들어 있는 지역입니다.", HttpStatus.CONFLICT),
+    SALES_ZONE_AGENCY_MISMATCH("A0059", "파트너 구역에는 파트너 회사가 필요하고, 다른 구역에는 회사를 넣을 수 없습니다."),
+    SALES_ZONE_REGION_INVALID("A0060", "사용 중인 지역 코드가 아닙니다."),
+    SALES_ZONE_NAME_DUPLICATED("A0061", "같은 이름의 판매 구역이 이미 있습니다.", HttpStatus.CONFLICT),
+    SALES_ZONE_DISTRICT_NOT_FOUND("A0062", "구역에서 그 지역을 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
+    BOOKING_AGENCY_INACTIVE("A0063", "거래 중지된 회사의 부킹이라 승인할 수 없습니다.", HttpStatus.CONFLICT),
+    CANNOT_RESET_OWN_PASSWORD("A0064", "자기 자신의 비밀번호는 초기화할 수 없습니다. 비밀번호 변경을 이용해주세요."),
     ;
 
     override fun httpStatus(): HttpStatus = httpStatus

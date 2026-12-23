@@ -50,6 +50,8 @@ import org.springframework.web.util.ContentCachingResponseWrapper
  *   - `/api/v1/admin/contract` (응답에 매니저 아이디·이메일), `/api/v1/admin/reservation` (상담 메모)
  *   - `/api/v1/admin/sales` (판매자 검색어가 아이디·이메일·이름이다)
  *   - `/api/v1/content/inquiry`·`/api/v1/admin/content/inquiry` (온라인 문의)
+ *   - `/api/v1/partner` (파트너의 부킹 신청 — 광고주 이름과 메모가 오간다)
+ *   - `/api/v1/admin/stop/grade-tables`·`/api/v1/admin/stop/route-file` (등급표와 노선정류소 파일 줄)
  *
  * 실패 원인은 `ExceptionAdvisor`가 같은 `[req:...]`로 남기는 결과 코드로 찾는다.
  * (ACCESS 라인 자체는 항상 INFO로 남으므로, 토글과 무관하게 모든 요청의 진입/상태/지연은 추적된다.)
@@ -105,6 +107,9 @@ class AccessLoggingFilter : OncePerRequestFilter() {
             "/api/v1/admin/sales",
             "/api/v1/content/inquiry",
             "/api/v1/admin/content/inquiry",
+            "/api/v1/partner",
+            "/api/v1/admin/stop/grade-tables",
+            "/api/v1/admin/stop/route-file",
         )
 
         // 본문이 있을 수 있는 메서드만 요청 본문 캐싱 대상

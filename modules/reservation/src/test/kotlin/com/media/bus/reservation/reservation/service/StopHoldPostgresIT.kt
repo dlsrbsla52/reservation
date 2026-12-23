@@ -1,6 +1,9 @@
 package com.media.bus.reservation.reservation.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.reservation.booking.lock.BookingLockKey
+import com.media.bus.reservation.booking.lock.BookingLockPreparer
+import com.media.bus.reservation.booking.lock.BookingLockRepository
 import com.media.bus.reservation.contract.dto.request.CreateContractRequest
 import com.media.bus.reservation.contract.entity.ContractDetailTable
 import com.media.bus.reservation.contract.entity.ContractTable
@@ -24,11 +27,13 @@ import com.media.bus.reservation.reservation.hold.HoldProperties
 import com.media.bus.reservation.reservation.repository.ReservationConsultationRepository
 import com.media.bus.reservation.reservation.repository.ReservationRepository
 import com.media.bus.reservation.reservation.result.ReservationResult
+import com.media.bus.reservation.slot.StopSlot
 import liquibase.Liquibase
 import liquibase.database.DatabaseFactory
 import liquibase.database.jvm.JdbcConnection
 import liquibase.resource.ClassLoaderResourceAccessor
 import org.assertj.core.api.Assertions.assertThat
+import org.jetbrains.exposed.v1.core.DatabaseConfig
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -70,19 +75,30 @@ class StopHoldPostgresIT {
             Liquibase("db/changelog/reservation/db.changelog-master.xml", ClassLoaderResourceAccessor(), database).update("")
         }
 
-        db = Database.connect(url = url, driver = "org.postgresql.Driver", user = user, password = password)
-        contractService = ContractService(ContractRepository())
+        db = Database.connect(
+            url = url,
+            driver = "org.postgresql.Driver",
+            user = user,
+            password = password,
+            databaseConfig = DatabaseConfig { defaultMaxAttempts = 1 },
+        )
+        contractService = ContractService(ContractRepository(), BookingLockRepository())
         reservationService = reservationService(maxActivePerMember = 100)
     }
 
     private fun reservationService(maxActivePerMember: Int) = ReservationService(
-        reservationRepository = ReservationRepository(),
+        reservationRepository = ReservationRepository(BookingLockRepository()),
         consultationRepository = ReservationConsultationRepository(),
         contractService = contractService,
         holdProperties = HoldProperties(duration = holdDuration, maxActivePerMember = maxActivePerMember),
+        bookingLockRepository = BookingLockRepository(),
     )
 
-    private fun stop() = StopInfo(id = UUID.randomUUID(), stopId = "IT-STOP", stopName = "통합테스트 정류소")
+    private fun stop() = StopInfo(id = UUID.randomUUID(), stopId = "IT-STOP", stopName = "통합테스트 정류소", arsNo = "01234", bookable = true)
+        .also { prepareLocks(BookingLockKey.slot(it.id, StopSlot.DEFAULT_NO)) }
+
+    /** 서비스가 잠그는 잠금 행을 트랜잭션 밖에서 먼저 만든다 */
+    private fun prepareLocks(vararg keys: String) = transaction(db) { BookingLockPreparer(BookingLockRepository()).prepare(*keys) }
 
     private fun reservationRequest(stop: StopInfo) = CreateStopReservationRequest(
         stopId = setOf(stop.id),
@@ -107,8 +123,11 @@ class StopHoldPostgresIT {
         contractEndDate = OffsetDateTime.parse(end),
     )
 
-    private fun reserve(memberId: UUID, stop: StopInfo): UUID =
-        transaction(db) { reservationService.createReservation(memberId, stop, reservationRequest(stop)).id.value }
+    private fun reserve(memberId: UUID, stop: StopInfo): UUID {
+        prepareLocks(BookingLockKey.member(memberId))
+
+        return transaction(db) { reservationService.createReservation(memberId, stop, reservationRequest(stop)).id.value }
+    }
 
     private fun statusOf(reservationId: UUID): ReservationStatus =
         transaction(db) { ReservationEntity[reservationId].status }
@@ -198,6 +217,7 @@ class StopHoldPostgresIT {
 
         repeat(5) {
             val member = UUID.randomUUID()
+            prepareLocks(BookingLockKey.member(member))
             val results = race(
                 List(20) {
                     val stop = stop()
@@ -206,7 +226,7 @@ class StopHoldPostgresIT {
                 },
             )
 
-            val holding = transaction(db) { ReservationRepository().countHoldingByMember(member) }.toInt()
+            val holding = transaction(db) { ReservationRepository(BookingLockRepository()).countHoldingByMember(member) }.toInt()
             assertThat(holding).isBetween(1, limit).isEqualTo(results.count { it.isSuccess })
             assertThat(
                 results.failureCodes(),
@@ -217,9 +237,10 @@ class StopHoldPostgresIT {
     @Test
     fun `예약을 처리하는 동안 같은 회원만 거절하고 끝나면 풀린다`() {
         val member = UUID.randomUUID()
+        prepareLocks(BookingLockKey.member(member))
 
         val (self, other) = transaction(db) {
-            check(ReservationRepository().tryLockMember(member))
+            check(ReservationRepository(BookingLockRepository()).tryLockMember(member))
             race(listOf({ reserve(member, stop()) }, { reserve(UUID.randomUUID(), stop()) }))
         }
 

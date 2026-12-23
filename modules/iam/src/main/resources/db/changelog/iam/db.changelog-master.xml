@@ -32,4 +32,6 @@
   <include file="/db/changelog/iam/V012__clear_test_contract_commission_override.xml"/>
   <include file="/db/changelog/iam/V013__create_sales_agency_and_seller_type.xml"/>
   <include file="/db/changelog/iam/V014__create_commission_rate_tables.xml"/>
+  <include file="/db/changelog/iam/V015__create_partner_account.xml"/>
+  <include file="/db/changelog/iam/V016__create_sales_zone.xml"/>
 </databaseChangeLog>

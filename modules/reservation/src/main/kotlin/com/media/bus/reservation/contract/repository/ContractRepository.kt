@@ -5,10 +5,9 @@ import com.media.bus.reservation.contract.entity.ContractEntity
 import com.media.bus.reservation.contract.entity.ContractTable
 import com.media.bus.reservation.contract.entity.enums.ContractStatus
 import org.jetbrains.exposed.v1.core.*
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
-import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
 import org.springframework.stereotype.Repository
-import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.time.OffsetDateTime
 import java.util.*
@@ -61,13 +60,6 @@ class ContractRepository {
     fun findByIdForUpdate(id: UUID): ContractEntity? =
         ContractEntity.find { ContractTable.id eq id }.forUpdate().firstOrNull()
 
-    /** 같은 광고면의 계약이 동시에 저장되지 않게 트랜잭션이 끝날 때까지 잠근다. 잠그지 않으면 제외 제약을 검사하다 교착에 빠진다. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    fun lockSlot(stopId: UUID, slotNo: Short) {
-        val key = stopId.mostSignificantBits xor stopId.leastSignificantBits xor slotNo.toLong()
-        TransactionManager.current().exec("SELECT pg_advisory_xact_lock(?)", listOf(LongColumnType() to key)) { }
-    }
-
     /** 광고면에 `[start, end)` 기간과 겹치는 점유 계약(PENDING/ACTIVE)이 있는지 확인한다. */
     @Transactional(readOnly = true)
     fun existsOccupyingOverlap(
@@ -87,6 +79,22 @@ class ContractRepository {
             .limit(1)
             .any()
 
+    /** 정류장들에서 `[start, end)` 기간과 겹치는 점유 계약(PENDING/ACTIVE)을 모두 시작 일시 순으로 조회한다. */
+    @Transactional(readOnly = true)
+    fun findOccupyingOverlaps(
+        stopIds: Collection<UUID>,
+        start: OffsetDateTime,
+        end: OffsetDateTime,
+    ): List<ContractEntity> =
+        ContractEntity.find {
+            (ContractTable.stopId inList stopIds) and
+                (ContractTable.status inList ContractStatus.OCCUPYING) and
+                (ContractTable.contractStartDate less end) and
+                (ContractTable.contractEndDate greater start)
+        }
+            .orderBy(ContractTable.contractStartDate to SortOrder.ASC, ContractTable.id to SortOrder.ASC)
+            .toList()
+
     /** 특정 시점에 광고면을 점유 중인 계약이 있는지 확인한다. */
     @Transactional(readOnly = true)
     fun existsOccupyingAt(
@@ -104,6 +112,44 @@ class ContractRepository {
             }
             .limit(1)
             .any()
+
+    /** 종료 일시가 [after]보다 뒤인 점유 계약(PENDING/ACTIVE)이 있는 정류장. 아직 시작하지 않은 계약도 넣는다. */
+    @Transactional(readOnly = true)
+    fun findStopIdsOccupiedAfter(
+        stopIds: Collection<UUID>,
+        slotNo: Short,
+        after: OffsetDateTime,
+    ): Set<UUID> =
+        ContractTable.select(ContractTable.stopId)
+            .where {
+                (ContractTable.stopId inList stopIds) and
+                    (ContractTable.slotNo eq slotNo) and
+                    (ContractTable.status inList ContractStatus.OCCUPYING) and
+                    (ContractTable.contractEndDate greater after)
+            }
+            .withDistinct()
+            .map { it[ContractTable.stopId] }
+            .toSet()
+
+    /** `[start, end)`와 겹치는 점유 계약(PENDING/ACTIVE)이 있는 정류장. 아직 시작하지 않은 계약도 넣는다. */
+    @Transactional(readOnly = true)
+    fun findStopIdsOccupiedDuring(
+        stopIds: Collection<UUID>,
+        slotNo: Short,
+        start: OffsetDateTime,
+        end: OffsetDateTime,
+    ): Set<UUID> =
+        ContractTable.select(ContractTable.stopId)
+            .where {
+                (ContractTable.stopId inList stopIds) and
+                    (ContractTable.slotNo eq slotNo) and
+                    (ContractTable.status inList ContractStatus.OCCUPYING) and
+                    (ContractTable.contractStartDate less end) and
+                    (ContractTable.contractEndDate greater start)
+            }
+            .withDistinct()
+            .map { it[ContractTable.stopId] }
+            .toSet()
 
     /** 본인 소유 계약만 조회. 다른 회원 계약이면 null 을 반환하여 인가 검증에 사용한다. */
     @Transactional(readOnly = true)

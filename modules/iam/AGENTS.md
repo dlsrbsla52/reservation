@@ -22,10 +22,10 @@ Base package: `com.media.bus.iam`
 - **세션 ID를 밖으로 내보내지 않는다.** 세션 ID만 알면 그 회원으로 로그인된다. 응답·URL·로그·감사 로그에는 `LoginSession.displayId`를 쓴다.
 - 세션에는 JSON 문자열만 담는다(`LoginSession.toAttributes`). 비밀번호·이메일·아이디 같은 개인정보는 담지 않는다.
 - 유지 시간은 `auth.session`(application.yml)이 정한다: 일반 7일(최대 30일), 관리자 30분(최대 12시간). 최대 시간은 로그인할 때 세션에 적어 두고 `findMember`가 확인한다.
-- **로그인을 바로 끊어야 하는 기능은 `LoginSessionService.endAll(memberId)`를 부른다.** 탈퇴·정지·비활성화·비밀번호 변경·역할 변경이 부르고 있다. 빠뜨려도 5분(`recheck-interval`)마다 DB의 상태·역할·권한을 다시 확인해 끊지만, 그동안은 계속 쓸 수 있다.
+- **로그인을 바로 끊어야 하는 기능은 `LoginSessionService.endAll(memberId)`를 부른다.** 탈퇴·정지·비활성화·비밀번호 변경·비밀번호 초기화·역할 변경이 부르고 있다. 빠뜨려도 5분(`recheck-interval`)마다 DB의 상태·역할·권한을 다시 확인해 끊지만, 그동안은 계속 쓸 수 있다.
 - 역할의 권한 목록을 바꾸면(회원이 아니라 역할 전체) 최대 5분 늦게 반영된다.
 - 관리자 계정은 일반 로그인(`/api/v1/auth/login`)과 재활성화를 쓸 수 없다(403 `A0019`). 관리자 로그인은 관리자 계정만 받는다(403 `A0020`).
-- 최고 관리자가 만든 계정은 비밀번호를 바꾸기 전까지 비밀번호 변경·로그아웃·내 정보 말고는 403 `A0034`다(`auth.member.password_change_required`, `ApiPathPolicy.isAllowedBeforePasswordChange`).
+- 최고 관리자가 만든 계정과 비밀번호를 초기화한 회원(`POST /api/v1/admin/members/{memberId}/temporary-password`, 일반 회원 포함)은 비밀번호를 바꾸기 전까지 비밀번호 변경·로그아웃·내 정보 말고는 403 `A0034`다(`auth.member.password_change_required`, `ApiPathPolicy.isAllowedBeforePasswordChange`).
 - 로그인이 필요하거나 끝났으면 401 `A0031`이다. 프런트는 **이 코드일 때만** 로그아웃한다. 비밀번호 불일치 같은 다른 401에 이 코드를 쓰지 않는다.
 - `/api/v1/admin` 하위 컨트롤러는 `@Authorize`가 필수다. `AdminControllerAuthorizeCoverageTest`가 누락을 막는다.
 
@@ -33,9 +33,17 @@ Base package: `com.media.bus.iam`
 
 상세(기간 겹침 검사, 판 고르기, 시작일 하한, 묶음 등록, 할증 자치구 검증, 감사 형식, PostgreSQL 검증)는 `docs/agents/iam-sales-commission.md`. 이 영역을 고치기 전에 읽는다.
 
-- 대행사는 회원 유형이 아니라 로그인 없는 조직 데이터(`auth.sales_agency`)다. 직원의 급여형·인센티브형은 권한과 따로 적용 기간 데이터(`auth.seller_type_period`)다.
+- 파트너(대행사)는 조직 데이터 `auth.sales_agency`이고, 로그인하는 직원은 `PARTNER` 회원 유형으로 회사 하나에 속한다(아래 "파트너 계정"). 직원의 급여형·인센티브형은 권한과 따로 적용 기간 데이터(`auth.seller_type_period`)다.
 - 요율표·할증 자치구·대행사 요율은 **쌓기만 하는 판**이다. 고치거나 지우지 않는다.
 - 요율 값, 대행사 이름, 할증 자치구는 관리자가 넣는다. 코드·시드·테스트·`.http`에 실제 값을 넣지 않는다(테스트는 더미 요율).
+
+## 파트너 계정과 부킹 (`partner/` 패키지)
+
+- 파트너 계정은 관리자 화면에서만 만든다(회원가입·역할 설정에 `PARTNER`가 나오지 않는다). 관리자 사이트로 로그인하고 `/api/v1/partner/**`와 인증·내 정보 경로만 쓸 수 있다. 그 밖의 관리자 경로는 403이다.
+- **회사는 로그인한 회원에서만 정한다.** 요청의 회사 ID를 믿지 않는다. 다른 회사의 부킹은 404(`R0017`)이고 현황판에는 "부킹됨"으로만 나온다.
+- 회사를 거래 중지하거나 계정을 정지하면 로그인을 바로 끊는다. 거래 중지 회사의 직원은 로그인과 신청이 막히고(`A0049`), 그 회사 부킹은 승인·확정할 수 없다(`A0063`).
+- 부킹 관리·계약 대상·등급별 단가·기존 판매분 API는 `ADMIN_MASTER`·`ADMIN_DEVELOPER` + `MANAGE`만 쓴다.
+- 판매 구역은 부킹을 막지 않는다(파트너는 전 지역을 판다). 구역 데이터는 요율 기준이다.
 
 ## 감사 로그
 

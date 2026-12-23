@@ -33,6 +33,14 @@ enum class StopResult(
     BULK_REGISTER_ALL_REJECTED("S0020", "공공 API의 정류소 행이 모두 형식 검사에서 거부돼 일괄 등록에 실패했습니다.", HttpStatus.INTERNAL_SERVER_ERROR),
     REGION_NOT_FOUND("S0021", "지역을 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
     INVALID_REGION_CODE("S0022", "지역 코드는 시도 2자리 또는 시군구 5자리 숫자여야 합니다. parentCode는 시도 2자리입니다."),
+    GRADE_TABLE_NOT_FOUND("S0023", "등급표를 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
+    GRADE_TABLE_NOT_DRAFT("S0024", "준비 중인 등급표만 바꾸거나 지울 수 있습니다.", HttpStatus.CONFLICT),
+    GRADE_TABLE_NOT_ACTIVATABLE("S0025", "적용할 수 없는 등급표입니다. 확인 결과의 오류를 먼저 고쳐주세요.", HttpStatus.CONFLICT),
+    INVALID_IMPORT_ROW_COUNT("S0026", "한 번에 1줄 이상 1,000줄 이하로 보내주세요."),
+    ROUTE_FILE_IMPORT_CONFLICT("S0027", "다른 요청과 겹쳤습니다. 다시 올려 주세요.", HttpStatus.CONFLICT),
+    GRADE_PRICE_DUPLICATED("S0028", "같은 등급과 적용 시작일의 단가가 이미 있습니다.", HttpStatus.CONFLICT),
+    GRADE_PRICE_ALREADY_STARTED("S0029", "이미 적용을 시작한 단가는 지울 수 없습니다.", HttpStatus.CONFLICT),
+    GRADE_PRICE_NOT_FOUND("S0030", "등급별 단가를 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
     ;
 
     override fun httpStatus(): HttpStatus = httpStatus

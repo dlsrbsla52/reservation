@@ -18,6 +18,7 @@ import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.iam.member.repository.MemberRepository
+import com.media.bus.iam.support.flushNewMember
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -51,6 +52,7 @@ class AdminMemberService(
             phoneNumber = request.phoneNumber,
             memberName = request.memberName,
         )
+        flushNewMember()
 
         val role = roleRepository.findByName(request.memberType.name)
             ?: throw ServiceException(AuthResult.ROLE_NOT_FOUND)
@@ -112,6 +114,24 @@ class AdminMemberService(
         loginSessionService.endAll(targetMemberId)
 
         log.info("[AdminMemberService.forceLogout] 강제 로그아웃 완료. targetMemberId={}", targetMemberId)
+    }
+
+    /** 임시 비밀번호로 바꾸고 다음 로그인 때 변경을 강제한다. 정지 상태는 그대로 둔다 */
+    @Transactional
+    fun resetPassword(
+        requesterId: UUID,
+        targetMemberId: UUID,
+        encodedPassword: String,
+    ) {
+        if (requesterId == targetMemberId) throw BusinessException(AuthResult.CANNOT_RESET_OWN_PASSWORD)
+
+        val member = memberRepository.findById(targetMemberId) ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
+
+        if (member.status == MemberStatus.WITHDRAWN) throw BusinessException(AuthResult.MEMBER_NOT_ACTIVE)
+
+        member.reissuePassword(encodedPassword)
+
+        log.info("[AdminMemberService.resetPassword] 비밀번호 초기화 완료. targetMemberId={}", targetMemberId)
     }
 
     /** 회원 계정을 정지한다. 최고 관리자도 다른 최고 관리자가 정지할 수 있다. */

@@ -41,4 +41,10 @@
   <!-- V008: 시도·시군구 지역 기준 테이블과 법정동코드 시드 -->
   <include file="/db/changelog/stop/V008_region.xml"/>
 
+  <!-- V009: 관리 대상 정류장과 등급표(grade_table, stop_grade) -->
+  <include file="/db/changelog/stop/V009_managed_stop_and_grade.xml"/>
+
+  <!-- V010: 등급별 월 단가(grade_price) -->
+  <include file="/db/changelog/stop/V010_grade_price.xml"/>
+
 </databaseChangeLog>
