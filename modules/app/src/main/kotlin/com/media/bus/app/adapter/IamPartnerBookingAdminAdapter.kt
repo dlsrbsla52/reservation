@@ -113,12 +113,13 @@ class IamPartnerBookingAdminAdapter(
         bookingId: UUID,
         notes: BookingConfirmNotesInfo,
     ): BookingConfirmNotesChangeInfo = callProvider {
-        val change = partnerBookingFacade.updateConfirmNotes(
+        val updated = partnerBookingFacade.changeConfirmNotes(
             adminId,
             bookingId,
             ConfirmNotes(notes.creativeNote, notes.reportNote, notes.replacementNote, notes.note),
         )
-        BookingConfirmNotesChangeInfo(change.bookingId, change.groupId, change.changedFields)
+        val change = updated.change
+        BookingConfirmNotesChangeInfo(change.bookingId, change.groupId, change.changedFields, updated.confirmation.toConfirmationInfo())
     }
 
     override fun reject(

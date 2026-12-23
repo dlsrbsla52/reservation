@@ -54,7 +54,7 @@ interface PartnerBookingAdminPort {
         reason: String,
     ): AdminValueChange
 
-    /** 확정 줄의 글자 칸 넷을 바꾼다(null이면 비운다). 확정이 아니면 400(R0006), 회원 예약이거나 없으면 404(R0017). */
+    /** 확정 줄의 글자 칸 넷을 바꾸고(null이면 비운다) 고친 뒤의 확정 정보를 함께 돌려준다. 확정이 아니면 400(R0006), 회원 예약이거나 없으면 404(R0017). */
     fun updateConfirmNotes(
         adminId: UUID,
         bookingId: UUID,

@@ -155,6 +155,12 @@ data class ConfirmNotesChange(
     val changedFields: List<String>,
 )
 
+/** 글자 칸 수정의 결과와 고친 뒤의 확정 정보. 같은 트랜잭션에서 읽어, 응답 전에 다른 관리자가 되돌려도 고친 값을 준다 */
+data class ConfirmNotesUpdate(
+    val change: ConfirmNotesChange,
+    val confirmation: BookingConfirmationView,
+)
+
 /** 직원이 마지막 신청에 쓴 담당자 */
 data class BookingContactView(
     val contactName: String,

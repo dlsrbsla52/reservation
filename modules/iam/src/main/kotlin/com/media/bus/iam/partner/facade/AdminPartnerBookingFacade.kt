@@ -1,7 +1,6 @@
 package com.media.bus.iam.partner.facade
 
 import com.media.bus.common.exceptions.BusinessException
-import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.common.result.Result
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.common.web.wrapper.PageResult
@@ -198,7 +197,7 @@ class AdminPartnerBookingFacade(
     ): BookingProcessResponse =
         processEach(adminId, AuditAction.PARTNER_BOOKING_CONFIRM_REVERT, bookingIds) { bookingPort.revertConfirm(adminId, it, reason) }
 
-    /** 글자 칸 넷을 바꾸고 바뀐 칸 이름만 감사 로그에 남긴다 */
+    /** 글자 칸 넷을 바꾸고 바뀐 칸 이름만 감사 로그에 남긴다. 응답은 reservation이 고친 직후 읽은 확정 정보라, 그사이 되돌려져도 고친 값을 준다 */
     fun updateConfirmNotes(
         adminId: UUID,
         bookingId: UUID,
@@ -218,14 +217,7 @@ class AdminPartnerBookingFacade(
             )
         }
 
-        val confirmation = bookingPort.findBooking(bookingId).booking.confirmation
-
-        if (confirmation == null) {
-            log.error("[AdminPartnerBookingFacade] 글자 칸을 고친 뒤 확정 정보가 없음: bookingId={}, groupId={}", bookingId, change.groupId)
-            throw ServiceException(CommonResult.ERROR)
-        }
-
-        return toAdminConfirmation(confirmation)
+        return toAdminConfirmation(change.confirmation)
     }
 
     fun reject(
