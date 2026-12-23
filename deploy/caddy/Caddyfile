@@ -1,0 +1,21 @@
+# 블루그린 앞단. 어느 앱으로 보낼지는 upstream.caddy(한 줄: to app-<색>:8080)에 있고 scripts/deploy.sh 가 바꾼 뒤 reload 한다.
+# 이 파일을 바꾸면 바로 scripts/dc exec caddy caddy reload --config /etc/caddy/Caddyfile 를 실행한다.
+# reload 없이 두다가 Caddy 가 재시작(재부팅 등)되면 그때 설정 오류가 드러나 전체가 멈춘다.
+{
+	servers {
+		# CloudFront 가 붙는 대역만 믿는다. 그 대역에서 온 X-Forwarded-For 의 오른쪽부터 믿지 않는 첫 주소를 방문자로 본다.
+		trusted_proxies static {$CADDY_TRUSTED_PROXIES}
+		trusted_proxies_strict
+	}
+}
+
+# CloudFront VPC 원본이 HTTP 로 들어온다(인증서 불필요)
+:80 {
+	reverse_proxy {
+		import /etc/caddy/upstream.caddy
+		# 앱이 재시작되는 동안(힙 부족 → 덤프 → 재기동 약 10~12초) 연결 실패를 이만큼 다시 시도한다
+		lb_try_duration 15s
+		# 방문자 IP 하나만 넘긴다. 이렇게 하지 않으면 Caddy 가 CloudFront IP 를 끝에 붙이고, 앱은 그 값을 방문자로 본다.
+		header_up X-Forwarded-For {client_ip}
+	}
+}

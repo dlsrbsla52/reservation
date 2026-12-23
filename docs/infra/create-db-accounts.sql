@@ -1,4 +1,5 @@
 -- 운영 DB 계정을 나눈다. 앱을 처음 띄우기 전, 빈 DB에서 DB 관리자 계정으로 한 번만 실행한다.
+-- 단일 서버 운영에서는 scripts/deploy.sh --init 이 대신 실행한다.
 -- 이미 이 스크립트를 실행한 DB에 모듈 스키마가 늘면 스크립트 전체를 다시 돌리지 않는다(CREATE ROLE에서 멈춘다).
 -- 새 모듈을 배포하기 전에 그 스키마의 CREATE SCHEMA·GRANT USAGE·ALTER DEFAULT PRIVILEGES 세 줄만 DB 관리자 계정으로 따로 실행한다.
 -- 배포가 먼저 돼 Liquibase가 스키마·테이블을 만들었으면 CREATE SCHEMA는 빼고, 이미 있는 테이블은

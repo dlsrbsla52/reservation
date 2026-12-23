@@ -1,8 +1,12 @@
-# EC2 같은 단일 서버 배포용 compose (모듈러 모놀리스).
-# DB/Valkey 는 Docker 내부망에 두고, app 의 8080 도 서버 자신에게만 연다(외부는 HTTPS 리버스 프록시를 거친다).
-# Actuator(8081)는 컨테이너 안 루프백에만 열려 있어 healthcheck 만 쓴다.
+# EC2 단일 서버 운영용 compose (모듈러 모놀리스, 블루그린 배포).
+# CloudFront(VPC 원본) → caddy(80) → app-blue 또는 app-green(8080). 어느 쪽으로 보낼지는 deploy/caddy/upstream.caddy 가 정한다.
+# 배포·롤백은 scripts/deploy.sh, 그 밖의 compose 명령은 scripts/dc 로만 한다(비밀값을 Secrets Manager 에서 읽어 넘겨 준다).
+# 앱 비밀값은 앱이 prod 프로필로 Secrets Manager bus/prod 에서 직접 읽는다. 서버에 .env 를 두지 않는다.
+# 로컬 개발은 docker-compose-local.yml 을 쓴다.
 #
-# 볼륨 이름(postgres_data, valkey_data)과 compose 프로젝트 이름은 바꾸지 않는다 — 바꾸면 새 빈 볼륨이 생긴다.
+# 프로젝트 이름(name)과 볼륨 이름은 바꾸지 않는다 — 바꾸면 새 빈 볼륨이 생긴다.
+# networks 도 첫 배포 뒤에는 바꾸지 않는다 — 바꾸면 compose 가 네트워크를 다시 만들며 붙은 컨테이너를 멈춘다.
+name: reservation
 
 x-logging: &default-logging
   driver: json-file
@@ -10,37 +14,91 @@ x-logging: &default-logging
     max-size: "50m"
     max-file: "5"
 
+x-app: &app
+  # ARM64 전용 이미지(Dockerfile 참고). 서버에서 빌드하지 않고 scripts/deploy.sh 가 ECR 에서 받아 bus-app:<태그> 로 둔다.
+  platform: linux/arm64
+  pull_policy: never  # docker compose pull 이 bus-app 을 Docker Hub 에서 찾지 않게 한다
+  restart: unless-stopped
+  # SIGTERM 뒤 이만큼 기다렸다가 강제 종료한다. Spring Boot 는 처리 중인 요청을 최대 30초 기다리므로(graceful 기본값) 그보다 길게 둔다.
+  stop_grace_period: 40s
+  logging: *default-logging
+  # 힙 상한은 mem_limit 과 -Xmx 를 함께 줘야 보장된다. 전환하는 몇 초 동안은 두 앱이 함께 떠 있다.
+  # memswap_limit: 호스트에 스왑이 있어도 컨테이너가 스왑을 쓰며 느려진 채 살아 있지 않게 한다(스왑이 없으면 영향 없음).
+  mem_limit: 1g
+  memswap_limit: 1g
+  # 주의: 서비스에서 environment 를 다시 쓰면 이 맵 전체가 대체된다(YAML 병합은 얕다).
+  environment:
+    # 비밀값(DB_USERNAME·DB_PASSWORD·DB_OWNER_*·REDIS_PASSWORD·CORS_*·*_STORAGE_*·SEOUL_API_KEY)은 여기 적지 않는다.
+    # 환경변수가 Secrets Manager 값보다 우선하므로, 여기 적으면 bus/prod 값을 덮는다.
+    SPRING_PROFILES_ACTIVE: prod
+    TZ: Asia/Seoul
+    # 메타스페이스·직접 메모리가 새면 커널 OOM kill(덤프 없음) 대신 JVM 오류로 드러나게 상한을 둔다.
+    # -Xmx 를 바꾸면 Dockerfile 의 AOT 학습 줄도 같이 바꾼다.
+    JAVA_TOOL_OPTIONS: "-Duser.timezone=Asia/Seoul -Xmx640m -XX:MaxMetaspaceSize=256m -XX:MaxDirectMemorySize=128m"
+    MALLOC_ARENA_MAX: "2"
+    # compose 안의 주소는 compose 가 정한다(비밀이 아니다)
+    DB_HOST: database
+    DB_PORT: "5432"
+    DB_NAME: bus
+    REDIS_HOST: valkey
+    REDIS_PORT: "6379"
+    # X-Forwarded-For 를 믿을 프록시. 앱 앞은 항상 caddy 이므로 caddy 의 고정 IP(아래 networks) 하나만 믿는다.
+    # 보간하지 않는다 — 다른 곳(.env, Secrets Manager)의 값으로 덮이면 모든 방문자가 한 IP 로 세어진다.
+    TRUSTED_PROXIES: 172\.30\.0\.10
+    # 블루그린: 옛 버전이 요청을 받는 중에 마이그레이션이 돈다. 마이그레이션 연결에만 잠금 대기 상한(3초)을 둔다.
+    # 넘기면 그 changeset 만 롤백되고 새 버전이 뜨지 않으며 옛 버전은 계속 응답한다. 계정은 prod 프로필의 bus_owner.
+    SPRING_LIQUIBASE_URL: "jdbc:postgresql://database:5432/bus?logServerErrorDetail=false&options=-c%20lock_timeout%3D3s"
+    # 강제 종료로 Liquibase 잠금이 남았을 때 5분이 아니라 1분 안에 실패해 원인이 로그에 드러나게 한다
+    LIQUIBASE_CHANGELOG_LOCK_WAIT_TIME_IN_MINUTES: "1"
+  # restart: unless-stopped 는 프로세스 종료에만 반응한다. unhealthy 여도 프로세스가 살아 있으면 재시작하지 않으므로
+  # 응답 불능은 외부 감시·알림으로 대응한다.
+  # start_interval: start_period 동안만 1초마다 검사해 기동 직후 healthy 로 바뀌게 한다(이후는 interval). Docker Engine 25 이상.
+  healthcheck:
+    test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8081/actuator/health || exit 1"]
+    interval: 15s
+    timeout: 5s
+    retries: 5
+    start_period: 60s
+    start_interval: 1s
+  depends_on:
+    database:
+      condition: service_healthy
+    valkey:
+      condition: service_healthy
+
 services:
   database:
     image: postgres:18.3
-    container_name: msa-postgres
     restart: unless-stopped
     environment:
-      TZ: ${TZ:-Asia/Seoul}
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?루트 .env에 POSTGRES_PASSWORD를 설정하세요}
-      POSTGRES_DB: ${POSTGRES_DB:-default}
+      TZ: Asia/Seoul
+      POSTGRES_USER: postgres
+      POSTGRES_DB: bus
+      # 빈 볼륨을 처음 초기화할 때만 쓰인다. scripts/deploy.sh --init 이 무작위 값을 만들어 한 번 넘기고 저장하지 않는다.
+      # 관리 작업은 컨테이너 안 접속(scripts/dc exec database psql -U postgres -d bus, 로컬 소켓은 비밀번호 없음)으로 한다.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
       POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --lc-collate=C --lc-ctype=C"
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d bus"]
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 30s
+      start_interval: 1s
     logging: *default-logging
 
   valkey:
     image: valkey/valkey:8.1.6
-    container_name: msa-valkey
     restart: unless-stopped
     environment:
-      TZ: ${TZ:-Asia/Seoul}
+      TZ: Asia/Seoul
       # healthcheck 의 valkey-cli 가 쓰는 비밀번호
-      REDISCLI_AUTH: ${REDIS_PASSWORD:?루트 .env에 REDIS_PASSWORD를 설정하세요}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?scripts/dc 로 실행한다(bus/prod 의 REDIS_PASSWORD 를 넘겨 준다)}
     # 로그인 세션이 들어 있어 이 데이터를 읽으면 남의 로그인을 쓸 수 있다. 비밀번호 없이는 기동하지 않는다.
     # notify-keyspace-events: 만료된 세션을 정리하려면 필요하다. 앱도 기동할 때 켜지만 Valkey 만 재시작하면 풀리므로 여기에 고정한다.
-    command: ["valkey-server", "--appendonly", "yes", "--notify-keyspace-events", "Egx", "--requirepass", "${REDIS_PASSWORD:?루트 .env에 REDIS_PASSWORD를 설정하세요}"]
+    command: ["valkey-server", "--appendonly", "yes", "--notify-keyspace-events", "Egx", "--requirepass", "${REDIS_PASSWORD:?scripts/dc 로 실행한다}"]
     volumes:
       - valkey_data:/data
     healthcheck:
@@ -48,79 +106,57 @@ services:
       interval: 10s
       timeout: 3s
       retries: 10
+      start_period: 30s
+      start_interval: 1s
     logging: *default-logging
 
-  app:
-    # ARM64 전용 이미지(Dockerfile 참고). x86 호스트에서도 arm64로 빌드·실행하도록 고정한다.
-    platform: linux/arm64
-    # 버전 태그로 이미지를 남겨 롤백할 수 있게 한다. 서버에서 빌드하는 동안은 build 와 함께 둔다.
-    #   배포:  APP_TAG=$(git rev-parse --short HEAD) docker compose up -d --build --no-deps app
-    #   롤백:  APP_TAG=<이전 태그> docker compose up -d --no-deps app   ← --build 를 붙이면 현재 코드가 이전 태그로 빌드되므로 절대 붙이지 않는다
-    # APP_TAG 를 생략하면 latest 로 동작해 기존 명령(docker compose up -d --build --no-deps app)도 그대로 쓸 수 있다.
-    # 나중에 CI가 이미지를 만들면 build 블록을 빼고 APP_TAG 만 넘긴다.
-    image: bus-app:${APP_TAG:-latest}
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: bus-app
+  # 블루그린: 평소에는 한쪽만 떠 있다. 배포할 때 쉬던 쪽을 새 버전으로 띄우고, healthy 가 되면 Caddy 를 그쪽으로 돌린 뒤 나머지를 내린다.
+  # 태그는 deploy/state.env 의 BLUE_TAG·GREEN_TAG 이며 scripts/deploy.sh 가 바꾼다.
+  app-blue:
+    <<: *app
+    image: bus-app:${BLUE_TAG:?scripts/deploy.sh --init 을 먼저 한다}
+    # 힙 부족 시 JVM 이 남기는 힙 덤프(/dumps/java_pid1.hprof). 회원 정보·세션 같은 메모리 내용이 그대로 들어 있으므로 분석한 뒤 지운다.
+    # 색마다 볼륨을 나눈다. 같은 볼륨을 쓰면 두 앱의 덤프 파일 이름이 겹친다.
+    volumes:
+      - app_dumps_blue:/dumps
+
+  app-green:
+    <<: *app
+    image: bus-app:${GREEN_TAG:?scripts/deploy.sh --init 을 먼저 한다}
+    volumes:
+      - app_dumps_green:/dumps
+
+  caddy:
+    image: caddy:2.11.9
     restart: unless-stopped
     logging: *default-logging
-    # 힙 상한은 mem_limit 과 -Xmx 를 함께 줘야 보장된다. 제한 없이 MaxRAMPercentage 만 주면 호스트 메모리 기준으로 잡힌다.
-    # 메타스페이스·코드 캐시·스레드 스택 등 힙 밖 메모리를 위해 제한과 힙 사이에 여유를 둔다. 값은 측정으로 조정한다.
-    mem_limit: 1g
-    # 서버 자신(127.0.0.1)에게만 연다. 외부에서는 같은 서버의 HTTPS 리버스 프록시를 거쳐야 한다.
-    # 127.0.0.1 을 빼면 Docker 가 방화벽(ufw 등)보다 먼저 포트를 열어 외부에서 바로 접속된다.
+    # CloudFront VPC 원본이 HTTP 로 들어온다. 보안 그룹 인바운드는 CloudFront VPC 원본 서비스 보안 그룹만 연다.
     ports:
-      - "127.0.0.1:${APP_PORT:-8080}:8080"
+      - "80:80"
     environment:
-      TZ: ${TZ:-Asia/Seoul}
-      JAVA_TOOL_OPTIONS: "-Duser.timezone=${TZ:-Asia/Seoul} -Xmx640m"
-      DB_HOST: database
-      DB_PORT: 5432
-      DB_NAME: ${POSTGRES_DB:-default}
-      DB_USERNAME: ${POSTGRES_USER:-postgres}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:?루트 .env에 POSTGRES_PASSWORD를 설정하세요}
-      # 비밀값은 프로젝트 루트 .env 에서 읽는다(git 제외, .env.example 참고).
-      SEOUL_API_KEY: ${SEOUL_API_KEY:-}
-      # 홈페이지 콘텐츠 이미지 저장소(S3 이미지 버킷). 비우면 관리자 이미지 업로드만 실패하고 나머지는 동작한다.
-      # 키를 둘 다 비우면 SDK 기본 자격 증명 체인(EC2 역할)을 쓴다. 로컬 확인용 RustFS 는 docker-compose-local.yml 에만 있고 운영에는 없다.
-      CONTENT_STORAGE_ENDPOINT: ${CONTENT_STORAGE_ENDPOINT:-}
-      CONTENT_STORAGE_REGION: ${CONTENT_STORAGE_REGION:-ap-northeast-2}
-      CONTENT_STORAGE_BUCKET: ${CONTENT_STORAGE_BUCKET:-}
-      CONTENT_STORAGE_ACCESS_KEY: ${CONTENT_STORAGE_ACCESS_KEY:-}
-      CONTENT_STORAGE_SECRET_KEY: ${CONTENT_STORAGE_SECRET_KEY:-}
-      CONTENT_STORAGE_PUBLIC_BASE_URL: ${CONTENT_STORAGE_PUBLIC_BASE_URL:-}
-      # 보고서·소재 비공개 저장소(S3 비공개 버킷, CloudFront 미연결). 비우면 보고서·소재 파일을 쓰는 요청만 실패한다. 키를 둘 다 비우면 EC2 역할을 쓴다.
-      CAMPAIGN_STORAGE_ENDPOINT: ${CAMPAIGN_STORAGE_ENDPOINT:-}
-      CAMPAIGN_STORAGE_REGION: ${CAMPAIGN_STORAGE_REGION:-ap-northeast-2}
-      CAMPAIGN_STORAGE_BUCKET: ${CAMPAIGN_STORAGE_BUCKET:-}
-      CAMPAIGN_STORAGE_ACCESS_KEY: ${CAMPAIGN_STORAGE_ACCESS_KEY:-}
-      CAMPAIGN_STORAGE_SECRET_KEY: ${CAMPAIGN_STORAGE_SECRET_KEY:-}
-      CAMPAIGN_STORAGE_PATH_STYLE: ${CAMPAIGN_STORAGE_PATH_STYLE:-false}
-      # X-Forwarded-For 를 믿을 프록시(정규식). 기본값은 루프백뿐이라 Cloudflare Tunnel 뒤에서는 모든 요청이 cloudflared IP 하나로 보인다.
-      # 운영에서는 cloudflared 컨테이너 IP 하나로 좁혀 지정한다(예: 172\.18\.0\.5). 사설 대역 전체를 넣지 않는다.
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127\.0\.0\.1|::1|0:0:0:0:0:0:0:1}
-      REDIS_HOST: valkey
-      REDIS_PORT: 6379
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?루트 .env에 REDIS_PASSWORD를 설정하세요}
-      COOKIE_SECURE: ${COOKIE_SECURE:?루트 .env에 COOKIE_SECURE를 설정하세요}
-      CORS_ALLOWED_ORIGIN: ${CORS_ALLOWED_ORIGIN:?루트 .env에 CORS_ALLOWED_ORIGIN을 설정하세요}
-      # 관리자 사이트 origin (예: https://admin.mbus.kr). 비우면 CORS_ALLOWED_ORIGIN 과 같게 동작한다.
-      CORS_ADMIN_ALLOWED_ORIGIN: ${CORS_ADMIN_ALLOWED_ORIGIN:-}
-    # restart: unless-stopped 는 프로세스 종료에만 반응한다. unhealthy 여도 프로세스가 살아 있으면 재시작하지 않으므로
-    # 응답 불능은 외부 감시·알림으로 대응한다.
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8081/actuator/health || exit 1"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-    depends_on:
-      database:
-        condition: service_healthy
-      valkey:
-        condition: service_healthy
+      # CloudFront VPC 원본이 들어오는 대역(서브넷 CIDR). deploy/server.env 에 둔다
+      CADDY_TRUSTED_PROXIES: ${CADDY_TRUSTED_PROXIES:?deploy/server.env 에 CADDY_TRUSTED_PROXIES 를 둔다}
+    # 디렉터리째 붙인다. 파일 하나만 붙이면 deploy.sh 가 upstream.caddy 를 바꿔 써도(이름 바꾸기) 컨테이너가 예전 파일을 계속 본다.
+    volumes:
+      - ./deploy/caddy:/etc/caddy:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      default:
+        # 앱의 TRUSTED_PROXIES 가 이 주소 하나만 믿는다. 바꾸면 TRUSTED_PROXIES 도 같이 바꾼다. 동적 할당 범위(ip_range) 밖이다.
+        ipv4_address: 172.30.0.10
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          ip_range: 172.30.0.128/25
 
 volumes:
   postgres_data:
   valkey_data:
+  app_dumps_blue:
+  app_dumps_green:
+  caddy_data:
+  caddy_config:

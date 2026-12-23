@@ -6,7 +6,7 @@
 
 | 대상 | 확인 결과 | AWS 배포 시 작업 |
 | --- | --- | --- |
-| 백엔드 `reservation` | 루트 `Dockerfile`과 `docker-compose.yml`은 ARM64 앱, PostgreSQL, Valkey를 단일 호스트에서 실행한다. 앱은 호스트에 8080을 게시하고 Actuator는 컨테이너 루프백 8081에서 확인한다. | 첫 배포에서는 로컬에서 이미지 빌드 후 ECR에 올리고, 운영에서는 원본 네트워크에서만 앱에 접근하도록 구성한다. 로컬 Compose는 개발용으로 사용한다. |
+| 백엔드 `reservation` | 루트 `docker-compose.yml`은 Caddy, ARM64 앱(블루그린), PostgreSQL, Valkey를 단일 호스트에서 실행한다. 호스트에는 Caddy의 80만 열고 Actuator는 컨테이너 루프백 8081에서 확인한다. | 맥에서 `scripts/build-and-push.sh`로 ECR에 올리고 서버에서 `scripts/deploy.sh`로 배포한다. 절차는 `docs/infra/docker-compose-deployment.md`에 있다. 로컬 개발은 `docker-compose-local.yml`을 쓴다. |
 | 프론트 `mbus` | Next.js 정적 내보내기와 상세 경로 3개 전환을 적용했다. | 첫 배포에서는 로컬에서 `out/`을 빌드해 S3에 배포한다. 관리자 화면은 `www`의 `/manager`를 사용한다. |
 | 레거시 URL | 프론트 `public/_redirects`에 Cloudflare Pages용 301 규칙이 있다. | CloudFront Function으로 옮긴다. 개별 매핑, 마지막 와일드카드, 기존 쿼리 문자열 제거 동작을 검증한다. |
 | 배포 자동화 | 두 체크아웃에서 GitLab CI 설정 파일을 확인하지 못했다. 기존 ECR 계획은 `docs/infra/container-image-deployment-plan.md`에 있다. | 첫 배포는 로컬 빌드와 수동 업로드로 진행한다. 동일 절차를 이후 GitLab에 자동화할 수 있다. |
@@ -17,17 +17,17 @@
 
 | 공개 주소 | 요청 경로 | 설정 |
 | --- | --- | --- |
-| `mbus.co.kr` | CloudFront → `www.mbus.co.kr` | 홈 외 경로와 쿼리 보존 정책을 정해 리다이렉트한다. 기존 DNS의 메일·도메인 검증 레코드를 보존한다. |
+| `mbus.co.kr` | 가비아 포워딩 → `www.mbus.co.kr` | DNS는 가비아에서 관리한다(Route 53을 쓰지 않는다). 기존 DNS의 메일 레코드를 보존한다. |
 | `www.mbus.co.kr` | CloudFront → 비공개 S3 REST 원본 | `out/`을 배포한다. CloudFront Function으로 페이지 요청을 `/경로/index.html`에 매핑하고 확장자가 있는 정적 파일 경로는 그대로 전달한다. |
-| `api.mbus.co.kr` | CloudFront → EC2 HTTPS 리버스 프록시 → Spring Boot 컨테이너 | API 캐시를 끄고 필요한 메서드, Authorization, Cookie, Origin, 프리플라이트 헤더와 쿼리 문자열 전달을 검증한다. 응답의 Set-Cookie 전달도 확인한다. |
+| `api.mbus.co.kr` | CloudFront(VPC 원본, HTTP) → EC2 Caddy(80) → Spring Boot 컨테이너 | API 캐시를 끄고 필요한 메서드, Authorization, Cookie, Origin, 프리플라이트 헤더와 쿼리 문자열 전달을 검증한다. 응답의 Set-Cookie 전달도 확인한다. |
 | `img.mbus.co.kr` | CloudFront → 비공개 S3 REST 원본 | OAC로 공개 승인된 이미지의 조회를 허용한다. 브라우저의 서명 URL PUT은 S3로 직접 보내고 S3 CORS에서 허용한다. |
 
-저비용 초기 구성은 EC2 한 대에서 API, PostgreSQL, Valkey를 실행한다. API 원본 HTTPS는 CloudFront에서만 접근할 수 있도록 제한하고 8080과 8081은 내부 용도로 둔다. CloudFront 커스텀 도메인 인증서는 ACM `us-east-1`에 발급한다. [CloudFront 인증서 요구사항](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-and-https-requirements.html) · [S3 OAC](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html)
+저비용 초기 구성은 EC2 한 대에서 API, PostgreSQL, Valkey를 실행한다. Caddy의 80은 CloudFront VPC 원본 보안 그룹에서만 접근하게 하고 8080과 8081은 내부 용도로 둔다. CloudFront 커스텀 도메인 인증서는 ACM `us-east-1`에 발급한다. [CloudFront 인증서 요구사항](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-and-https-requirements.html) · [S3 OAC](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html)
 
 ## 애플리케이션 설정
 
 - 프론트 빌드에 `NEXT_PUBLIC_API_BASE_URL=https://api.mbus.co.kr`을 주입한다. 백엔드 `COOKIE_SECURE=true`와 `CORS_ALLOWED_ORIGIN=https://www.mbus.co.kr`을 맞춘다. 별도 관리자 도메인을 도입하면 `CORS_ADMIN_ALLOWED_ORIGIN`과 프론트 호스트 설정을 함께 검증한다.
-- Compose의 `TRUSTED_PROXIES`를 실제 리버스 프록시에 맞춰 검토한다. 실제 클라이언트 IP와 임의 전달 헤더 처리를 시험한다. Docker 헬스 체크는 루프백 8081의 Actuator를 사용한다.
+- `TRUSTED_PROXIES`는 compose가 Caddy의 고정 IP로 정한다. 서버마다 다른 `CADDY_TRUSTED_PROXIES`만 `deploy/server.env`에 넣는다. 실제 클라이언트 IP와 임의 전달 헤더 처리를 시험한다. Docker 헬스 체크는 루프백 8081의 Actuator를 사용한다.
 ## 이미지 제공과 업로드
 
 - 로고와 서비스 소개 사진 등 프론트 `public/images/` 파일은 `out/images/`에 포함된다. 프론트 배포와 함께 웹용 S3 버킷에 올라가며 `www.mbus.co.kr/images/…`에서 제공한다.
@@ -43,39 +43,32 @@
 
 ### DB 계정
 
-앱을 처음 띄우기 전, 빈 운영 DB에서 [`create-db-accounts.sql`](../infra/create-db-accounts.sql)을 한 번 실행한다. 테이블을 만드는 계정(`bus_owner`)과 앱이 쓰는 계정(`bus_app`)을 나눠, 앱이 뚫려도 테이블을 지우거나 감사 로그를 고치지 못하게 한다. 앱이 먼저 떠서 스키마가 생긴 DB에는 쓸 수 없다.
+앱을 처음 띄우기 전, 빈 운영 DB에서 [`create-db-accounts.sql`](../infra/create-db-accounts.sql)을 한 번 실행한다. 단일 서버에서는 `scripts/deploy.sh --init`이 대신 실행한다. 테이블을 만드는 계정(`bus_owner`)과 앱이 쓰는 계정(`bus_app`)을 나눠, 앱이 뚫려도 테이블을 지우거나 감사 로그를 고치지 못하게 한다. 앱이 먼저 떠서 스키마가 생긴 DB에는 쓸 수 없다.
 
 ### 이미지
 
-1. `docker build --pull --no-cache --platform linux/arm64 -t bus-app:<커밋> .`으로 만든다. 캐시를 쓰면 새로 나온 보안 패치가 빠진다.
-2. 배포 전에 취약점을 검사해 심각(CRITICAL)·높음(HIGH)이 0건인지 확인한다. 검사 도구에는 Docker 소켓 대신 이미지 파일만 넘긴다.
-
-```bash
-docker save bus-app:<커밋> -o app.tar
-docker run --rm -v "$PWD/app.tar:/app.tar:ro" aquasec/trivy:0.77.0 image --input /app.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1
-```
+`scripts/build-and-push.sh`가 캐시 없이 빌드하고, 취약점(HIGH·CRITICAL)이 0건일 때만 커밋 해시 태그로 ECR에 올린다. ECR 태그는 바꿀 수 없어 보안 패치를 반영하려면 새 커밋이 필요하다.
 
 ### 운영 값 준비
 
 1. Secrets Manager에 `bus/prod`를 만들고 아래 값을 JSON으로 넣는다. 로컬 값을 재사용하지 않는다.
 2. EC2 역할에 이 비밀만 읽는 권한(`secretsmanager:GetSecretValue`)을 준다. 컨테이너 안에서 역할을 쓰려면 인스턴스 메타데이터의 홉 제한(`http-put-response-hop-limit`)이 2여야 한다.
-3. 앱 컨테이너에 `SPRING_PROFILES_ACTIVE=prod`를 준다. 값을 바꾸면 앱을 다시 띄워야 적용된다.
+3. 앱은 compose의 `SPRING_PROFILES_ACTIVE=prod`로 이 비밀을 읽는다. 값을 바꾸면 `scripts/deploy.sh <지금 태그>`로 다시 띄워야 적용된다.
 
 | 이름 | 필수 | 내용 |
 | --- | --- | --- |
-| `DB_HOST`, `DB_PORT`, `DB_NAME` | O | DB 주소. 기본값은 로컬용이다 |
+| `DB_HOST`, `DB_PORT`, `DB_NAME` | | 단일 서버에서는 `docker-compose.yml`이 정하므로 넣지 않는다. Aurora로 옮길 때 넣는다 |
 | `DB_USERNAME`, `DB_PASSWORD` | O | 앱 계정 `bus_app` |
 | `DB_OWNER_USERNAME`, `DB_OWNER_PASSWORD` | O | 테이블을 만드는 계정 `bus_owner`. 시작할 때 Liquibase만 쓴다 |
-| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | O | Valkey 접속 |
+| `REDIS_PASSWORD` | O | Valkey 비밀번호. 주소(`REDIS_HOST`, `REDIS_PORT`)는 `docker-compose.yml`이 정한다 |
 | `CORS_ALLOWED_ORIGIN` | O | `https://www.mbus.co.kr` |
-| `TRUSTED_PROXIES` | O | 앱이 보는 리버스 프록시 IP 하나(정규식). 프록시가 같은 서버에 있고 앱이 컨테이너면 Docker 게이트웨이 IP(예: `172\.18\.0\.1`)다. 빠지면 모든 방문자가 같은 IP로 세어져 로그인이 1분 20회로 막힌다 |
 | `SEOUL_API_KEY`, `CONTENT_STORAGE_*` | | 정류소 일괄 등록, 이미지 저장소. 저장소 키를 비우면 EC2 역할을 쓴다 |
 | `CAMPAIGN_STORAGE_ENDPOINT`, `CAMPAIGN_STORAGE_REGION`, `CAMPAIGN_STORAGE_BUCKET` | | 보고서·소재 비공개 버킷. `CAMPAIGN_STORAGE_ACCESS_KEY`·`SECRET_KEY`는 넣지 않는다(EC2 역할) |
 | `iam.rate-limit.login-ip.count` 등 | | 호출 한도를 급히 풀 때만 `"0"` |
 
-환경변수가 Secrets Manager보다 우선한다. 같은 이름을 컨테이너 환경변수로 주면 그 값이 쓰인다. 현재 `docker-compose.yml`은 `DB_PASSWORD` 등을 환경변수로 주므로 운영에는 쓰지 않는다.
+환경변수가 Secrets Manager보다 우선한다. 같은 이름을 컨테이너 환경변수로 주면 그 값이 쓰인다. 그래서 `docker-compose.yml`에는 비밀값을 적지 않는다.
 
-CloudFront를 거치면 리버스 프록시에는 방문자 대신 CloudFront 서버의 IP가 보인다. 리버스 프록시가 실제 방문자 IP로 `X-Forwarded-For`를 새로 써서 앱에 넘겨야 로그인 한도가 방문자별로 적용된다.
+CloudFront를 거치면 리버스 프록시에는 방문자 대신 CloudFront 서버의 IP가 보인다. Caddy가 실제 방문자 IP로 `X-Forwarded-For`를 새로 써서 앱에 넘긴다(`deploy/caddy/Caddyfile`). 첫 배포 뒤 로그의 `ip=`가 방문자 IP인지 확인한다.
 
 ## 첫 배포와 출시 검증
 

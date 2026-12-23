@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# 서버에서 docker compose 를 쓸 때의 입구. deploy/server.env·deploy/state.env 와 Secrets Manager 의 REDIS_PASSWORD 를 넘겨 준다.
+#   scripts/dc ps | scripts/dc logs -f --tail=200 app-blue | scripts/dc exec database psql -U postgres -d bus
+# up·restart 처럼 컨테이너를 만들거나 바꾸는 명령은 막혀 있다(앱 배포는 scripts/deploy.sh). DB·Valkey·Caddy 만 다룰 때는 DC_FORCE=1.
+exec "$(dirname "$0")/deploy.sh" --dc "$@"

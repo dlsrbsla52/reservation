@@ -50,7 +50,7 @@ Base package: `com.media.bus.app` (진입점 `com.media.bus.BusApplication`)
   - 호출은 `callProvider { }`로 감싼다: `BusinessException`·`StorageException`(404)은 그대로, `BulkheadFullException` → 429/`00270`, 그 밖의 `BaseException`(500) → 500/`00100`. 기준은 예외 타입이 아니라 `ExceptionAdvisor`가 매기는 HTTP 상태다 — 예전에 4xx로 응답하던 예외를 500으로 바꾸지 않는다.
   - 소비자의 문자열 코드값은 `parseCode`/`parseOptionalCode`로 enum 변환한다. `fromName`의 `null`을 필터로 넘기면 전체 조회가 되므로 반드시 400으로 바꾼다.
   - DTO는 필드별로 명시 변환하고, enum은 `.name`(예전 JSON 직렬화 값)으로 옮긴다. 기본값이 있는 필드는 어댑터 테스트로 유지 여부를 고정한다.
-- **프록시 뒤 클라이언트 IP:** `application.yml`이 `forward-headers-strategy: native`와 `remoteip.internal-proxies: ${TRUSTED_PROXIES:루프백}`를 둔다. 운영에서는 `TRUSTED_PROXIES`를 cloudflared 컨테이너 IP 하나로 지정한다(사설 대역 전체 금지). 공개 문의 호출 제한이 `request.remoteAddr`를 쓴다.
+- **프록시 뒤 클라이언트 IP:** `application.yml`이 `forward-headers-strategy: native`와 `remoteip.internal-proxies: ${TRUSTED_PROXIES:루프백}`를 둔다. 운영은 `docker-compose.yml`이 `TRUSTED_PROXIES`를 Caddy 컨테이너의 고정 IP 하나로 지정한다(사설 대역 전체 금지). 공개 문의 호출 제한이 `request.remoteAddr`를 쓴다.
 - **로컬 저장소 설정:** `application-local.yml`은 운영 `CONTENT_STORAGE_*`·`CAMPAIGN_STORAGE_*`를 읽지 않고 `LOCAL_CONTENT_STORAGE_*`·`LOCAL_CAMPAIGN_STORAGE_*`(기본값은 로컬 RustFS 더미)만 읽는다. `allow-default-credentials: false`라 키를 빈 값으로 주면 미설정으로 보고, 기본 자격 증명 체인(개발자의 실제 AWS 키)을 쓰지 않는다(`LocalStorageProfileTest`).
 - **요청 DTO의 생략 가능한 Boolean·List는 nullable로 둔다.** Jackson 설정이 Kotlin 기본값을 쓰지 않아 non-null 기본값 필드를 JSON에서 빼면 400이 된다. 기본값은 어댑터에서 채운다(`RequestBodyDeserializationTest`가 막는다).
 - **Actuator**는 관리 포트(루프백)에만 있다. 공개 8080에서는 404다.
