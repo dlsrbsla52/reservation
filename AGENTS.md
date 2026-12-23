@@ -79,6 +79,7 @@ docker compose -f docker-compose-local.yml up -d database valkey   # 앱은 IDE�
 - **Entity** — Exposed DAO 패턴. Table object + Entity class를 나누고 정적 팩토리 메서드(`companion object`)로만 생성한다
 - **KDoc** — 함수·클래스에만 한 줄 요약(`/** 요약 */`)으로 쓴다. `common`·`auth-contract`는 여러 줄 마크다운 KDoc을 유지한다
 - **DB 마이그레이션** — Liquibase changelog만 사용, 수동 DDL 금지. 모듈별 `db/changelog/{iam,stop,reservation,content,settlement}/`에 두고 `app`의 루트 master가 include한다. 새 changelog 파일의 `logicalFilePath`는 모듈 경로(`db/changelog/{module}/<파일명>.xml`)로 지정한다(V001 등 전환 전 파일은 예전 이력 경로 `db/changelog/<파일명>.xml`을 유지한다)
+- **DB 마이그레이션(블루그린)** — 새 changelog가 적용되는 동안과 롤백 뒤에 직전 버전 앱이 같은 DB로 요청을 받는다. changeset 하나하나가 직전 버전과 호환돼야 한다(중간에 실패하면 앞 changeset은 커밋된 채 남는다). 컬럼 삭제, 이름·타입 변경, 기존 컬럼 NOT NULL, enum 값 추가는 배포를 나눈다(`docs/agents/db-migration.md`). NOT NULL 컬럼 추가는 changelog에 DB 기본값을 준다(Exposed `.default()`는 DB에 기본값을 만들지 않는다). Table에서 컬럼을 빼는 배포는 같은 changelog에서 그 컬럼의 NOT NULL을 푼다. 적용된 changeset은 고치지 않는다. 기존 테이블 인덱스는 `CONCURRENTLY`(`runInTransaction="false"`), 제약은 `NOT VALID` 뒤 다른 changeset에서 `VALIDATE`. 기동 마이그레이션은 배포 대기(120초) 안에 끝나야 한다. 잠금 대기 상한은 `docker-compose.yml`의 `SPRING_LIQUIBASE_URL`에 있다.
 - **스키마 격리** — DataSource는 하나지만 모듈별 schema를 쓴다(`auth`·`audit` iam / `stop` / `reservation` / `content` / `settlement`). 다른 모듈 스키마의 테이블을 조인하지 않는다
 
 ## 구현 작업과 PR
@@ -99,7 +100,7 @@ docker compose -f docker-compose-local.yml up -d database valkey   # 앱은 IDE�
 ## 비밀값
 
 - 비밀값(`POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `SEOUL_API_KEY` 등)은 **프로젝트 루트 `.env`에만** 둔다. `.env`는 git·docker 빌드 컨텍스트에서 제외돼 있고, `.env.example`이 템플릿이다.
-- 읽는 경로: docker compose는 `.env`를 자동으로 읽어 `${VAR}`를 치환하고, 로컬 실행은 `modules/app`의 `application.yml` `spring.config.import`가 읽는다. 환경변수가 `.env`보다 우선한다. 설정 파일(`application*.yml`)은 `modules/app`에만 둔다.
+- 읽는 경로: 로컬 compose(`docker-compose-local.yml`)는 `.env`를 자동으로 읽어 `${VAR}`를 치환하고, 로컬 실행은 `modules/app`의 `application.yml` `spring.config.import`가 읽는다. 환경변수가 `.env`보다 우선한다. 설정 파일(`application*.yml`)은 `modules/app`에만 둔다.
 - 운영(`prod` 프로필)은 `.env` 대신 **AWS Secrets Manager**의 비밀 `bus/prod`를 앱이 시작할 때 직접 읽는다(`application-prod.yml`). EC2의 IAM 역할로 접근하므로 액세스 키를 두지 않는다. 환경변수가 이 값보다 우선한다.
 - yml·compose·테스트에 실제 값이나 운영에 쓰일 수 있는 기본값을 넣지 않는다. 테스트는 명백한 더미 값을 쓴다.
 - IntelliJ HTTP Client의 계정 비밀번호는 `HTTP/env/http-client.private.env.json`(git 제외)에 두고 `.http`에서는 `{{password}}`로 참조한다.
@@ -110,6 +111,7 @@ docker compose -f docker-compose-local.yml up -d database valkey   # 앱은 IDE�
 | 문서 | 읽을 때 | 경로 |
 |---|---|---|
 | 규칙 대장 | lint·hook 규칙의 판정 기준, 규칙을 추가·변경할 때 | `docs/agents/rules.md` |
+| 블루그린 DB 마이그레이션 규칙 | changelog나 Exposed Table·enum을 바꿀 때 | `docs/agents/db-migration.md` |
 | lint 파일 지도 | `lint/`·`.editorconfig`·hook 스크립트를 고칠 때 | `docs/agents/lint-files.md` |
 | 모듈별 상세 | 각 모듈 `AGENTS.md`의 "참조 문서" 표 | `docs/agents/` |
 

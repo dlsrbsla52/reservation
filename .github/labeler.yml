@@ -22,6 +22,7 @@
   - changed-files:
       - any-glob-to-any-file:
           - modules/*/src/main/resources/db/changelog/**
+          - modules/*/src/main/kotlin/**/*Table.kt
 
 "확인: 설정·배포":
   - changed-files:
@@ -29,9 +30,9 @@
           - modules/app/src/main/resources/application*.yml
           - Dockerfile
           - docker-compose*.yml
-          - .env.example
           - scripts/**
           - deploy/**
+          - .env.example
 
 "확인: 검사 장치":
   - changed-files:
