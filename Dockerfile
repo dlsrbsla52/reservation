@@ -10,7 +10,7 @@ ARG JDK_SHA256=9370d3e5bcf0d165e6be4a78c3f6b57160af16d3033319af583800251eb91df2
 #   deps    : Gradle 배포판 + 외부 의존성 JAR. 빌드 스크립트(*.gradle.kts)가 바뀔 때만 다시 만든다.
 #   builder : 소스 컴파일과 bootJar. 코드가 바뀌면 여기부터 다시 실행된다.
 #   runtime : Spring Boot 레이어(dependencies → loader → snapshot → application) 순서로 복사해,
-#             코드만 바뀌면 application 레이어(약 1MB)만 새로 만들어진다.
+#             코드만 바뀌면 application 레이어(약 1MB)와 AOT 캐시 레이어(약 134MB, 압축 약 32MB)만 새로 만들어진다.
 
 # === JDK Stage (빌더·런타임 공통) ===
 FROM amazonlinux:2023 AS jdk
@@ -113,14 +113,39 @@ RUN --mount=type=cache,target=/root/.gradle,sharing=locked \
 FROM jdk
 WORKDIR /app
 
-# Spring Boot 레이어를 변경 빈도가 낮은 순서로 복사한다. 실행은 기존과 같이 `java -jar app.jar`이며,
+# Spring Boot 레이어를 변경 빈도가 낮은 순서로 복사한다. 실행은 `java -jar app.jar`(아래 ENTRYPOINT의 AOT 캐시 옵션 포함)이며,
 # 추출된 app.jar는 매니페스트 Class-Path로 lib/의 의존성을 읽는다(이미지 밖으로 꺼내 단독 실행하는 용도는 아니다).
 COPY --from=builder /workspace/extracted/dependencies/ ./
 COPY --from=builder /workspace/extracted/spring-boot-loader/ ./
 COPY --from=builder /workspace/extracted/snapshot-dependencies/ ./
 COPY --from=builder /workspace/extracted/application/ ./
 
+# AOT 캐시(JDK 25): 앱을 한 번 띄워 클래스 로딩 결과를 저장해 두고 기동 때 재사용한다. 빈 생성이 끝나면 바로 종료한다.
+# 빌드 중에는 DB·Valkey 가 없으므로 접속하지 않게 끄고, 기본값이 없는 설정에는 더미 값을 준다. 이 값은 이 RUN 에서만 쓰인다.
+# 캐시는 만들 때와 같은 JDK·app.jar·lib 에서만 쓰인다. 어긋나면 "[aot] Unable to use AOT cache" 경고만 남기고 캐시 없이 기동한다.
+# GC·-Xmx 가 달라도 캐시는 쓰이지만, -Xmx 32g 이상(압축 oops 꺼짐)이나 UseCompactObjectHeaders 를 한쪽만 켜면 쓰이지 않는다.
+# 학습과 운영 조건을 맞추려고 GC 와 -Xmx 는 ENTRYPOINT·compose 와 같게 둔다.
+# spring.context.exit=onRefresh 는 Runtime.halt 로 끝나 Tomcat 임시 디렉터리를 남기므로 지운다.
+RUN DB_HOST=127.0.0.1 DB_PORT=1 DB_PASSWORD=unused REDIS_HOST=127.0.0.1 REDIS_PORT=1 \
+    COOKIE_SECURE=false CORS_ALLOWED_ORIGIN=http://localhost \
+    java -XX:AOTCacheOutput=app.aot -XX:+UseSerialGC -Xmx640m \
+      -Dspring.context.exit=onRefresh \
+      -Dspring.liquibase.enabled=false \
+      -Dapp.session.in-memory=true \
+      -jar app.jar \
+    && test -s app.aot \
+    && rm -rf /tmp/tomcat.* /tmp/tomcat-docbase.*
+
+# 힙 덤프 저장 위치. compose 가 볼륨을 붙이며, 볼륨을 처음 만들 때 이 디렉터리의 소유자·권한(10001, 700)이 복사된다.
+RUN mkdir -p /dumps && chown 10001:10001 /dumps && chmod 700 /dumps
+
 # root가 아닌 계정으로 실행한다. 앱이 뚫려도 컨테이너 안의 파일을 바꾸거나 패키지를 설치하지 못한다.
 USER 10001:10001
 
-ENTRYPOINT ["java", "-jar", "app.jar"]
+# ExitOnOutOfMemoryError: JVM 이 던지는 OOM(Java heap space, Metaspace, 힙보다 큰 배열)에서 종료 코드 3으로 끝낸다. 끄면 예외만 나고
+#   프로세스가 살아 있어 restart 정책이 반응하지 않는다. 셧다운 훅이 돌지 않아 비동기 로그의 마지막 몇 줄이 남지 않을 수 있다.
+#   직접 메모리(direct buffer) 부족은 예외만 나고 종료하지 않는다. mem_limit 초과는 커널이 SIGKILL(137) 하며 덤프가 없다.
+# HeapDumpOnOutOfMemoryError: 종료 전에 힙 덤프를 /dumps/java_pid1.hprof 로 남긴다. 컨테이너 안 PID 는 항상 1이라 파일 이름이 같고,
+#   파일이 이미 있으면 JVM 이 덮어쓰지 않는다. 그래서 첫 덤프만 남고 반복 장애로 디스크가 차지 않는다. 분석한 뒤 지워야 다음 덤프가 남는다.
+ENTRYPOINT ["java", "-XX:AOTCache=app.aot", "-XX:+UseSerialGC", "-XX:+ExitOnOutOfMemoryError", \
+    "-XX:+HeapDumpOnOutOfMemoryError", "-XX:HeapDumpPath=/dumps", "-jar", "app.jar"]
