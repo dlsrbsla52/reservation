@@ -63,6 +63,7 @@ class PartnerWebSurfaceSpecTest {
         "관리 대상 정류장, /api/v1/admin/stop/managed",
         "기존 판매분, /api/v1/admin/contract/existing-sales",
         "계약 대상, /api/v1/admin/reservation/contract-targets",
+        "등급별 단가, /api/v1/admin/stop/grade-prices",
     )
     fun `새 관리자 API는 최고 관리자와 개발자 관리자의 관리 권한만 받는다`(name: String, prefix: String) {
         val loose = handlers.filter { it.isUnder(prefix) && !isManagersOnly(effectiveAuthorize(it.controller, it.method)) }
