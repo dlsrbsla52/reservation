@@ -69,7 +69,7 @@ class BookingConfirmService(
         return if (failures.isEmpty()) ConfirmResult.Confirmed(null) else ConfirmResult.Rejected(failures)
     }
 
-    /** 잠금 안에서 계약 대상과 모든 건을 다시 확인하고, 다 지나면 그룹 한 줄과 부킹마다 줄·상태·이력을 쓴다. 만료 일시는 없앤다 */
+    /** 정류장 → 부킹 행 → 계약 대상(공유 잠금) 순으로 잠그고 모든 건을 다시 확인한다. 다 지나면 그룹 한 줄과 부킹마다 줄·상태·이력을 쓴다. 만료 일시는 없앤다 */
     @Transactional
     fun confirm(
         adminId: UUID,
@@ -77,7 +77,7 @@ class BookingConfirmService(
         slots: Collection<SlotRef>,
     ): ConfirmResult {
         val bookings = lockInOrder(command.bookingIds, slots)
-        contractTargetService.requireActive(command.contractTargetId)
+        contractTargetService.requireActiveLocked(command.contractTargetId)
         val failures = inspectConfirm(command, bookings)
 
         if (failures.isNotEmpty()) {
@@ -119,7 +119,7 @@ class BookingConfirmService(
         return ConfirmResult.Confirmed(groupId)
     }
 
-    /** 확정과 같은 순서로 잠그고, 다 지나면 새 그룹과 새 줄을 만들어 그 부킹만 옮긴다. 앞 그룹과 앞 줄은 그대로다. 계약 대상은 바꿀 때만 다시 본다 */
+    /** 확정과 같은 순서로 잠그고, 다 지나면 새 그룹과 새 줄을 만들어 그 부킹만 옮긴다. 앞 그룹과 앞 줄은 그대로다. 계약 대상은 바꿀 때만 공유 잠금으로 다시 본다 */
     @Transactional
     fun updateConfirm(
         adminId: UUID,
@@ -131,7 +131,7 @@ class BookingConfirmService(
         val currentGroups = confirmGroupRepository.findGroups(currentGroupIds)
 
         if (currentGroups.values.any { it.contractTargetId != command.contractTargetId }) {
-            contractTargetService.requireActive(command.contractTargetId)
+            contractTargetService.requireActiveLocked(command.contractTargetId)
         }
 
         val failures =

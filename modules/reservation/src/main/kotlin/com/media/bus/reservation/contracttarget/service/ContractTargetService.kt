@@ -13,6 +13,7 @@ import com.media.bus.reservation.contracttarget.repository.ContractTargetReposit
 import com.media.bus.reservation.reservation.result.ReservationResult
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.OffsetDateTime
@@ -43,15 +44,13 @@ class ContractTargetService(
     @Transactional(readOnly = true)
     fun find(id: UUID): ContractTargetView = toView(contractTargetRepository.findById(id) ?: throw notFound())
 
-    /** 사용 중인 대상만 돌려준다. 없으면 R0018, 사용 중지면 R0019. 승인처럼 다른 트랜잭션 안에서 부르면 그 트랜잭션에서 마지막으로 커밋된 값을 읽는다 */
+    /** 사용 중인 대상만 돌려준다. 없으면 R0018, 사용 중지면 R0019. 잠그지 않으므로 다른 트랜잭션 안에서 부르면 그 순간 마지막으로 커밋된 값을 읽는다 */
     @Transactional(readOnly = true)
-    fun requireActive(id: UUID): ContractTargetView {
-        val target = contractTargetRepository.findById(id) ?: throw notFound()
+    fun requireActive(id: UUID): ContractTargetView = toView(active(contractTargetRepository.findById(id)))
 
-        if (target.status != ContractTargetStatus.ACTIVE) throw BusinessException(ReservationResult.CONTRACT_TARGET_INACTIVE)
-
-        return toView(target)
-    }
+    /** [requireActive]와 같은 확인을 행을 공유 잠금으로 읽어 한다. 부르는 트랜잭션이 끝날 때까지 대상은 사용 중지되지 않고, 고치는 중이면 끝난 뒤의 값을 본다 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun requireActiveLocked(id: UUID): ContractTargetView = toView(active(contractTargetRepository.findByIdForShare(id)))
 
     @Transactional
     fun create(adminId: UUID, command: CreateContractTargetCommand): ContractTargetView {
@@ -81,6 +80,14 @@ class ContractTargetService(
         log.info("[ContractTargetService] 계약 대상 수정: targetId={}, changedFields={}", id, changed)
 
         return ContractTargetChange(toView(target), changed)
+    }
+
+    private fun active(target: ContractTargetEntity?): ContractTargetEntity {
+        if (target == null) throw notFound()
+
+        if (target.status != ContractTargetStatus.ACTIVE) throw BusinessException(ReservationResult.CONTRACT_TARGET_INACTIVE)
+
+        return target
     }
 
     private fun notFound() = BusinessException(ReservationResult.CONTRACT_TARGET_NOT_FOUND)

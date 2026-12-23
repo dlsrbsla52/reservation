@@ -4,6 +4,9 @@ import com.media.bus.reservation.contracttarget.dto.ContractTargetSearchConditio
 import com.media.bus.reservation.contracttarget.entity.ContractTargetEntity
 import com.media.bus.reservation.contracttarget.entity.ContractTargetTable
 import org.jetbrains.exposed.v1.core.*
+import org.jetbrains.exposed.v1.core.vendors.ForUpdateOption
+import org.jetbrains.exposed.v1.core.vendors.H2Dialect
+import org.jetbrains.exposed.v1.core.vendors.currentDialect
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Propagation
@@ -21,6 +24,11 @@ class ContractTargetRepository {
     @Transactional(propagation = Propagation.MANDATORY)
     fun findByIdForUpdate(id: UUID): ContractTargetEntity? =
         ContractTargetEntity.find { ContractTargetTable.id eq id }.forUpdate().firstOrNull()
+
+    /** 부르는 트랜잭션이 끝날 때까지 다른 트랜잭션이 고치지 못하게 공유 잠금으로 읽는다. 고치는 중이면 끝날 때까지 기다린다. H2에는 FOR SHARE가 없어 FOR UPDATE로 읽는다 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun findByIdForShare(id: UUID): ContractTargetEntity? =
+        ContractTargetEntity.find { ContractTargetTable.id eq id }.forUpdate(shareLock()).firstOrNull()
 
     /** 조건으로 걸러 최근 등록순으로 */
     @Transactional(readOnly = true)
@@ -67,6 +75,9 @@ class ContractTargetRepository {
         SEARCH_IGNORED.fold<String, Expression<*>>(text.lowerCase()) { acc, space ->
             CustomStringFunction("REPLACE", acc, stringParam(space), stringParam(""))
         }
+
+    private fun shareLock(): ForUpdateOption =
+        if (currentDialect is H2Dialect) ForUpdateOption.ForUpdate else ForUpdateOption.PostgreSQL.ForShare
 
     private fun containing(word: String): LikePattern = LikePattern("%", ESCAPE) + LikePattern.ofLiteral(word, ESCAPE) + LikePattern("%", ESCAPE)
 
