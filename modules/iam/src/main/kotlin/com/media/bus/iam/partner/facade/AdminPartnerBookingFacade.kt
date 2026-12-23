@@ -274,7 +274,7 @@ class AdminPartnerBookingFacade(
         return PartnerBookingSetting(request.defaultHoldDays == null, request.defaultHoldDays)
     }
 
-    /** 건마다 [refusal]에 걸리면 부르지 않고, 아니면 [run]을 부른다. 성공한 건마다 감사 로그를 남기고 결과는 요청 순서다 */
+    /** 건마다 [refusal]에 걸리면 부르지 않고, 아니면 [run]을 부른다. 업무 예외가 아닌 예외는 그 건만 00100으로 실패시키고 다음 건을 처리한다. 성공한 건마다 감사 로그를 남기고 결과는 요청 순서다 */
     private fun processEach(
         adminId: UUID,
         action: String,
@@ -307,9 +307,9 @@ class AdminPartnerBookingFacade(
     } catch (e: BusinessException) {
         log.info("[AdminPartnerBookingFacade] 부킹 처리 실패: action={}, bookingId={}, code={}", action, bookingId, e.result.code)
         failed(bookingId, e.result)
-    } catch (e: ServiceException) {
+    } catch (e: Exception) {
         log.error("[AdminPartnerBookingFacade] 부킹 처리 중 서버 오류: action={}, bookingId={}", action, bookingId, e)
-        failed(bookingId, e.result)
+        failed(bookingId, CommonResult.ERROR)
     }
 
     private fun failed(bookingId: UUID, result: Result) = BookingProcessResult(bookingId, false, result.code, result.message)
