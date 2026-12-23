@@ -3,12 +3,11 @@ package com.media.bus.reservation.support
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.reservation.booking.dto.ApprovalResult
-import com.media.bus.reservation.booking.dto.ApproveBookingsCommand
 import com.media.bus.reservation.booking.dto.CreatePartnerBookingCommand
 import com.media.bus.reservation.booking.dto.PartnerBookingBatch
 import com.media.bus.reservation.booking.dto.PartnerBookingItem
-import com.media.bus.reservation.booking.entity.BookingApprovalGroupTable
+import com.media.bus.reservation.booking.entity.BookingConfirmGroupTable
+import com.media.bus.reservation.booking.entity.BookingConfirmItemTable
 import com.media.bus.reservation.booking.entity.BookingLockTable
 import com.media.bus.reservation.booking.entity.PartnerBookingSettingTable
 import com.media.bus.reservation.booking.entity.ReservationHistoryTable
@@ -83,6 +82,10 @@ data class SavedBooking(
     val memo: String?,
     val stopName: String?,
     val arsNo: String?,
+    val contractMonths: Int?,
+    val contactName: String?,
+    val contactPhone: String?,
+    val contactEmail: String?,
 )
 
 /** 저장된 부킹 이력 한 줄 */
@@ -145,16 +148,34 @@ class BookingTestEnv(
         stops.remove(stopId)
     }
 
-    /** 파트너 회사로 신청한다 */
+    /** 메모리에 둔 정류장. 지웠거나 없으면 null */
+    fun stopInfo(stopId: UUID): StopInfo? = stops[stopId]
+
+    /** 파트너 회사로 신청한다. 병원명, 개월 수, 담당자를 주지 않으면 더미 값을 쓴다 */
     fun apply(
         agencyId: UUID,
         vararg targets: StopInfo,
         requesterId: UUID = UUID.randomUUID(),
         startDate: LocalDate = today().plusDays(30),
-        advertiserName: String? = null,
+        advertiserName: String = TEST_ADVERTISER,
         memo: String? = null,
+        contractMonths: Int = 1,
+        contactName: String = TEST_CONTACT_NAME,
+        contactPhone: String = TEST_CONTACT_PHONE,
+        contactEmail: String = TEST_CONTACT_EMAIL,
     ): PartnerBookingBatch = bookings.create(
-        CreatePartnerBookingCommand(agencyId, requesterId, targets.map { it.id }, startDate, advertiserName, memo),
+        CreatePartnerBookingCommand(
+            agencyId = agencyId,
+            requesterId = requesterId,
+            stopIds = targets.map { it.id },
+            desiredStartDate = startDate,
+            contractMonths = contractMonths,
+            advertiserName = advertiserName,
+            contactName = contactName,
+            contactPhone = contactPhone,
+            contactEmail = contactEmail,
+            memo = memo,
+        ),
     )
 
     /** 정류장 한 곳을 신청하고 그 결과를 돌려준다 */
@@ -162,7 +183,8 @@ class BookingTestEnv(
         agencyId: UUID,
         stop: StopInfo,
         startDate: LocalDate = today().plusDays(30),
-    ): PartnerBookingItem = apply(agencyId, stop, startDate = startDate).items.single()
+        contractMonths: Int = 1,
+    ): PartnerBookingItem = apply(agencyId, stop, startDate = startDate, contractMonths = contractMonths).items.single()
 
     /** 성공해야 하는 신청. 부킹 ID를 돌려준다 */
     fun book(
@@ -176,12 +198,12 @@ class BookingTestEnv(
         return checkNotNull(item.bookingId) { "부킹을 준비하지 못했다: ${item.errorCode}" }
     }
 
-    /** 신청하고 승인까지 한다. 승인 기간은 희망 시작일(지났으면 오늘)부터 30일이다 */
+    /** 신청하고 승인(가부킹 완료)까지 한다 */
     fun bookApproved(
         agencyId: UUID,
         stop: StopInfo,
         startDate: LocalDate = today().plusDays(30),
-    ): UUID = book(agencyId, stop, startDate = startDate).also { approveAll(it, start = maxOf(startDate, today())) }
+    ): UUID = book(agencyId, stop, startDate = startDate).also { approveAll(it) }
 
     /** 계약 대상을 바로 넣는다 */
     fun contractTarget(
@@ -198,20 +220,12 @@ class BookingTestEnv(
         }.value
     }
 
-    /** 성공해야 하는 승인. 모두 한 그룹으로 승인하고 그룹 ID를 돌려준다 */
+    /** 성공해야 하는 승인. 승인은 건별이라 부킹마다 따로 승인하고 결과를 요청 순서로 돌려준다 */
     fun approveAll(
         vararg bookingIds: UUID,
-        start: LocalDate = today().plusDays(30),
-        end: LocalDate = start.plusDays(29),
-        targetId: UUID = contractTarget(),
         reason: String? = null,
         adminId: UUID = UUID.randomUUID(),
-    ): UUID {
-        val result = bookings.approve(adminId, ApproveBookingsCommand(bookingIds.toList(), start, end, targetId, reason))
-        check(result is ApprovalResult.Approved) { "승인하지 못했다: $result" }
-
-        return checkNotNull(result.groupId) { "승인 그룹이 없다" }
-    }
+    ): List<ValueChange> = bookingIds.map { bookings.approve(adminId, it, reason) }
 
     /** 일반 회원으로 예약하고 그 결과를 돌려준다 */
     fun reserve(
@@ -326,11 +340,23 @@ class BookingTestEnv(
         memo = this[ReservationTable.requestMemo],
         stopName = this[ReservationTable.stopName],
         arsNo = this[ReservationTable.arsNo],
+        contractMonths = this[ReservationTable.contractMonths],
+        contactName = this[ReservationTable.contactName],
+        contactPhone = this[ReservationTable.contactPhone],
+        contactEmail = this[ReservationTable.contactEmail],
     )
 
     companion object {
 
         private val SEQUENCE = AtomicInteger()
+
+        const val TEST_ADVERTISER = "테스트병원"
+
+        const val TEST_CONTACT_NAME = "테스트담당"
+
+        const val TEST_CONTACT_PHONE = "010-0000-0000"
+
+        const val TEST_CONTACT_EMAIL = "contact@example.com"
 
         /** 빈 H2에 예약 모듈의 테이블을 만들어 띄운다 */
         fun h2(holdProperties: HoldProperties = HoldProperties()): BookingTestEnv {
@@ -346,7 +372,8 @@ class BookingTestEnv(
                     ContractTable,
                     ContractDetailTable,
                     ContractTargetTable,
-                    BookingApprovalGroupTable,
+                    BookingConfirmGroupTable,
+                    BookingConfirmItemTable,
                     PartnerBookingSettingTable,
                 )
             }

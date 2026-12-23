@@ -1,7 +1,8 @@
 package com.media.bus.reservation.booking
 
-import com.media.bus.reservation.booking.dto.ApprovalResult
-import com.media.bus.reservation.booking.dto.ApprovalUpdateResult
+import com.media.bus.reservation.booking.dto.ConfirmNotes
+import com.media.bus.reservation.booking.dto.ConfirmResult
+import com.media.bus.reservation.booking.dto.ConfirmUpdateResult
 import com.media.bus.reservation.booking.dto.PartnerBookingItem
 import com.media.bus.reservation.booking.entity.enums.BookingAction
 import com.media.bus.reservation.booking.lock.BookingLockKey
@@ -36,14 +37,14 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 
-/** 전체 승인과 승인 정보 수정이 다른 쓰기와 겹칠 때 교착(40P01) 없이 하나만 반영되는지와 V009 제약 (실제 PostgreSQL 필요, 기본 비활성) */
+/** 전체 확정과 확정 정보 수정이 다른 쓰기와 겹칠 때 교착(40P01) 없이 하나만 반영되는지와 V009 제약 (실제 PostgreSQL 필요, 기본 비활성) */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @EnabledIfEnvironmentVariable(named = "RESERVATION_IT_JDBC_URL", matches = ".+")
 @Timeout(180)
-@DisplayName("파트너 부킹 승인 PostgreSQL 검증")
-class PartnerBookingApprovalPostgresIT {
+@DisplayName("파트너 부킹 확정 PostgreSQL 검증")
+class PartnerBookingConfirmPostgresIT {
 
-    private val connectionName = "approval-it-${UUID.randomUUID().toString().take(8)}"
+    private val connectionName = "confirm-it-${UUID.randomUUID().toString().take(8)}"
 
     private val pool = Executors.newCachedThreadPool()
     private val admin = UUID.randomUUID()
@@ -144,195 +145,196 @@ class PartnerBookingApprovalPostgresIT {
         contractEndDate = start.plusDays(10).kst(),
     )
 
+    /** 회사의 정류장 [count]곳을 신청하고 승인해 부킹 ID를 돌려준다 */
+    private fun approved(company: UUID, count: Int): List<UUID> = List(count) { env.bookApproved(company, env.stop()) }
+
     @Test
-    fun `같은 정류장들을 반대 순서로 승인하는 두 요청이 동시에 오면 한쪽만 승인되고 다른 쪽은 모두 R0006이다`() {
+    fun `같은 정류장들을 반대 순서로 확정하는 두 요청이 동시에 오면 한쪽만 확정되고 다른 쪽은 모두 R0006이다`() {
         repeat(10) {
             val company = UUID.randomUUID()
-            val ids = List(3) { env.book(company, env.stop()) }
-            val forward = env.approvalOf(*ids.toTypedArray(), start = start, end = end)
-            val backward = env.approvalOf(*ids.reversed().toTypedArray(), start = start.plusDays(1), end = end)
+            val ids = approved(company, 3)
+            val forward = env.confirmOf(*ids.toTypedArray(), start = start, end = end)
+            val backward = env.confirmOf(*ids.reversed().toTypedArray(), start = start.plusDays(1), end = end)
 
-            val results = race(listOf({ env.bookings.approve(admin, forward) }, { env.bookings.approve(admin, backward) })).values()
+            val results = race(listOf({ env.bookings.confirm(admin, forward) }, { env.bookings.confirm(admin, backward) })).values()
 
-            assertThat(results.count { it is ApprovalResult.Approved }).isEqualTo(1)
-            val winner = results.indexOfFirst { it is ApprovalResult.Approved }
+            assertThat(results.count { it is ConfirmResult.Confirmed }).isEqualTo(1)
+            val winner = results.indexOfFirst { it is ConfirmResult.Confirmed }
             val loserIds = if (winner == 0) ids.reversed() else ids
             assertThat(results[1 - winner].failedCodes())
                 .containsExactlyElementsOf(loserIds.map { it to ReservationResult.RESERVATION_INVALID_STATE_TRANSITION.code })
-            assertThat(ids.map { env.approvalGroupIdOf(it) }).containsOnly(results[winner].approvedGroupId())
+            assertThat(ids.map { env.confirmGroupIdOf(it) }).containsOnly(results[winner].confirmedGroupId())
             assertThat(env.groupsOf(company)).hasSize(1)
+            assertThat(ids.map { env.itemsOf(it).size }).containsOnly(1)
         }
     }
 
     @Test
-    fun `두 정류장이 겹치는 두 승인이 반대 순서로 동시에 오면 진 쪽은 겹친 부킹만 R0006이고 제 부킹은 그대로다`() {
+    fun `두 정류장이 겹치는 두 확정이 반대 순서로 동시에 오면 진 쪽은 겹친 부킹만 R0006이고 제 부킹은 그대로다`() {
         repeat(10) {
             val company = UUID.randomUUID()
-            val (onlyFirst, shared1, shared2, onlySecond) = List(4) { env.book(company, env.stop()) }
-            val first = env.approvalOf(onlyFirst, shared1, shared2, start = start, end = end)
-            val second = env.approvalOf(shared2, shared1, onlySecond, start = start, end = end)
+            val (onlyFirst, shared1, shared2, onlySecond) = approved(company, 4)
+            val first = env.confirmOf(onlyFirst, shared1, shared2, start = start, end = end)
+            val second = env.confirmOf(shared2, shared1, onlySecond, start = start, end = end)
 
-            val results = race(listOf({ env.bookings.approve(admin, first) }, { env.bookings.approve(admin, second) })).values()
+            val results = race(listOf({ env.bookings.confirm(admin, first) }, { env.bookings.confirm(admin, second) })).values()
 
-            assertThat(results.count { it is ApprovalResult.Approved }).isEqualTo(1)
-            val firstWon = results[0] is ApprovalResult.Approved
+            assertThat(results.count { it is ConfirmResult.Confirmed }).isEqualTo(1)
+            val firstWon = results[0] is ConfirmResult.Confirmed
             val loser = if (firstWon) results[1] else results[0]
             val loserOwn = if (firstWon) onlySecond else onlyFirst
             val loserShared = if (firstWon) listOf(shared2, shared1) else listOf(shared1, shared2)
-            assertThat(loser.failedCodes()).containsExactlyElementsOf(
-                loserShared.map {
-                    it to
-                        ReservationResult.RESERVATION_INVALID_STATE_TRANSITION.code
-                },
-            )
-            assertThat(env.saved(loserOwn).status).isEqualTo(ReservationStatus.PENDING)
-            assertThat(env.approvalGroupIdOf(loserOwn)).isNull()
+            assertThat(loser.failedCodes())
+                .containsExactlyElementsOf(loserShared.map { it to ReservationResult.RESERVATION_INVALID_STATE_TRANSITION.code })
+            assertThat(env.saved(loserOwn).status).isEqualTo(ReservationStatus.APPROVED)
+            assertThat(env.confirmGroupIdOf(loserOwn)).isNull()
+            assertThat(env.itemsOf(loserOwn)).isEmpty()
             assertThat(env.groupsOf(company)).hasSize(1)
         }
     }
 
     @Test
-    fun `계약 등록이 먼저 커밋되면 승인은 그 계약을 돌려주고 아무것도 저장하지 않는다`() {
+    fun `계약 등록이 먼저 커밋되면 확정은 그 계약을 돌려주고 아무것도 저장하지 않는다`() {
         val company = UUID.randomUUID()
         val stop = env.stop()
-        val id = env.book(company, stop)
-        val command = env.approvalOf(id, start = start, end = end)
+        val id = env.bookApproved(company, stop)
+        val command = env.confirmOf(id, start = start, end = end)
 
-        val (created, approved) = queueOnSlot(
+        val (created, confirmed) = queueOnSlot(
             stop,
             { env.contracts.createContract(contractRequest(stop)) },
-            { env.bookings.approve(admin, command) },
+            { env.bookings.confirm(admin, command) },
         )
 
         val contractId = (created.getOrThrow() as ContractResponse).id
-        val failure = (approved.getOrThrow() as ApprovalResult).failures().single()
+        val failure = (confirmed.getOrThrow() as ConfirmResult).failures().single()
         assertThat(failure.errorCode).isEqualTo(ReservationResult.STOP_UNDER_CONTRACT.code)
         assertThat(failure.conflicts.map { it.contractId }).containsExactly(contractId)
-        assertThat(env.saved(id).status).isEqualTo(ReservationStatus.PENDING)
+        assertThat(env.saved(id).status).isEqualTo(ReservationStatus.APPROVED)
+        assertThat(env.itemsOf(id)).isEmpty()
         assertThat(env.groupsOf(company)).isEmpty()
     }
 
     @Test
-    fun `승인이 먼저 커밋되면 겹치는 계약도 저장된다`() {
+    fun `확정이 먼저 커밋되면 겹치는 계약도 저장된다`() {
         val company = UUID.randomUUID()
         val stop = env.stop()
-        val id = env.book(company, stop)
-        val command = env.approvalOf(id, start = start, end = end)
+        val id = env.bookApproved(company, stop)
+        val command = env.confirmOf(id, start = start, end = end)
 
-        val (approved, created) = queueOnSlot(
+        val (confirmed, created) = queueOnSlot(
             stop,
-            { env.bookings.approve(admin, command) },
+            { env.bookings.confirm(admin, command) },
             { env.contracts.createContract(contractRequest(stop)) },
         )
 
-        (approved.getOrThrow() as ApprovalResult).approvedGroupId()
+        (confirmed.getOrThrow() as ConfirmResult).confirmedGroupId()
         assertThat(created.exceptionOrNull()).isNull()
         assertThat(env.contractCountOn(stop)).isEqualTo(1)
-        assertThat(env.saved(id).status).isEqualTo(ReservationStatus.APPROVED)
+        assertThat(env.saved(id).status).isEqualTo(ReservationStatus.CONFIRMED)
     }
 
     @Test
-    fun `파트너 취소가 먼저 커밋되면 승인 전체가 R0006이고 그룹이 없다`() {
+    fun `가부킹 취소가 먼저 커밋되면 확정 전체가 R0006이고 그룹이 없다`() {
         val company = UUID.randomUUID()
-        val (cancelled, other) = List(2) { env.book(company, env.stop()) }
-        val command = env.approvalOf(cancelled, other, start = start, end = end)
+        val (cancelled, other) = approved(company, 2)
+        val command = env.confirmOf(cancelled, other, start = start, end = end)
 
-        val approved = whileRowIsChanging(cancelled, ReservationStatus.CANCELLED) { env.bookings.approve(admin, command) }
+        val confirmed = whileRowIsChanging(cancelled, ReservationStatus.REJECTED) { env.bookings.confirm(admin, command) }
 
-        assertThat(approved.getOrThrow().failedCodes()).containsExactly(cancelled to ReservationResult.RESERVATION_INVALID_STATE_TRANSITION.code)
-        assertThat(env.saved(other).status).isEqualTo(ReservationStatus.PENDING)
-        assertThat(env.approvalGroupIdOf(other)).isNull()
+        assertThat(confirmed.getOrThrow().failedCodes())
+            .containsExactly(cancelled to ReservationResult.RESERVATION_INVALID_STATE_TRANSITION.code)
+        assertThat(env.saved(other).status).isEqualTo(ReservationStatus.APPROVED)
+        assertThat(env.confirmGroupIdOf(other)).isNull()
         assertThat(env.groupsOf(company)).isEmpty()
     }
 
     @Test
-    fun `승인과 파트너 취소가 동시에 오면 하나만 반영되고 취소가 이기면 승인 전체가 R0006이다`() {
+    fun `확정과 가부킹 취소가 동시에 오면 교착 없이 하나만 반영되고 가부킹 취소가 이기면 확정 전체가 R0006이다`() {
         repeat(10) {
             val company = UUID.randomUUID()
-            val (target, other) = List(2) { env.book(company, env.stop()) }
-            val command = env.approvalOf(target, other, start = start, end = end)
+            val (target, other) = approved(company, 2)
+            val command = env.confirmOf(target, other, start = start, end = end)
 
-            val (approved, cancelled) = race(
+            val (confirmed, cancelled) = race(
                 listOf<() -> Any>(
-                    { env.bookings.approve(admin, command) },
-                    { env.bookings.cancel(company, UUID.randomUUID(), target) },
+                    { env.bookings.confirm(admin, command) },
+                    { env.bookings.cancelApproval(admin, target, "가부킹 취소") },
                 ),
             )
 
-            assertThat(sqlStateOf(approved.exceptionOrNull())).isNotEqualTo(SQLSTATE_DEADLOCK)
-            val result = approved.getOrThrow() as ApprovalResult
+            assertThat(sqlStateOf(confirmed.exceptionOrNull())).isNotEqualTo(SQLSTATE_DEADLOCK)
+            assertThat(sqlStateOf(cancelled.exceptionOrNull())).isNotEqualTo(SQLSTATE_DEADLOCK)
+            val result = confirmed.getOrThrow() as ConfirmResult
 
-            if (result is ApprovalResult.Approved) {
-                assertRejected(ReservationResult.RESERVATION_NOT_CANCELLABLE) { cancelled.getOrThrow() }
-                assertThat(listOf(target, other).map { env.saved(it).status }).containsOnly(ReservationStatus.APPROVED)
+            if (result is ConfirmResult.Confirmed) {
+                assertRejected(ReservationResult.RESERVATION_INVALID_STATE_TRANSITION) { cancelled.getOrThrow() }
+                assertThat(listOf(target, other).map { env.saved(it).status }).containsOnly(ReservationStatus.CONFIRMED)
                 assertThat(env.groupsOf(company)).hasSize(1)
             } else {
                 assertThat(cancelled.exceptionOrNull()).isNull()
                 assertThat(result.failedCodes()).containsExactly(target to ReservationResult.RESERVATION_INVALID_STATE_TRANSITION.code)
-                assertThat(
-                    listOf(target, other).map {
-                        env.saved(it).status
-                    },
-                ).containsExactly(ReservationStatus.CANCELLED, ReservationStatus.PENDING)
+                assertThat(listOf(target, other).map { env.saved(it).status })
+                    .containsExactly(ReservationStatus.REJECTED, ReservationStatus.APPROVED)
                 assertThat(env.groupsOf(company)).isEmpty()
             }
         }
     }
 
     @Test
-    fun `승인과 만료 정리가 겹치면 하나만 반영되고 만료가 이기면 승인 전체가 R0006이다`() {
+    fun `확정과 만료 정리가 겹치면 하나만 반영되고 만료가 이기면 확정 전체가 R0006이다`() {
         repeat(10) {
             val company = UUID.randomUUID()
-            val overdue = env.book(company, env.stop()).also { env.passHold(it) }
-            val live = env.book(company, env.stop())
-            val command = env.approvalOf(overdue, live, start = start, end = end)
+            val (overdue, live) = approved(company, 2)
+            env.passHold(overdue)
+            val command = env.confirmOf(overdue, live, start = start, end = end)
 
-            val (approved, swept) = race(
+            val (confirmed, swept) = race(
                 listOf<() -> Any>(
-                    { env.bookings.approve(admin, command) },
+                    { env.bookings.confirm(admin, command) },
                     { env.reservations.expireOverdueHolds() },
                 ),
             )
 
             assertThat(swept.exceptionOrNull()).isNull()
-            val result = approved.getOrThrow() as ApprovalResult
+            val result = confirmed.getOrThrow() as ConfirmResult
 
-            if (result is ApprovalResult.Approved) {
-                assertThat(listOf(overdue, live).map { env.saved(it).status }).containsOnly(ReservationStatus.APPROVED)
-                assertThat(env.historyOf(overdue).map { it.action }).containsExactly(BookingAction.REQUESTED, BookingAction.APPROVED)
+            if (result is ConfirmResult.Confirmed) {
+                assertThat(listOf(overdue, live).map { env.saved(it).status }).containsOnly(ReservationStatus.CONFIRMED)
+                assertThat(env.saved(overdue).holdExpiresAt).isNull()
+                assertThat(env.historyOf(overdue).map { it.action })
+                    .containsExactly(BookingAction.REQUESTED, BookingAction.APPROVED, BookingAction.CONFIRMED)
             } else {
                 assertThat(result.failedCodes()).containsExactly(overdue to ReservationResult.RESERVATION_INVALID_STATE_TRANSITION.code)
-                assertThat(
-                    listOf(overdue, live).map {
-                        env.saved(it).status
-                    },
-                ).containsExactly(ReservationStatus.EXPIRED, ReservationStatus.PENDING)
-                assertThat(env.historyOf(overdue).map { it.action }).containsExactly(BookingAction.REQUESTED, BookingAction.EXPIRED)
+                assertThat(listOf(overdue, live).map { env.saved(it).status })
+                    .containsExactly(ReservationStatus.EXPIRED, ReservationStatus.APPROVED)
+                assertThat(env.historyOf(overdue).map { it.action })
+                    .containsExactly(BookingAction.REQUESTED, BookingAction.APPROVED, BookingAction.EXPIRED)
                 assertThat(env.groupsOf(company)).isEmpty()
             }
         }
     }
 
     @Test
-    fun `승인과 다른 회사의 넘겨받기가 겹치면 하나만 반영된다`() {
+    fun `확정과 다른 회사의 넘겨받기가 겹치면 하나만 반영된다`() {
         repeat(10) {
             val stop = env.stop()
-            val overdue = env.book(UUID.randomUUID(), stop).also { env.passHold(it) }
-            val command = env.approvalOf(overdue, start = start, end = end)
+            val overdue = env.bookApproved(UUID.randomUUID(), stop).also { env.passHold(it) }
+            val command = env.confirmOf(overdue, start = start, end = end)
 
-            val (approved, applied) = race(
+            val (confirmed, applied) = race(
                 listOf<() -> Any>(
-                    { env.bookings.approve(admin, command) },
+                    { env.bookings.confirm(admin, command) },
                     { env.applyOne(UUID.randomUUID(), stop) },
                 ),
             )
 
-            val result = approved.getOrThrow() as ApprovalResult
+            val result = confirmed.getOrThrow() as ConfirmResult
             val item = applied.getOrThrow() as PartnerBookingItem
 
-            if (result is ApprovalResult.Approved) {
+            if (result is ConfirmResult.Confirmed) {
                 item.assertFailed(ReservationResult.STOP_ALREADY_BOOKED)
-                assertThat(env.savedOn(stop).map { it.id to it.status }).containsExactly(overdue to ReservationStatus.APPROVED)
+                assertThat(env.savedOn(stop).map { it.id to it.status }).containsExactly(overdue to ReservationStatus.CONFIRMED)
             } else {
                 item.assertBooked()
                 assertThat(result.failedCodes()).containsExactly(overdue to ReservationResult.RESERVATION_INVALID_STATE_TRANSITION.code)
@@ -343,30 +345,53 @@ class PartnerBookingApprovalPostgresIT {
     }
 
     @Test
-    fun `같은 부킹의 승인 정보 수정 둘이 겹쳐도 둘 다 반영되고 마지막 그룹이 앞 그룹을 가리킨다`() {
+    fun `같은 부킹의 확정 정보 수정 둘이 겹쳐도 둘 다 반영되고 마지막 그룹이 앞 그룹을 가리킨다`() {
         repeat(5) {
-            val id = env.book(UUID.randomUUID(), env.stop())
-            val firstGroup = env.approveAll(id, start = start, end = end)
+            val id = env.bookApproved(UUID.randomUUID(), env.stop())
+            val firstGroup = env.confirmAll(id, start = start, end = end)
             val updates = listOf(1L, 2L).map { days ->
                 updateOf(id, start = start.plusDays(days), end = end.plusDays(days), targetId = env.contractTarget())
             }
 
-            val results = race(updates.map { command -> { env.bookings.updateApproval(admin, command) } }).values()
+            val results = race(updates.map { command -> { env.bookings.updateConfirm(admin, command) } }).values()
 
             val groups = results.map { it.updated().groupId }
-            val last = env.approvalGroupIdOf(id)
+            val last = env.confirmGroupIdOf(id)
             assertThat(groups).contains(last)
             val earlier = groups.single { it != last }
             assertThat(env.savedGroup(checkNotNull(last)).previousGroupId).isEqualTo(earlier)
             assertThat(env.savedGroup(earlier).previousGroupId).isEqualTo(firstGroup)
-            val lastResult = results[groups.indexOf(last)] as ApprovalUpdateResult.Updated
+            val lastResult = results[groups.indexOf(last)] as ConfirmUpdateResult.Updated
             assertThat(lastResult.previousGroups.map { it.groupId }).containsOnly(earlier)
+            assertThat(env.itemsOf(id).map { it.groupId }).containsExactlyInAnyOrder(firstGroup, earlier, last)
             assertThat(env.historyOf(id).map { it.action }).containsExactly(
                 BookingAction.REQUESTED,
                 BookingAction.APPROVED,
-                BookingAction.APPROVAL_UPDATED,
-                BookingAction.APPROVAL_UPDATED,
+                BookingAction.CONFIRMED,
+                BookingAction.CONFIRM_UPDATED,
+                BookingAction.CONFIRM_UPDATED,
             )
+        }
+    }
+
+    @Test
+    fun `확정 정보 수정과 글자 칸 수정이 겹쳐도 교착 없이 둘 다 반영되고 고친 글자가 지금 줄에 남는다`() {
+        repeat(10) {
+            val id = env.bookApproved(UUID.randomUUID(), env.stop())
+            env.confirmAll(id, start = start, end = end, items = listOf(env.itemOf(id, notes = ConfirmNotes("처음 시안", null, null, null))))
+            val notes = ConfirmNotes("고친 시안", "고친 보고", null, "고친 비고")
+            val update = updateOf(id, start = start.plusDays(1), end = end.plusDays(1), targetId = env.contractTarget())
+
+            val results = race(
+                listOf<() -> Any>(
+                    { env.bookings.updateConfirm(admin, update) },
+                    { env.bookings.updateConfirmNotes(admin, id, notes) },
+                ),
+            ).values()
+
+            val newGroup = (results[0] as ConfirmUpdateResult).updated().groupId
+            assertThat(env.confirmGroupIdOf(id)).isEqualTo(newGroup)
+            assertThat(env.currentItem(id)?.notes).isEqualTo(notes)
         }
     }
 
@@ -387,13 +412,13 @@ class PartnerBookingApprovalPostgresIT {
         }
     }
 
-    /** 계약 대상과 승인 그룹을 바로 넣고 그룹 ID를 돌려준다 */
+    /** 계약 대상과 확정 그룹을 바로 넣고 그룹 ID를 돌려준다 */
     private fun insertGroup(agencyId: UUID): UUID {
         val targetId = env.contractTarget()
         val groupId = UUID.randomUUID()
         val inserted = monitor.connection.use { connection ->
             connection.prepareStatement(GROUP_INSERT).use { statement ->
-                listOf(groupId, agencyId, targetId, start, end, admin, OffsetDateTime.now(KST))
+                listOf(groupId, agencyId, targetId, today(), start, end, "MONTHLY", admin, OffsetDateTime.now(KST))
                     .forEachIndexed { index, value -> statement.setObject(index + 1, value) }
                 statement.executeUpdate()
             }
@@ -405,49 +430,86 @@ class PartnerBookingApprovalPostgresIT {
 
     private fun insertReservation(
         status: ReservationStatus,
-        agencyId: UUID,
-        approvalGroupId: UUID?,
+        channel: BookingChannel,
+        agencyId: UUID?,
+        confirmGroupId: UUID?,
+        holdExpiresAt: OffsetDateTime? = null,
     ): String? {
         val now = OffsetDateTime.now(KST)
 
         return stateOf(
             "INSERT INTO reservation.reservation (id, member_id, stop_id, slot_no, status, hold_expires_at, consultation_requested_at, " +
-                "desired_contract_start_date, channel, agency_id, approval_group_id) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)",
+                "desired_contract_start_date, channel, agency_id, confirm_group_id) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)",
             UUID.randomUUID(),
             UUID.randomUUID(),
             env.stop().id,
             status.name,
-            null,
+            holdExpiresAt,
             now,
             start,
-            BookingChannel.PARTNER.name,
+            channel.name,
             agencyId,
-            approvalGroupId,
+            confirmGroupId,
         )
     }
 
     @Test
-    fun `그룹 없는 파트너 가부킹 완료는 CHECK가 막고 없는 그룹은 FK가 막는다`() {
+    fun `그룹 없는 확정과 회원의 확정과 만료가 있는 확정은 CHECK가 막고 없는 그룹은 FK가 막는다`() {
         val company = UUID.randomUUID()
         val groupId = insertGroup(company)
+        val later = OffsetDateTime.now(KST).plusDays(7)
 
-        assertThat(insertReservation(ReservationStatus.APPROVED, company, null)).isEqualTo(SQLSTATE_CHECK)
-        assertThat(insertReservation(ReservationStatus.APPROVED, company, UUID.randomUUID())).isEqualTo(SQLSTATE_FOREIGN_KEY)
-        assertThat(insertReservation(ReservationStatus.APPROVED, company, groupId)).isNull()
-        assertThat(insertReservation(ReservationStatus.REJECTED, company, groupId)).isNull()
-        assertThat(insertReservation(ReservationStatus.PENDING, company, null)).isNull()
+        assertThat(insertReservation(ReservationStatus.CONFIRMED, BookingChannel.PARTNER, company, null)).isEqualTo(SQLSTATE_CHECK)
+        assertThat(insertReservation(ReservationStatus.CONFIRMED, BookingChannel.MEMBER, null, groupId)).isEqualTo(SQLSTATE_CHECK)
+        assertThat(insertReservation(ReservationStatus.CONFIRMED, BookingChannel.PARTNER, company, groupId, later)).isEqualTo(SQLSTATE_CHECK)
+        assertThat(insertReservation(ReservationStatus.CONFIRMED, BookingChannel.PARTNER, company, UUID.randomUUID()))
+            .isEqualTo(SQLSTATE_FOREIGN_KEY)
+        assertThat(insertReservation(ReservationStatus.CONFIRMED, BookingChannel.PARTNER, company, groupId)).isNull()
     }
 
     @Test
-    fun `승인 그룹의 종료일이 시작일보다 앞이면 CHECK가 막고 없는 계약 대상은 FK가 막는다`() {
+    fun `그룹 없는 파트너 가부킹 완료는 저장되고 되돌린 가부킹 완료와 반려는 앞 그룹을 가리킬 수 있다`() {
+        val company = UUID.randomUUID()
+        val groupId = insertGroup(company)
+        val later = OffsetDateTime.now(KST).plusDays(7)
+
+        assertThat(insertReservation(ReservationStatus.APPROVED, BookingChannel.PARTNER, company, null)).isNull()
+        assertThat(insertReservation(ReservationStatus.APPROVED, BookingChannel.PARTNER, company, null, later)).isNull()
+        assertThat(insertReservation(ReservationStatus.APPROVED, BookingChannel.PARTNER, company, groupId)).isNull()
+        assertThat(insertReservation(ReservationStatus.REJECTED, BookingChannel.PARTNER, company, groupId)).isNull()
+        assertThat(insertReservation(ReservationStatus.PENDING, BookingChannel.PARTNER, company, null, later)).isNull()
+    }
+
+    @Test
+    fun `서비스로 확정한 부킹은 제약을 지키고 확정된 부킹이 있어도 만료 정리가 돈다`() {
+        val company = UUID.randomUUID()
+        val confirmed = approved(company, 1).single().also { env.confirmAll(it) }
+        val reverted = approved(company, 1).single().also {
+            env.confirmAll(it)
+            env.bookings.revertConfirm(admin, it, "되돌리기")
+        }
+        val overduePending = env.book(company, env.stop()).also { env.passHold(it) }
+        val overdueApproved = env.bookApproved(company, env.stop()).also { env.passHold(it) }
+
+        env.reservations.expireOverdueHolds()
+
+        assertThat(env.saved(confirmed).status).isEqualTo(ReservationStatus.CONFIRMED)
+        assertThat(env.saved(reverted).status).isEqualTo(ReservationStatus.APPROVED)
+        assertThat(listOf(overduePending, overdueApproved).map { env.saved(it).status }).containsOnly(ReservationStatus.EXPIRED)
+    }
+
+    @Test
+    fun `확정 그룹의 종료일이 시작일보다 앞이거나 납부 방식이 정한 값이 아니면 CHECK가 막고 없는 계약 대상은 FK가 막는다`() {
         val targetId = env.contractTarget()
-        val group = { target: UUID, from: LocalDate, to: LocalDate ->
-            stateOf(GROUP_INSERT, UUID.randomUUID(), UUID.randomUUID(), target, from, to, admin, OffsetDateTime.now(KST))
+        val group = { target: UUID, from: LocalDate, to: LocalDate, paymentType: String ->
+            stateOf(GROUP_INSERT, UUID.randomUUID(), UUID.randomUUID(), target, today(), from, to, paymentType, admin, OffsetDateTime.now(KST))
         }
 
-        assertThat(group(targetId, start, start.minusDays(1))).isEqualTo(SQLSTATE_CHECK)
-        assertThat(group(targetId, start, start)).isNull()
-        assertThat(group(UUID.randomUUID(), start, end)).isEqualTo(SQLSTATE_FOREIGN_KEY)
+        assertThat(group(targetId, start, start.minusDays(1), "MONTHLY")).isEqualTo(SQLSTATE_CHECK)
+        assertThat(group(targetId, start, start, "WEEKLY")).isEqualTo(SQLSTATE_CHECK)
+        assertThat(group(targetId, start, start, "MONTHLY")).isNull()
+        assertThat(group(targetId, today().minusDays(10), start, "LUMP_SUM")).isNull()
+        assertThat(group(UUID.randomUUID(), start, end, "MONTHLY")).isEqualTo(SQLSTATE_FOREIGN_KEY)
     }
 
     @Test
@@ -493,8 +555,8 @@ class PartnerBookingApprovalPostgresIT {
 
         const val SQLSTATE_FOREIGN_KEY = "23503"
 
-        const val GROUP_INSERT = "INSERT INTO reservation.booking_approval_group (id, agency_id, contract_target_id, contract_start_date, " +
-            "contract_end_date, approved_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+        const val GROUP_INSERT = "INSERT INTO reservation.booking_confirm_group (id, agency_id, contract_target_id, booking_date, " +
+            "contract_start_date, contract_end_date, payment_type, confirmed_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
 
         const val SETTING_UPDATE = "UPDATE reservation.partner_booking_setting SET default_hold_days = ? WHERE id = 1"
     }

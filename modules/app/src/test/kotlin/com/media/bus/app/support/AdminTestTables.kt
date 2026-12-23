@@ -33,6 +33,7 @@ import com.media.bus.reservation.reservation.entity.ReservationConsultationTable
 import com.media.bus.reservation.reservation.entity.ReservationTable
 import com.media.bus.stop.entity.StopPriceTable
 import com.media.bus.stop.entity.StopTable
+import com.media.bus.stop.grade.entity.GradePriceTable
 import com.media.bus.stop.grade.entity.GradeTableTable
 import com.media.bus.stop.grade.entity.ManagedStopTable
 import com.media.bus.stop.grade.entity.StopGradeTable
@@ -74,6 +75,7 @@ fun createAdminTestTables() {
         ManagedStopTable,
         GradeTableTable,
         StopGradeTable,
+        GradePriceTable,
         BookingLockTable,
         ReservationHistoryTable,
         ContractTargetTable,

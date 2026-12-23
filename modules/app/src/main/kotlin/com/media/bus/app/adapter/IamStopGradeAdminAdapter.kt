@@ -5,6 +5,7 @@ import com.media.bus.iam.port.StopGradeAdminPort
 import com.media.bus.iam.port.dto.stop.GradeActivateResponse
 import com.media.bus.iam.port.dto.stop.GradeBlockingError
 import com.media.bus.iam.port.dto.stop.GradeCandidateInfo
+import com.media.bus.iam.port.dto.stop.GradePrice
 import com.media.bus.iam.port.dto.stop.GradeReport
 import com.media.bus.iam.port.dto.stop.GradeStopIssue
 import com.media.bus.iam.port.dto.stop.GradeTable
@@ -14,12 +15,15 @@ import com.media.bus.iam.port.dto.stop.ManagedStop
 import com.media.bus.iam.port.dto.stop.RouteFileImportResponse
 import com.media.bus.iam.port.dto.stop.RouteFileRejectedRow
 import com.media.bus.iam.port.dto.stop.RouteFileStopRow
+import com.media.bus.stop.grade.dto.GradePriceView
 import com.media.bus.stop.grade.dto.GradeTableView
 import com.media.bus.stop.grade.entity.enums.SalesGrade
+import com.media.bus.stop.grade.service.GradePriceService
 import com.media.bus.stop.grade.service.ManagedStopQueryService
 import com.media.bus.stop.grade.service.RouteFileImportService
 import com.media.bus.stop.grade.service.StopGradeService
 import org.springframework.stereotype.Component
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.*
 import com.media.bus.stop.grade.dto.GradeBlockingError as StopGradeBlockingError
@@ -33,6 +37,7 @@ class IamStopGradeAdminAdapter(
     private val routeFileImportService: RouteFileImportService,
     private val stopGradeService: StopGradeService,
     private val managedStopQueryService: ManagedStopQueryService,
+    private val gradePriceService: GradePriceService,
 ) : StopGradeAdminPort {
 
     override fun importRouteFileStops(rows: List<RouteFileStopRow>, adminId: UUID): RouteFileImportResponse = callProvider {
@@ -115,6 +120,19 @@ class IamStopGradeAdminAdapter(
         }
     }
 
+    override fun getGradePrices(): List<GradePrice> = callProvider { gradePriceService.findAll().map(::toPrice) }
+
+    override fun createGradePrice(
+        grade: String,
+        effectiveFrom: LocalDate,
+        monthlyPrice: BigDecimal,
+        adminId: UUID,
+    ): GradePrice = callProvider {
+        toPrice(gradePriceService.create(parseCode(grade, SalesGrade::fromName), effectiveFrom, monthlyPrice, adminId))
+    }
+
+    override fun deleteGradePrice(id: UUID): GradePrice = callProvider { toPrice(gradePriceService.delete(id)) }
+
     private fun toTable(table: GradeTableView) = GradeTable(
         id = table.id,
         baseDate = table.baseDate,
@@ -124,6 +142,16 @@ class IamStopGradeAdminAdapter(
         memo = table.memo,
         createdAt = table.createdAt,
         activatedAt = table.activatedAt,
+    )
+
+    private fun toPrice(price: GradePriceView) = GradePrice(
+        id = price.id,
+        grade = price.grade.name,
+        effectiveFrom = price.effectiveFrom,
+        monthlyPrice = price.monthlyPrice,
+        state = price.state.name,
+        createdBy = price.createdBy,
+        createdAt = price.createdAt,
     )
 
     private fun toError(error: StopGradeBlockingError) = GradeBlockingError(
