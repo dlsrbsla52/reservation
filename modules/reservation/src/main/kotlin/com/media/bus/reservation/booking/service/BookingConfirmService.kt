@@ -163,6 +163,7 @@ class BookingConfirmService(
         ordered.forEach { booking ->
             val current = currentItems[booking.id.value] ?: missingItem(booking)
             val override = overrides[booking.id.value]
+            val repriced = override?.unitPrice?.takeIf { it.compareTo(current.unitPrice) != 0 }
             BookingConfirmItemEntity.create(
                 groupId = groupId,
                 reservationId = booking.id.value,
@@ -170,8 +171,8 @@ class BookingConfirmService(
                 arsNo = current.arsNo,
                 stopName = current.stopName,
                 grade = current.grade,
-                unitPrice = override?.unitPrice ?: current.unitPrice,
-                unitPriceSource = if (override?.unitPrice != null) UnitPriceSource.MANUAL else current.unitPriceSource,
+                unitPrice = repriced ?: current.unitPrice,
+                unitPriceSource = if (repriced != null) UnitPriceSource.MANUAL else current.unitPriceSource,
                 regionName = override?.regionName ?: current.regionName,
                 creativeNote = current.creativeNote,
                 reportNote = current.reportNote,

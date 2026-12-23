@@ -344,13 +344,14 @@ class AdminPartnerBookingFacade(
         return PreparedConfirm(command, bookings, refusals)
     }
 
-    /** 단가는 요청 값(MANUAL), 없으면 정류장 값(STOP·GRADE)이다. 지역은 정류장 값, 없으면 요청 값이다 */
+    /** 단가는 요청 값(MANUAL), 없거나 정류장 값과 금액이 같으면 정류장 값(STOP·GRADE)이다. 지역은 정류장 값, 없으면 요청 값이다 */
     private fun toItemCommand(
         bookingId: UUID,
         value: StopConfirmValueInfo?,
         requested: ConfirmPartnerBookingItem?,
     ): BookingConfirmItemCommand {
-        val manualPrice = requested?.unitPrice
+        val autoPrice = value?.unitPrice?.let(::wholeWon)
+        val manualPrice = requested?.unitPrice?.takeIf { autoPrice == null || it.compareTo(autoPrice) != 0 }
 
         return BookingConfirmItemCommand(
             bookingId = bookingId,
@@ -358,15 +359,15 @@ class AdminPartnerBookingFacade(
             arsNo = value?.arsNo,
             stopName = value?.stopName,
             grade = value?.grade,
-            unitPrice = manualPrice ?: value?.unitPrice?.let(::wholeWon),
-            unitPriceSource = if (manualPrice != null) MANUAL else value?.unitPrice?.let { value.unitPriceSource },
+            unitPrice = manualPrice ?: autoPrice,
+            unitPriceSource = if (manualPrice != null) MANUAL else autoPrice?.let { value?.unitPriceSource },
             regionName = value?.regionName ?: requested?.regionName,
             notes = BookingConfirmNotesInfo(requested?.creativeNote, requested?.reportNote, requested?.replacementNote, requested?.note),
         )
     }
 
-    /** 저장된 단가(소수 둘째 자리까지)의 뒤쪽 0을 떼어 원 단위로 넘긴다. 원 미만이 남은 값은 그대로 두어 reservation이 400으로 거절한다 */
-    private fun wholeWon(price: BigDecimal): BigDecimal = price.stripTrailingZeros().let { if (it.scale() < 0) it.setScale(0) else it }
+    /** 저장된 단가(소수 둘째 자리까지)의 뒤쪽 0을 떼어 원 단위로 넘긴다. 원 미만이 남으면 null이라 그 건은 단가 없음(R0020)이다 */
+    private fun wholeWon(price: BigDecimal): BigDecimal? = price.stripTrailingZeros().takeIf { it.scale() <= 0 }?.setScale(0)
 
     /** reservation의 건별 실패와 iam의 거래 중지를 합친다. 한 건에 코드 하나이고 R0017 → R0006 → A0063 → 나머지 순서다 */
     private fun confirmResponse(prepared: PreparedConfirm, outcome: BookingConfirmOutcome): BookingConfirmResponse {
