@@ -40,9 +40,9 @@ class IamStopConfirmLookupAdapterTest {
     @Test
     fun `정류장 예외 단가가 있으면 STOP이고 없으면 기준일의 등급별 단가 GRADE이며 둘 다 없으면 단가와 출처가 비고 나머지 칸을 옮긴다`() {
         every { stopService.getBusStopsByIds(ids) } returns listOf(
-            stop(stopPriced, "100000001", "10001", BigDecimal("150000.00")),
-            stop(gradePriced, "100000002", null, null),
-            stop(unpriced, "100000003", "10003", null),
+            stop(stopPriced, "900000001", "90001", BigDecimal("150000.00")),
+            stop(gradePriced, "900000002", null, null),
+            stop(unpriced, "900000003", "90003", null),
         )
         every { managedStopQueryService.findInfoByIds(ids) } returns mapOf(
             stopPriced to ManagedStopInfo(SalesGrade.SA, true),
@@ -60,9 +60,9 @@ class IamStopConfirmLookupAdapterTest {
             mapOf(
                 stopPriced to StopConfirmValueInfo(
                     stopPriced,
-                    "100000001",
-                    "10001",
-                    "더미 정류장 100000001",
+                    "900000001",
+                    "90001",
+                    "더미 정류장 900000001",
                     "SA",
                     "더미시 더미구",
                     BigDecimal("150000.00"),
@@ -70,15 +70,15 @@ class IamStopConfirmLookupAdapterTest {
                 ),
                 gradePriced to StopConfirmValueInfo(
                     gradePriced,
-                    "100000002",
+                    "900000002",
                     null,
-                    "더미 정류장 100000002",
+                    "더미 정류장 900000002",
                     "B",
                     null,
                     BigDecimal("140000.00"),
                     "GRADE",
                 ),
-                unpriced to StopConfirmValueInfo(unpriced, "100000003", "10003", "더미 정류장 100000003", null, null, null, null),
+                unpriced to StopConfirmValueInfo(unpriced, "900000003", "90003", "더미 정류장 900000003", null, null, null, null),
             ),
         )
     }
@@ -86,7 +86,7 @@ class IamStopConfirmLookupAdapterTest {
     @Test
     fun `stop에 없는 정류장은 맵에 없고 빈 입력이면 제공자를 부르지 않는다`() {
         val known = setOf(stopPriced, unpriced)
-        every { stopService.getBusStopsByIds(known) } returns listOf(stop(stopPriced, "100000001", "10001", null))
+        every { stopService.getBusStopsByIds(known) } returns listOf(stop(stopPriced, "900000001", "90001", null))
         every { managedStopQueryService.findInfoByIds(known) } returns emptyMap()
         every { managedStopQueryService.findRegionNames(known) } returns emptyMap()
         every { gradePriceService.findUnitPrices(known, date) } returns emptyMap()
