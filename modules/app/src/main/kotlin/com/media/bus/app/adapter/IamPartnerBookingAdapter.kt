@@ -3,9 +3,6 @@ package com.media.bus.app.adapter
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.iam.port.ReservationPartnerPort
 import com.media.bus.iam.port.dto.booking.BookingBoardStop
-import com.media.bus.iam.port.dto.booking.BookingConfirmNotesInfo
-import com.media.bus.iam.port.dto.booking.BookingConfirmationInfo
-import com.media.bus.iam.port.dto.booking.BookingHistoryInfo
 import com.media.bus.iam.port.dto.booking.BookingQuotaInfo
 import com.media.bus.iam.port.dto.booking.PartnerBookingContactInfo
 import com.media.bus.iam.port.dto.booking.PartnerBookingCreateCommand
@@ -15,10 +12,7 @@ import com.media.bus.iam.port.dto.booking.PartnerBookingDetailInfo
 import com.media.bus.iam.port.dto.booking.PartnerBookingInfo
 import com.media.bus.iam.port.dto.booking.PartnerStopBooking
 import com.media.bus.iam.port.dto.booking.StopSlotStateInfo
-import com.media.bus.reservation.booking.dto.BookingConfirmationView
-import com.media.bus.reservation.booking.dto.BookingHistoryView
 import com.media.bus.reservation.booking.dto.CreatePartnerBookingCommand
-import com.media.bus.reservation.booking.dto.PartnerBookingView
 import com.media.bus.reservation.booking.dto.SlotState
 import com.media.bus.reservation.booking.service.PartnerBookingFacade
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
@@ -92,12 +86,12 @@ class IamPartnerBookingAdapter(
         size: Int,
     ): PageResult<PartnerBookingInfo> = callProvider {
         val parsed = parseOptionalCode(status, ReservationStatus::fromName)
-        partnerBookingFacade.findPage(agencyId, keyword, parsed, page, size).map(::toBookingInfo)
+        partnerBookingFacade.findPage(agencyId, keyword, parsed, page, size).map { it.toBookingInfo() }
     }
 
     override fun findBooking(agencyId: UUID, bookingId: UUID): PartnerBookingDetailInfo = callProvider {
         val detail = partnerBookingFacade.findDetail(agencyId, bookingId)
-        PartnerBookingDetailInfo(toBookingInfo(detail.booking), detail.history.map(::toHistoryInfo))
+        PartnerBookingDetailInfo(detail.booking.toBookingInfo(), detail.history.map { it.toHistoryInfo() })
     }
 
     override fun cancel(
@@ -122,57 +116,6 @@ class IamPartnerBookingAdapter(
         SlotState.Booked -> StopSlotStateInfo(BOOKED, null)
         is SlotState.Ours -> StopSlotStateInfo(OURS, PartnerStopBooking(state.bookingId, state.status.name, state.holdExpiresAt))
     }
-
-    private fun toBookingInfo(view: PartnerBookingView) = PartnerBookingInfo(
-        bookingId = view.bookingId,
-        bookingGroupId = view.bookingGroupId,
-        agencyId = view.agencyId,
-        requesterId = view.requesterId,
-        stopId = view.stopId,
-        arsNo = view.arsNo,
-        stopName = view.stopName,
-        status = view.status.name,
-        desiredStartDate = view.desiredStartDate,
-        contractMonths = view.contractMonths,
-        advertiserName = view.advertiserName,
-        contactName = view.contactName,
-        contactPhone = view.contactPhone,
-        contactEmail = view.contactEmail,
-        memo = view.memo,
-        createdAt = view.createdAt,
-        holdExpiresAt = view.holdExpiresAt,
-        decisionReason = view.decisionReason,
-        confirmation = view.confirmation?.let(::toConfirmationInfo),
-    )
-
-    private fun toConfirmationInfo(view: BookingConfirmationView) = BookingConfirmationInfo(
-        groupId = view.groupId,
-        contractTargetId = view.contractTargetId,
-        contractTargetName = view.contractTargetName,
-        bookingDate = view.bookingDate,
-        contractStartDate = view.contractStartDate,
-        contractEndDate = view.contractEndDate,
-        paymentType = view.paymentType.name,
-        standardStopId = view.standardStopId,
-        arsNo = view.arsNo,
-        stopName = view.stopName,
-        grade = view.grade,
-        unitPrice = view.unitPrice,
-        unitPriceSource = view.unitPriceSource.name,
-        regionName = view.regionName,
-        notes = BookingConfirmNotesInfo(view.notes.creativeNote, view.notes.reportNote, view.notes.replacementNote, view.notes.note),
-    )
-
-    private fun toHistoryInfo(view: BookingHistoryView) = BookingHistoryInfo(
-        action = view.action.name,
-        fromStatus = view.fromStatus?.name,
-        toStatus = view.toStatus.name,
-        reason = view.reason,
-        holdExpiresAt = view.holdExpiresAt,
-        actorType = view.actorType.name,
-        actorId = view.actorId,
-        createdAt = view.createdAt,
-    )
 
     private companion object {
 

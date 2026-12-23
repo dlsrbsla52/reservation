@@ -11,15 +11,12 @@ import com.media.bus.iam.port.dto.booking.BookingConfirmNotesInfo
 import com.media.bus.iam.port.dto.booking.BookingConfirmOutcome
 import com.media.bus.iam.port.dto.booking.BookingConfirmUpdateCommand
 import com.media.bus.iam.port.dto.booking.BookingConfirmUpdateOutcome
-import com.media.bus.iam.port.dto.booking.BookingConfirmationInfo
-import com.media.bus.iam.port.dto.booking.BookingHistoryInfo
 import com.media.bus.iam.port.dto.booking.PartnerBookingDetailInfo
 import com.media.bus.iam.port.dto.booking.PartnerBookingInfo
 import com.media.bus.iam.port.dto.booking.PartnerBookingSearch
 import com.media.bus.iam.port.dto.booking.PartnerBookingSettingInfo
 import com.media.bus.iam.port.dto.reservation.AdminValueChange
 import com.media.bus.reservation.booking.dto.BookingConfirmGroupView
-import com.media.bus.reservation.booking.dto.BookingConfirmationView
 import com.media.bus.reservation.booking.dto.ConfirmBookingsCommand
 import com.media.bus.reservation.booking.dto.ConfirmFailure
 import com.media.bus.reservation.booking.dto.ConfirmItemCommand
@@ -28,7 +25,6 @@ import com.media.bus.reservation.booking.dto.ConfirmOverrideCommand
 import com.media.bus.reservation.booking.dto.ConfirmResult
 import com.media.bus.reservation.booking.dto.ConfirmUpdateResult
 import com.media.bus.reservation.booking.dto.PartnerBookingSearchCondition
-import com.media.bus.reservation.booking.dto.PartnerBookingView
 import com.media.bus.reservation.booking.dto.UpdateConfirmCommand
 import com.media.bus.reservation.booking.entity.enums.UnitPriceSource
 import com.media.bus.reservation.booking.service.PartnerBookingFacade
@@ -60,32 +56,21 @@ class IamPartnerBookingAdminAdapter(
             confirmGroupId = condition.confirmGroupId,
             endedOnly = condition.endedOnly ?: false,
         )
-        partnerBookingFacade.searchForAdmin(searchCondition, page, size).map(::toInfo)
+        partnerBookingFacade.searchForAdmin(searchCondition, page, size).map { it.toBookingInfo() }
     }
 
     override fun findBooking(bookingId: UUID): PartnerBookingDetailInfo = callProvider {
         val detail = partnerBookingFacade.findDetailForAdmin(bookingId)
         PartnerBookingDetailInfo(
-            booking = toInfo(detail.booking),
-            history = detail.history.map {
-                BookingHistoryInfo(
-                    action = it.action.name,
-                    fromStatus = it.fromStatus?.name,
-                    toStatus = it.toStatus.name,
-                    reason = it.reason,
-                    holdExpiresAt = it.holdExpiresAt,
-                    actorType = it.actorType.name,
-                    actorId = it.actorId,
-                    createdAt = it.createdAt,
-                )
-            },
+            booking = detail.booking.toBookingInfo(),
+            history = detail.history.map { it.toHistoryInfo() },
         )
     }
 
     override fun findBookingsByIds(bookingIds: Collection<UUID>): List<PartnerBookingInfo> {
         if (bookingIds.isEmpty()) return emptyList()
 
-        return callProvider { partnerBookingFacade.findByIds(bookingIds).map(::toInfo) }
+        return callProvider { partnerBookingFacade.findByIds(bookingIds).map { it.toBookingInfo() } }
     }
 
     override fun approve(
@@ -215,49 +200,4 @@ class IamPartnerBookingAdminAdapter(
     )
 
     private fun toChange(change: ValueChange) = AdminValueChange(change.before, change.after)
-
-    private fun toInfo(booking: PartnerBookingView) = PartnerBookingInfo(
-        bookingId = booking.bookingId,
-        bookingGroupId = booking.bookingGroupId,
-        agencyId = booking.agencyId,
-        requesterId = booking.requesterId,
-        stopId = booking.stopId,
-        arsNo = booking.arsNo,
-        stopName = booking.stopName,
-        status = booking.status.name,
-        desiredStartDate = booking.desiredStartDate,
-        contractMonths = booking.contractMonths,
-        advertiserName = booking.advertiserName,
-        contactName = booking.contactName,
-        contactPhone = booking.contactPhone,
-        contactEmail = booking.contactEmail,
-        memo = booking.memo,
-        createdAt = booking.createdAt,
-        holdExpiresAt = booking.holdExpiresAt,
-        decisionReason = booking.decisionReason,
-        confirmation = booking.confirmation?.let(::toConfirmationInfo),
-    )
-
-    private fun toConfirmationInfo(confirmation: BookingConfirmationView) = BookingConfirmationInfo(
-        groupId = confirmation.groupId,
-        contractTargetId = confirmation.contractTargetId,
-        contractTargetName = confirmation.contractTargetName,
-        bookingDate = confirmation.bookingDate,
-        contractStartDate = confirmation.contractStartDate,
-        contractEndDate = confirmation.contractEndDate,
-        paymentType = confirmation.paymentType.name,
-        standardStopId = confirmation.standardStopId,
-        arsNo = confirmation.arsNo,
-        stopName = confirmation.stopName,
-        grade = confirmation.grade,
-        unitPrice = confirmation.unitPrice,
-        unitPriceSource = confirmation.unitPriceSource.name,
-        regionName = confirmation.regionName,
-        notes = BookingConfirmNotesInfo(
-            confirmation.notes.creativeNote,
-            confirmation.notes.reportNote,
-            confirmation.notes.replacementNote,
-            confirmation.notes.note,
-        ),
-    )
 }
