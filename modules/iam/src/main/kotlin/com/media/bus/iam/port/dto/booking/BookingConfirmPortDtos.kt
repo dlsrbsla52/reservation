@@ -131,11 +131,12 @@ sealed interface BookingConfirmUpdateOutcome {
     ) : BookingConfirmUpdateOutcome
 }
 
-/** 글자 칸 수정의 결과. changedFields는 값이 바뀐 칸 이름(creativeNote, reportNote, replacementNote, note)이다 */
+/** 글자 칸 수정의 결과. changedFields는 값이 바뀐 칸 이름(creativeNote, reportNote, replacementNote, note)이고, confirmation은 reservation이 같은 트랜잭션에서 읽은 고친 뒤의 확정 정보다 */
 data class BookingConfirmNotesChangeInfo(
     val bookingId: UUID,
     val groupId: UUID,
     val changedFields: List<String>,
+    val confirmation: BookingConfirmationInfo,
 )
 
 /** 파트너 부킹 설정. defaultHoldDays가 null이면 만료 없음이고, 한 번도 저장하지 않았으면 updatedBy와 updatedAt도 null이다 */

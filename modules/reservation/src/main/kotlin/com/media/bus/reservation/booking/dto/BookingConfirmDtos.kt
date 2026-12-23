@@ -62,7 +62,7 @@ data class UpdateConfirmCommand(
     val items: List<ConfirmOverrideCommand>,
 )
 
-/** 확정 정보 수정에서 덮을 단가와 지역. null이면 지금 줄의 값을 둔다. 단가를 넣으면 출처는 MANUAL이다 */
+/** 확정 정보 수정에서 덮을 단가와 지역. null이면 지금 줄의 값을 둔다. 지금 줄과 다른 단가를 넣으면 출처는 MANUAL이고, 같으면 지금 출처를 둔다 */
 data class ConfirmOverrideCommand(
     val bookingId: UUID,
     @field:Positive
@@ -153,6 +153,12 @@ data class ConfirmNotesChange(
     val bookingId: UUID,
     val groupId: UUID,
     val changedFields: List<String>,
+)
+
+/** 글자 칸 수정의 결과와 고친 뒤의 확정 정보. 같은 트랜잭션에서 읽어, 응답 전에 다른 관리자가 되돌려도 고친 값을 준다 */
+data class ConfirmNotesUpdate(
+    val change: ConfirmNotesChange,
+    val confirmation: BookingConfirmationView,
 )
 
 /** 직원이 마지막 신청에 쓴 담당자 */

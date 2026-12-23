@@ -291,16 +291,23 @@ class PartnerBookingFacade(
         return partnerBookingService.revertConfirm(adminId, bookingId, reason)
     }
 
-    /** 확정 줄의 글자 칸 넷을 보낸 값으로 바꾼다(null이면 비운다). 이력은 남기지 않는다. 확정이 아니면 R0006, 각 500자를 넘으면 400 */
-    fun updateConfirmNotes(
+    /** 확정 줄의 글자 칸 넷을 보낸 값으로 바꾸고(null이면 비운다) 고친 뒤의 확정 정보를 함께 돌려준다. 이력은 남기지 않는다. 확정이 아니면 R0006, 각 500자를 넘으면 400 */
+    fun changeConfirmNotes(
         adminId: UUID,
         bookingId: UUID,
         notes: ConfirmNotes,
-    ): ConfirmNotesChange {
+    ): ConfirmNotesUpdate {
         InputValidator.validate(notes)
 
         return bookingConfirmService.updateNotes(adminId, bookingId, notes)
     }
+
+    /** [changeConfirmNotes]에서 바뀐 칸만 돌려준다 */
+    fun updateConfirmNotes(
+        adminId: UUID,
+        bookingId: UUID,
+        notes: ConfirmNotes,
+    ): ConfirmNotesChange = changeConfirmNotes(adminId, bookingId, notes).change
 
     /** 부킹은 1~100건이고 겹치지 않는다. 종료일은 시작일 이후다. items는 bookingIds마다 하나다 */
     private fun validateConfirm(command: ConfirmBookingsCommand) {

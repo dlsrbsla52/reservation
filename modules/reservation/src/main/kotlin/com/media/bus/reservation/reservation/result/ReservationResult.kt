@@ -13,7 +13,7 @@ enum class ReservationResult(
     RESERVATION_NOT_FOUND("R0001", "예약 정보를 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
     RESERVATION_ACCESS_DENIED("R0002", "해당 예약에 접근할 권한이 없습니다.", HttpStatus.FORBIDDEN),
     RESERVATION_ALREADY_EXISTS("R0003", "해당 정류소에 이미 진행 중인 예약이 있습니다.", HttpStatus.CONFLICT),
-    RESERVATION_NOT_CANCELLABLE("R0004", "상담 전(PENDING) 상태에서만 예약을 취소할 수 있습니다."),
+    RESERVATION_NOT_CANCELLABLE("R0004", "아직 처리되지 않은 신청만 취소할 수 있습니다."),
     RESERVATION_STATE_MISSING("R0005", "예약 상태 정보를 확인할 수 없습니다.", HttpStatus.INTERNAL_SERVER_ERROR),
     RESERVATION_INVALID_STATE_TRANSITION("R0006", "올바르지 않은 예약 상태 전이입니다."),
     STOP_ALREADY_HELD("R0007", "이미 예약이 진행 중인 정류소입니다.", HttpStatus.CONFLICT),

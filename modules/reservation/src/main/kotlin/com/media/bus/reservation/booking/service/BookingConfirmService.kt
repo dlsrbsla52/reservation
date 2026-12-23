@@ -10,6 +10,7 @@ import com.media.bus.reservation.booking.dto.ConfirmFailure
 import com.media.bus.reservation.booking.dto.ConfirmItemCommand
 import com.media.bus.reservation.booking.dto.ConfirmNotes
 import com.media.bus.reservation.booking.dto.ConfirmNotesChange
+import com.media.bus.reservation.booking.dto.ConfirmNotesUpdate
 import com.media.bus.reservation.booking.dto.ConfirmResult
 import com.media.bus.reservation.booking.dto.ConfirmUpdateResult
 import com.media.bus.reservation.booking.dto.UpdateConfirmCommand
@@ -68,7 +69,7 @@ class BookingConfirmService(
         return if (failures.isEmpty()) ConfirmResult.Confirmed(null) else ConfirmResult.Rejected(failures)
     }
 
-    /** 잠금 안에서 계약 대상과 모든 건을 다시 확인하고, 다 지나면 그룹 한 줄과 부킹마다 줄·상태·이력을 쓴다. 만료 일시는 없앤다 */
+    /** 정류장 → 부킹 행 → 계약 대상(공유 잠금) 순으로 잠그고 모든 건을 다시 확인한다. 다 지나면 그룹 한 줄과 부킹마다 줄·상태·이력을 쓴다. 만료 일시는 없앤다 */
     @Transactional
     fun confirm(
         adminId: UUID,
@@ -76,7 +77,7 @@ class BookingConfirmService(
         slots: Collection<SlotRef>,
     ): ConfirmResult {
         val bookings = lockInOrder(command.bookingIds, slots)
-        contractTargetService.requireActive(command.contractTargetId)
+        contractTargetService.requireActiveLocked(command.contractTargetId)
         val failures = inspectConfirm(command, bookings)
 
         if (failures.isNotEmpty()) {
@@ -118,7 +119,7 @@ class BookingConfirmService(
         return ConfirmResult.Confirmed(groupId)
     }
 
-    /** 확정과 같은 순서로 잠그고, 다 지나면 새 그룹과 새 줄을 만들어 그 부킹만 옮긴다. 앞 그룹과 앞 줄은 그대로다. 계약 대상은 바꿀 때만 다시 본다 */
+    /** 확정과 같은 순서로 잠그고, 다 지나면 새 그룹과 새 줄을 만들어 그 부킹만 옮긴다. 앞 그룹과 앞 줄은 그대로다. 계약 대상은 바꿀 때만 공유 잠금으로 다시 본다 */
     @Transactional
     fun updateConfirm(
         adminId: UUID,
@@ -130,7 +131,7 @@ class BookingConfirmService(
         val currentGroups = confirmGroupRepository.findGroups(currentGroupIds)
 
         if (currentGroups.values.any { it.contractTargetId != command.contractTargetId }) {
-            contractTargetService.requireActive(command.contractTargetId)
+            contractTargetService.requireActiveLocked(command.contractTargetId)
         }
 
         val failures =
@@ -163,6 +164,7 @@ class BookingConfirmService(
         ordered.forEach { booking ->
             val current = currentItems[booking.id.value] ?: missingItem(booking)
             val override = overrides[booking.id.value]
+            val repriced = override?.unitPrice?.takeIf { it.compareTo(current.unitPrice) != 0 }
             BookingConfirmItemEntity.create(
                 groupId = groupId,
                 reservationId = booking.id.value,
@@ -170,8 +172,8 @@ class BookingConfirmService(
                 arsNo = current.arsNo,
                 stopName = current.stopName,
                 grade = current.grade,
-                unitPrice = override?.unitPrice ?: current.unitPrice,
-                unitPriceSource = if (override?.unitPrice != null) UnitPriceSource.MANUAL else current.unitPriceSource,
+                unitPrice = repriced ?: current.unitPrice,
+                unitPriceSource = if (repriced != null) UnitPriceSource.MANUAL else current.unitPriceSource,
                 regionName = override?.regionName ?: current.regionName,
                 creativeNote = current.creativeNote,
                 reportNote = current.reportNote,
@@ -194,22 +196,25 @@ class BookingConfirmService(
         return ConfirmUpdateResult.Updated(groupId, movedFrom.mapNotNull(currentGroups::get))
     }
 
-    /** 부킹 행을 잠근 뒤 지금 그룹의 줄에서 글자 칸 넷만 바꾼다. 그룹과 이력은 그대로다. 확정이 아니면 R0006 */
+    /** 부킹 행을 잠근 뒤 지금 그룹의 줄에서 글자 칸 넷만 바꾸고, 고친 뒤의 확정 정보를 같은 트랜잭션에서 읽어 돌려준다. 그룹과 이력은 그대로다. 확정이 아니면 R0006 */
     @Transactional
     fun updateNotes(
         adminId: UUID,
         bookingId: UUID,
         notes: ConfirmNotes,
-    ): ConfirmNotesChange {
+    ): ConfirmNotesUpdate {
         val booking = partnerBookingRepository.findByIdForUpdate(bookingId) ?: throw BusinessException(ReservationResult.BOOKING_NOT_FOUND)
 
         if (booking.status != ReservationStatus.CONFIRMED) throw BusinessException(ReservationResult.RESERVATION_INVALID_STATE_TRANSITION)
 
-        val item = confirmGroupRepository.findCurrentItems(currentGroupsByBooking(listOf(booking)))[bookingId] ?: missingItem(booking)
+        val currentGroups = currentGroupsByBooking(listOf(booking))
+        val item = confirmGroupRepository.findCurrentItems(currentGroups)[bookingId] ?: missingItem(booking)
         val changed = item.changeNotes(notes, adminId, now())
+        item.flush()
+        val confirmation = confirmGroupRepository.findConfirmations(currentGroups)[bookingId] ?: missingItem(booking)
         log.info("[BookingConfirmService] 확정 글자 칸 수정: bookingId={}, groupId={}, fields={}", bookingId, item.groupId.value, changed)
 
-        return ConfirmNotesChange(bookingId, item.groupId.value, changed)
+        return ConfirmNotesUpdate(ConfirmNotesChange(bookingId, item.groupId.value, changed), confirmation)
     }
 
     /** iam이 넘긴 값을 확정한 때의 값으로 복사해 줄을 만든다. 값이 빈 건은 확인에서 걸러져 여기 오지 않는다 */

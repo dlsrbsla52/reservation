@@ -1,7 +1,6 @@
 package com.media.bus.iam.partner.facade
 
 import com.media.bus.common.exceptions.BusinessException
-import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.common.result.Result
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.common.web.wrapper.PageResult
@@ -198,7 +197,7 @@ class AdminPartnerBookingFacade(
     ): BookingProcessResponse =
         processEach(adminId, AuditAction.PARTNER_BOOKING_CONFIRM_REVERT, bookingIds) { bookingPort.revertConfirm(adminId, it, reason) }
 
-    /** 글자 칸 넷을 바꾸고 바뀐 칸 이름만 감사 로그에 남긴다 */
+    /** 글자 칸 넷을 바꾸고 바뀐 칸 이름만 감사 로그에 남긴다. 응답은 reservation이 고친 직후 읽은 확정 정보라, 그사이 되돌려져도 고친 값을 준다 */
     fun updateConfirmNotes(
         adminId: UUID,
         bookingId: UUID,
@@ -218,14 +217,7 @@ class AdminPartnerBookingFacade(
             )
         }
 
-        val confirmation = bookingPort.findBooking(bookingId).booking.confirmation
-
-        if (confirmation == null) {
-            log.error("[AdminPartnerBookingFacade] 글자 칸을 고친 뒤 확정 정보가 없음: bookingId={}, groupId={}", bookingId, change.groupId)
-            throw ServiceException(CommonResult.ERROR)
-        }
-
-        return toAdminConfirmation(confirmation)
+        return toAdminConfirmation(change.confirmation)
     }
 
     fun reject(
@@ -274,7 +266,7 @@ class AdminPartnerBookingFacade(
         return PartnerBookingSetting(request.defaultHoldDays == null, request.defaultHoldDays)
     }
 
-    /** 건마다 [refusal]에 걸리면 부르지 않고, 아니면 [run]을 부른다. 성공한 건마다 감사 로그를 남기고 결과는 요청 순서다 */
+    /** 건마다 [refusal]에 걸리면 부르지 않고, 아니면 [run]을 부른다. 업무 예외가 아닌 예외는 그 건만 00100으로 실패시키고 다음 건을 처리한다. 성공한 건마다 감사 로그를 남기고 결과는 요청 순서다 */
     private fun processEach(
         adminId: UUID,
         action: String,
@@ -307,9 +299,9 @@ class AdminPartnerBookingFacade(
     } catch (e: BusinessException) {
         log.info("[AdminPartnerBookingFacade] 부킹 처리 실패: action={}, bookingId={}, code={}", action, bookingId, e.result.code)
         failed(bookingId, e.result)
-    } catch (e: ServiceException) {
+    } catch (e: Exception) {
         log.error("[AdminPartnerBookingFacade] 부킹 처리 중 서버 오류: action={}, bookingId={}", action, bookingId, e)
-        failed(bookingId, e.result)
+        failed(bookingId, CommonResult.ERROR)
     }
 
     private fun failed(bookingId: UUID, result: Result) = BookingProcessResult(bookingId, false, result.code, result.message)
@@ -344,13 +336,14 @@ class AdminPartnerBookingFacade(
         return PreparedConfirm(command, bookings, refusals)
     }
 
-    /** 단가는 요청 값(MANUAL), 없으면 정류장 값(STOP·GRADE)이다. 지역은 정류장 값, 없으면 요청 값이다 */
+    /** 단가는 요청 값(MANUAL), 없거나 정류장 값과 금액이 같으면 정류장 값(STOP·GRADE)이다. 지역은 정류장 값, 없으면 요청 값이다 */
     private fun toItemCommand(
         bookingId: UUID,
         value: StopConfirmValueInfo?,
         requested: ConfirmPartnerBookingItem?,
     ): BookingConfirmItemCommand {
-        val manualPrice = requested?.unitPrice
+        val autoPrice = value?.unitPrice?.let(::wholeWon)
+        val manualPrice = requested?.unitPrice?.takeIf { autoPrice == null || it.compareTo(autoPrice) != 0 }
 
         return BookingConfirmItemCommand(
             bookingId = bookingId,
@@ -358,15 +351,15 @@ class AdminPartnerBookingFacade(
             arsNo = value?.arsNo,
             stopName = value?.stopName,
             grade = value?.grade,
-            unitPrice = manualPrice ?: value?.unitPrice?.let(::wholeWon),
-            unitPriceSource = if (manualPrice != null) MANUAL else value?.unitPrice?.let { value.unitPriceSource },
+            unitPrice = manualPrice ?: autoPrice,
+            unitPriceSource = if (manualPrice != null) MANUAL else autoPrice?.let { value?.unitPriceSource },
             regionName = value?.regionName ?: requested?.regionName,
             notes = BookingConfirmNotesInfo(requested?.creativeNote, requested?.reportNote, requested?.replacementNote, requested?.note),
         )
     }
 
-    /** 저장된 단가(소수 둘째 자리까지)의 뒤쪽 0을 떼어 원 단위로 넘긴다. 원 미만이 남은 값은 그대로 두어 reservation이 400으로 거절한다 */
-    private fun wholeWon(price: BigDecimal): BigDecimal = price.stripTrailingZeros().let { if (it.scale() < 0) it.setScale(0) else it }
+    /** 저장된 단가(소수 둘째 자리까지)의 뒤쪽 0을 떼어 원 단위로 넘긴다. 원 미만이 남으면 null이라 그 건은 단가 없음(R0020)이다 */
+    private fun wholeWon(price: BigDecimal): BigDecimal? = price.stripTrailingZeros().takeIf { it.scale() <= 0 }?.setScale(0)
 
     /** reservation의 건별 실패와 iam의 거래 중지를 합친다. 한 건에 코드 하나이고 R0017 → R0006 → A0063 → 나머지 순서다 */
     private fun confirmResponse(prepared: PreparedConfirm, outcome: BookingConfirmOutcome): BookingConfirmResponse {
