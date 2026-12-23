@@ -27,14 +27,14 @@ class StopPriceService(
     fun getPrice(stopId: UUID): StopPriceResponse? =
         stopPriceRepository.findByStopId(stopId)?.let(StopPriceResponse::of)
 
-    /** 정류소 단가 신규 등록. */
+    /** 정류소 단가 신규 등록. 단가는 0보다 큰 정수 원이다. */
     @Transactional
     fun createPrice(
         stopId: UUID,
         unitPrice: BigDecimal,
         registeredById: UUID?,
     ): StopPriceResponse {
-        requirePositive(unitPrice)
+        requireWholeWon(unitPrice)
         stopPriceCommandGuard.validateStopExists(stopId)
         stopPriceCommandGuard.validateNotDuplicate(stopId)
 
@@ -45,14 +45,14 @@ class StopPriceService(
         return StopPriceResponse.of(entity)
     }
 
-    /** 정류소 단가 수정. 변경 전/후 단가를 이력에 함께 남긴다. */
+    /** 정류소 단가 수정. 단가는 0보다 큰 정수 원이다. 변경 전/후 단가를 이력에 함께 남긴다. */
     @Transactional
     fun updatePrice(
         stopId: UUID,
         unitPrice: BigDecimal,
         changedById: UUID?,
     ): StopPriceResponse {
-        requirePositive(unitPrice)
+        requireWholeWon(unitPrice)
         val entity = stopPriceCommandGuard.validateExists(stopId)
         val previousPrice = entity.unitPrice
 
@@ -74,8 +74,8 @@ class StopPriceService(
         log.info("[StopPriceService] 정류소 단가 삭제: stopId={}, changedById={}", stopId, changedById)
     }
 
-    /** 단가는 0보다 커야 한다. */
-    private fun requirePositive(unitPrice: BigDecimal) {
-        if (unitPrice.signum() <= 0) throw BusinessException(CommonResult.VALIDATION_FAIL)
+    /** 단가는 0보다 큰 정수 원이어야 한다. 소수 자리의 0(1200000.00)은 된다. */
+    private fun requireWholeWon(unitPrice: BigDecimal) {
+        if (unitPrice.signum() <= 0 || unitPrice.stripTrailingZeros().scale() > 0) throw BusinessException(CommonResult.VALIDATION_FAIL)
     }
 }
