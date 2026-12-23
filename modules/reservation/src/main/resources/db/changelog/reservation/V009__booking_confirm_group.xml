@@ -1,0 +1,383 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog logicalFilePath="db/changelog/reservation/V009__booking_confirm_group.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- ========================
+       V009. 가부킹 확정과 신청 정보, 기본 유지 기간
+       - 관리자가 계약 직전에 같은 회사의 가부킹 완료(APPROVED)를 한 번에 확정(CONFIRMED)한다.
+         한 번에 확정한 단위를 확정 그룹 한 줄로, 부킹마다 확정한 때의 정류장·등급·단가·지역을 확정 줄 한 줄로 남긴다
+       - 그룹과 줄의 확정 값은 고치지 않는다. 확정 정보를 고치면 새 그룹과 새 줄을 만들고 previous_group_id로 앞 그룹을 가리킨다.
+         줄의 글자 칸 넷(시안, 관리보고일자, 교체, 비고)만 그 자리에서 고친다
+       - 확정은 정류장을 잡는 상태라 진행 중 부분 인덱스에 넣는다. ReservationStatus.holdsSlot과 같아야 한다
+       - 확정은 파트너 부킹만 가질 수 있고, 그룹이 꼭 있으며, 만료 일시가 없다(남으면 만료 정리가 매분 실패한다)
+       - 신청 정보(계약 개월 수, 담당자명, 연락처, 메일)는 파트너만 쓴다. 옛 예약 때문에 DB는 비울 수 있고 필수는 서버가 본다
+       - 기본 유지 기간은 한 줄짜리 설정이다. null이면 만료 없음(hold_expires_at이 null)
+       ======================== -->
+
+  <!-- V009-1. 확정 그룹 -->
+  <changeSet id="V009-1" author="hig">
+    <comment>한 번에 확정한 부킹 묶음과 그 부킹일·광고 기간·계약 대상·납부 방식</comment>
+
+    <createTable tableName="booking_confirm_group" schemaName="reservation"
+                 remarks="가부킹 확정 그룹. 같은 회사의 부킹을 한 번에 확정한 단위다. 행은 고치지 않고 확정 정보를 고치면 새 행을 만든다">
+
+      <column name="id" type="UUID" remarks="PK (UUID v7)">
+        <constraints primaryKey="true" nullable="false" primaryKeyName="pk_booking_confirm_group"/>
+      </column>
+
+      <column name="agency_id" type="UUID" remarks="부킹을 잡은 파트너 회사(auth.sales_agency). 그룹의 부킹은 모두 이 회사 것이다">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="contract_target_id" type="UUID" remarks="계약 대상(병원 등)">
+        <constraints nullable="false" foreignKeyName="fk_booking_confirm_group_contract_target"
+                     referencedTableSchemaName="reservation" referencedTableName="contract_target"
+                     referencedColumnNames="id"/>
+      </column>
+
+      <column name="booking_date" type="DATE" remarks="부킹일(한국 날짜). 관리자가 넣고 아무 날짜나 된다">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="contract_start_date" type="DATE" remarks="광고 시작일(한국 날짜). 지난 날이어도 된다">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="contract_end_date" type="DATE" remarks="광고 종료일(한국 날짜, 이날을 포함한다). 무료로 더 주는 달까지 포함해 광고가 내려가는 날">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="payment_type" type="VARCHAR(20)" remarks="납부 방식 (MONTHLY 월납, LUMP_SUM 일시납)">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="confirmed_by" type="UUID" remarks="확정하거나 확정 정보를 고친 관리자">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="previous_group_id" type="UUID" remarks="확정 정보를 고쳐서 만든 그룹이면 앞 그룹">
+        <constraints foreignKeyName="fk_booking_confirm_group_previous"
+                     referencedTableSchemaName="reservation" referencedTableName="booking_confirm_group"
+                     referencedColumnNames="id"/>
+      </column>
+
+      <column name="created_at" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="CURRENT_TIMESTAMP" remarks="확정한 일시">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+
+    <sql>
+      ALTER TABLE reservation.booking_confirm_group
+        ADD CONSTRAINT ck_booking_confirm_group_period CHECK (contract_end_date &gt;= contract_start_date)
+    </sql>
+
+    <!-- PaymentPlan과 같아야 한다 -->
+    <sql>
+      ALTER TABLE reservation.booking_confirm_group
+        ADD CONSTRAINT ck_booking_confirm_group_payment_type CHECK (payment_type IN ('MONTHLY', 'LUMP_SUM'))
+    </sql>
+
+    <!-- 같은 계약 대상의 확정을 모아 본다. PostgreSQL은 FK에 인덱스를 만들지 않는다 -->
+    <createIndex indexName="idx_booking_confirm_group_contract_target" tableName="booking_confirm_group" schemaName="reservation">
+      <column name="contract_target_id"/>
+    </createIndex>
+
+    <rollback>
+      <dropTable tableName="booking_confirm_group" schemaName="reservation"/>
+    </rollback>
+  </changeSet>
+
+  <!-- V009-2. 확정 줄 -->
+  <changeSet id="V009-2" author="hig">
+    <comment>확정 그룹의 부킹마다 확정한 때의 정류장·등급·단가·지역과 나중에 채우는 글자 칸</comment>
+
+    <createTable tableName="booking_confirm_item" schemaName="reservation"
+                 remarks="확정 줄. 그룹과 부킹마다 한 줄이다. 정류장·등급·단가·지역은 확정한 때의 값을 복사해 두고 고치지 않는다">
+
+      <column name="group_id" type="UUID" remarks="확정 그룹">
+        <constraints nullable="false" foreignKeyName="fk_booking_confirm_item_group"
+                     referencedTableSchemaName="reservation" referencedTableName="booking_confirm_group"
+                     referencedColumnNames="id"/>
+      </column>
+
+      <column name="reservation_id" type="UUID" remarks="부킹 ID">
+        <constraints nullable="false" foreignKeyName="fk_booking_confirm_item_reservation"
+                     referencedTableSchemaName="reservation" referencedTableName="reservation"
+                     referencedColumnNames="id"/>
+      </column>
+
+      <column name="standard_stop_id" type="VARCHAR(50)" remarks="확정한 때의 표준 정류소 ID">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="ars_no" type="VARCHAR(50)" remarks="확정한 때의 정류장 번호. 없으면 비어 있다"/>
+
+      <column name="stop_name" type="VARCHAR(50)" remarks="확정한 때의 정류장 이름">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="grade" type="VARCHAR(20)" remarks="확정한 때의 정류장 등급 이름">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="unit_price" type="NUMERIC(15,2)" remarks="확정한 월 단가(원). 0보다 큰 정수 원">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="unit_price_source" type="VARCHAR(20)" remarks="단가 출처 (MANUAL 직접 입력, STOP 정류장 예외 단가, GRADE 등급별 단가)">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="region_name" type="VARCHAR(100)" remarks="지역 이름. 정류장의 지역, 없으면 관리자가 넣은 값이다. 둘 다 없으면 비어 있다"/>
+
+      <column name="creative_note" type="VARCHAR(500)" remarks="시안. 나중에 채우고 고칠 수 있다"/>
+
+      <column name="report_note" type="VARCHAR(500)" remarks="관리보고일자. 나중에 채우고 고칠 수 있다"/>
+
+      <column name="replacement_note" type="VARCHAR(500)" remarks="교체. 나중에 채우고 고칠 수 있다"/>
+
+      <column name="note" type="VARCHAR(500)" remarks="비고. 나중에 채우고 고칠 수 있다"/>
+
+      <column name="updated_by" type="UUID" remarks="줄을 만들거나 글자 칸을 마지막으로 고친 관리자">
+        <constraints nullable="false"/>
+      </column>
+
+      <column name="updated_at" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="CURRENT_TIMESTAMP" remarks="줄을 만들거나 글자 칸을 마지막으로 고친 일시">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+
+    <addPrimaryKey schemaName="reservation" tableName="booking_confirm_item" columnNames="group_id, reservation_id"
+                   constraintName="pk_booking_confirm_item"/>
+
+    <sql>
+      ALTER TABLE reservation.booking_confirm_item
+        ADD CONSTRAINT ck_booking_confirm_item_unit_price CHECK (unit_price &gt; 0 AND unit_price = trunc(unit_price))
+    </sql>
+
+    <!-- UnitPriceSource와 같아야 한다 -->
+    <sql>
+      ALTER TABLE reservation.booking_confirm_item
+        ADD CONSTRAINT ck_booking_confirm_item_unit_price_source CHECK (unit_price_source IN ('MANUAL', 'STOP', 'GRADE'))
+    </sql>
+
+    <!-- 부킹의 줄(앞 그룹 포함)을 찾는다. PK는 그룹이 앞이라 쓰지 못한다 -->
+    <createIndex indexName="idx_booking_confirm_item_reservation" tableName="booking_confirm_item" schemaName="reservation">
+      <column name="reservation_id"/>
+    </createIndex>
+
+    <rollback>
+      <dropTable tableName="booking_confirm_item" schemaName="reservation"/>
+    </rollback>
+  </changeSet>
+
+  <!-- V009-3. 파트너 부킹 설정 -->
+  <changeSet id="V009-3" author="hig">
+    <comment>파트너 부킹의 기본 유지 기간. 한 줄만 두고 만료 없음(null)으로 시작한다</comment>
+
+    <createTable tableName="partner_booking_setting" schemaName="reservation"
+                 remarks="파트너 부킹 설정. id = 1인 한 줄만 둔다">
+
+      <column name="id" type="SMALLINT" remarks="PK. 늘 1이다">
+        <constraints primaryKey="true" nullable="false" primaryKeyName="pk_partner_booking_setting"/>
+      </column>
+
+      <column name="default_hold_days" type="INTEGER"
+              remarks="신청·승인할 때 거는 유지 일수(1~365). null이면 만료 없음. 바꿔도 이미 있는 부킹의 만료 일시는 그대로다"/>
+
+      <column name="updated_by" type="UUID" remarks="마지막으로 바꾼 관리자. 한 번도 바꾸지 않았으면 비어 있다"/>
+
+      <column name="updated_at" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="CURRENT_TIMESTAMP" remarks="마지막으로 바꾼 일시">
+        <constraints nullable="false"/>
+      </column>
+    </createTable>
+
+    <sql>
+      ALTER TABLE reservation.partner_booking_setting
+        ADD CONSTRAINT ck_partner_booking_setting_single_row CHECK (id = 1)
+    </sql>
+
+    <sql>
+      ALTER TABLE reservation.partner_booking_setting
+        ADD CONSTRAINT ck_partner_booking_setting_hold_days CHECK (default_hold_days IS NULL OR default_hold_days BETWEEN 1 AND 365)
+    </sql>
+
+    <insert tableName="partner_booking_setting" schemaName="reservation">
+      <column name="id" valueNumeric="1"/>
+    </insert>
+
+    <rollback>
+      <dropTable tableName="partner_booking_setting" schemaName="reservation"/>
+    </rollback>
+  </changeSet>
+
+  <!-- V009-4. reservation의 확정 그룹 칸과 신청 정보 칸. 기존 테이블이라 FK와 CHECK는 검사 없이 걸고 V009-5에서 검사한다 -->
+  <changeSet id="V009-4" author="hig">
+    <comment>부킹이 지금 속한 확정 그룹 칸과 FK, 확정의 CHECK 셋, 신청 정보 칸과 개월 수 CHECK</comment>
+
+    <addColumn tableName="reservation" schemaName="reservation">
+      <column name="confirm_group_id" type="UUID"
+              remarks="지금 속한 확정 그룹. 확정이면 꼭 있다. 확정 정보를 고치면 새 그룹으로 바뀌고, 되돌리거나 가부킹 취소한 뒤에도 남는다"/>
+      <column name="contract_months" type="INTEGER" remarks="파트너가 신청한 계약 개월 수(1~60). 파트너 부킹만 쓰고 옛 예약은 비어 있다"/>
+      <column name="contact_name" type="VARCHAR(50)" remarks="파트너가 신청에 적은 담당자명(개인정보). 옛 예약은 비어 있다"/>
+      <column name="contact_phone" type="VARCHAR(20)" remarks="파트너가 신청에 적은 연락처(개인정보, 숫자와 하이픈). 옛 예약은 비어 있다"/>
+      <column name="contact_email" type="VARCHAR(100)" remarks="파트너가 신청에 적은 메일(개인정보). 옛 예약은 비어 있다"/>
+    </addColumn>
+
+    <sql>
+      ALTER TABLE reservation.reservation
+        ADD CONSTRAINT fk_reservation_confirm_group FOREIGN KEY (confirm_group_id)
+            REFERENCES reservation.booking_confirm_group (id) NOT VALID
+    </sql>
+
+    <!-- 그룹 없는 확정을 막는다. 가부킹 완료는 그룹 없이 저장된다 -->
+    <sql>
+      ALTER TABLE reservation.reservation
+        ADD CONSTRAINT ck_reservation_confirmed_group CHECK (status &lt;&gt; 'CONFIRMED' OR confirm_group_id IS NOT NULL) NOT VALID
+    </sql>
+
+    <sql>
+      ALTER TABLE reservation.reservation
+        ADD CONSTRAINT ck_reservation_confirmed_partner CHECK (status &lt;&gt; 'CONFIRMED' OR channel = 'PARTNER') NOT VALID
+    </sql>
+
+    <!-- 확정에 만료 일시가 남으면 만료 정리가 그 행을 끝내려다 CHECK에 막혀 매번 실패한다 -->
+    <sql>
+      ALTER TABLE reservation.reservation
+        ADD CONSTRAINT ck_reservation_confirmed_no_expiry CHECK (status &lt;&gt; 'CONFIRMED' OR hold_expires_at IS NULL) NOT VALID
+    </sql>
+
+    <sql>
+      ALTER TABLE reservation.reservation
+        ADD CONSTRAINT ck_reservation_contract_months CHECK (contract_months IS NULL OR contract_months BETWEEN 1 AND 60) NOT VALID
+    </sql>
+
+    <rollback>
+      <sql>ALTER TABLE reservation.reservation DROP CONSTRAINT IF EXISTS ck_reservation_contract_months</sql>
+      <sql>ALTER TABLE reservation.reservation DROP CONSTRAINT IF EXISTS ck_reservation_confirmed_no_expiry</sql>
+      <sql>ALTER TABLE reservation.reservation DROP CONSTRAINT IF EXISTS ck_reservation_confirmed_partner</sql>
+      <sql>ALTER TABLE reservation.reservation DROP CONSTRAINT IF EXISTS ck_reservation_confirmed_group</sql>
+      <sql>ALTER TABLE reservation.reservation DROP CONSTRAINT IF EXISTS fk_reservation_confirm_group</sql>
+      <dropColumn tableName="reservation" schemaName="reservation">
+        <column name="confirm_group_id"/>
+        <column name="contract_months"/>
+        <column name="contact_name"/>
+        <column name="contact_phone"/>
+        <column name="contact_email"/>
+      </dropColumn>
+    </rollback>
+  </changeSet>
+
+  <!-- V009-5. 앞 changeSet과 다른 트랜잭션에서 검사한다. 읽기·쓰기를 막지 않는다 -->
+  <changeSet id="V009-5" author="hig">
+    <comment>확정 그룹 FK와 확정·개월 수 CHECK를 기존 행에 대해 검사한다</comment>
+
+    <sql>ALTER TABLE reservation.reservation VALIDATE CONSTRAINT fk_reservation_confirm_group</sql>
+    <sql>ALTER TABLE reservation.reservation VALIDATE CONSTRAINT ck_reservation_confirmed_group</sql>
+    <sql>ALTER TABLE reservation.reservation VALIDATE CONSTRAINT ck_reservation_confirmed_partner</sql>
+    <sql>ALTER TABLE reservation.reservation VALIDATE CONSTRAINT ck_reservation_confirmed_no_expiry</sql>
+    <sql>ALTER TABLE reservation.reservation VALIDATE CONSTRAINT ck_reservation_contract_months</sql>
+
+    <rollback/>
+  </changeSet>
+
+  <!-- V009-6. 그룹으로 부킹 찾기. 앞선 실패로 남은 INVALID 인덱스를 먼저 지운다 -->
+  <changeSet id="V009-6" author="hig" runInTransaction="false">
+    <comment>확정 그룹으로 부킹을 찾는 인덱스</comment>
+
+    <sql>DROP INDEX CONCURRENTLY IF EXISTS reservation.idx_reservation_confirm_group</sql>
+    <sql>CREATE INDEX CONCURRENTLY idx_reservation_confirm_group ON reservation.reservation (confirm_group_id)</sql>
+
+    <rollback>
+      <sql>DROP INDEX CONCURRENTLY IF EXISTS reservation.idx_reservation_confirm_group</sql>
+    </rollback>
+  </changeSet>
+
+  <!-- V009-7. 진행 중 조건에 CONFIRMED를 넣어 부분 인덱스를 다시 만든다 -->
+  <changeSet id="V009-7" author="hig">
+    <comment>확정(CONFIRMED)도 정류장을 잡도록 진행 중 부분 인덱스 세 개를 다시 만든다</comment>
+
+    <sql>DROP INDEX IF EXISTS reservation.uq_reservation_active_slot</sql>
+    <sql>DROP INDEX IF EXISTS reservation.idx_reservation_member_active</sql>
+    <sql>DROP INDEX IF EXISTS reservation.idx_reservation_hold_expires_at</sql>
+
+    <!-- 빠뜨리면 확정하는 순간 유니크에서 빠져 다른 사람이 같은 정류장을 잡을 수 있다 -->
+    <sql>
+      CREATE UNIQUE INDEX uq_reservation_active_slot
+          ON reservation.reservation (stop_id, slot_no)
+       WHERE status IN ('PENDING', 'CONSULTING', 'APPROVED', 'CONFIRMED')
+    </sql>
+
+    <sql>
+      CREATE INDEX idx_reservation_member_active
+          ON reservation.reservation (member_id)
+       WHERE status IN ('PENDING', 'CONSULTING', 'APPROVED', 'CONFIRMED')
+    </sql>
+
+    <!-- 만료 정리는 ReservationStatus.HOLDING 전체로 거르므로 조건이 같아야 이 인덱스를 쓴다 -->
+    <sql>
+      CREATE INDEX idx_reservation_hold_expires_at
+          ON reservation.reservation (hold_expires_at)
+       WHERE status IN ('PENDING', 'CONSULTING', 'APPROVED', 'CONFIRMED')
+    </sql>
+
+    <rollback>
+      <sql>DROP INDEX IF EXISTS reservation.idx_reservation_hold_expires_at</sql>
+      <sql>DROP INDEX IF EXISTS reservation.idx_reservation_member_active</sql>
+      <sql>DROP INDEX IF EXISTS reservation.uq_reservation_active_slot</sql>
+      <sql>
+        CREATE UNIQUE INDEX uq_reservation_active_slot
+            ON reservation.reservation (stop_id, slot_no)
+         WHERE status IN ('PENDING', 'CONSULTING', 'APPROVED')
+      </sql>
+      <sql>
+        CREATE INDEX idx_reservation_member_active
+            ON reservation.reservation (member_id)
+         WHERE status IN ('PENDING', 'CONSULTING', 'APPROVED')
+      </sql>
+      <sql>
+        CREATE INDEX idx_reservation_hold_expires_at
+            ON reservation.reservation (hold_expires_at)
+         WHERE status IN ('PENDING', 'CONSULTING', 'APPROVED')
+      </sql>
+    </rollback>
+  </changeSet>
+
+  <!-- V009-8. 바뀐 뜻을 칸 설명에 맞춘다 -->
+  <changeSet id="V009-8" author="hig">
+    <comment>만료 없음, 병원명, 기한 변경(HOLD_CHANGED)과 확정 동작(CONFIRMED, CONFIRM_UPDATED, CONFIRM_REVERTED)을 칸 설명에 넣는다</comment>
+
+    <setColumnRemarks schemaName="reservation" tableName="reservation" columnName="hold_expires_at" columnDataType="TIMESTAMP WITH TIME ZONE"
+                      remarks="선점 만료 일시. 진행 중(PENDING/CONSULTING/APPROVED)일 때만 값이 있다. 파트너 부킹은 null이면 만료 없음이고, 확정(CONFIRMED)은 늘 null이다"/>
+
+    <setColumnRemarks schemaName="reservation" tableName="reservation" columnName="advertiser_name" columnDataType="VARCHAR(100)"
+                      remarks="병원명(광고주). 파트너 신청에서 필수이고 옛 부킹은 비어 있을 수 있다"/>
+
+    <setColumnRemarks schemaName="reservation" tableName="reservation_history" columnName="action" columnDataType="VARCHAR(30)"
+                      remarks="동작 (REQUESTED, APPROVED, REJECTED, CANCELLED, HOLD_CHANGED, APPROVAL_CANCELLED, CONFIRMED, CONFIRM_UPDATED, CONFIRM_REVERTED, EXPIRED, COMPLETED)"/>
+
+    <setColumnRemarks schemaName="reservation" tableName="reservation_history" columnName="to_status" columnDataType="VARCHAR(18)"
+                      remarks="바뀐 뒤 상태. 기한 변경과 확정 정보 수정은 전과 같다"/>
+
+    <setColumnRemarks schemaName="reservation" tableName="reservation_history" columnName="reason" columnDataType="VARCHAR(500)"
+                      remarks="승인·반려·가부킹 취소·확정 되돌리기 사유. 신청한 파트너에게 보인다. 확정과 확정 정보 수정은 비어 있다"/>
+
+    <rollback>
+      <setColumnRemarks schemaName="reservation" tableName="reservation" columnName="hold_expires_at" columnDataType="TIMESTAMP WITH TIME ZONE"
+                        remarks="선점 만료 일시. 진행 중(PENDING/CONSULTING)일 때만 값이 있다"/>
+      <setColumnRemarks schemaName="reservation" tableName="reservation" columnName="advertiser_name" columnDataType="VARCHAR(100)"
+                        remarks="광고주 이름 (파트너 입력, 선택)"/>
+      <setColumnRemarks schemaName="reservation" tableName="reservation_history" columnName="action" columnDataType="VARCHAR(30)"
+                        remarks="동작 (REQUESTED, APPROVED, REJECTED, CANCELLED, EXTENDED, APPROVAL_CANCELLED, EXPIRED, COMPLETED)"/>
+      <setColumnRemarks schemaName="reservation" tableName="reservation_history" columnName="to_status" columnDataType="VARCHAR(18)"
+                        remarks="바뀐 뒤 상태. 연장은 전과 같다"/>
+      <setColumnRemarks schemaName="reservation" tableName="reservation_history" columnName="reason" columnDataType="VARCHAR(500)"
+                        remarks="승인·반려·확정 취소 사유. 신청한 파트너에게 보인다"/>
+    </rollback>
+  </changeSet>
+
+</databaseChangeLog>

@@ -1,6 +1,7 @@
 package com.media.bus.iam.port.dto.stop
 
 import com.fasterxml.jackson.annotation.JsonProperty
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.*
@@ -128,4 +129,15 @@ data class GradeCandidateInfo(
     val arsNo: String,
     val stopName: String,
     val stopId: UUID?,
+)
+
+/** 등급별 월 단가 (`StopGradeAdminPort` 응답). 등급과 상태는 이름 문자열이고 상태는 `SCHEDULED`·`CURRENT`·`SUPERSEDED`다 */
+data class GradePrice(
+    val id: UUID,
+    val grade: String,
+    val effectiveFrom: LocalDate,
+    val monthlyPrice: BigDecimal,
+    val state: String,
+    val createdBy: UUID,
+    val createdAt: OffsetDateTime,
 )

@@ -4,6 +4,7 @@ import com.media.bus.reservation.booking.dto.BookingConfirmGroupView
 import com.media.bus.reservation.booking.dto.BookingConfirmationView
 import com.media.bus.reservation.booking.dto.ConfirmNotes
 import com.media.bus.reservation.booking.entity.BookingConfirmGroupTable
+import com.media.bus.reservation.booking.entity.BookingConfirmItemEntity
 import com.media.bus.reservation.booking.entity.BookingConfirmItemTable
 import com.media.bus.reservation.contracttarget.entity.ContractTargetTable
 import org.jetbrains.exposed.v1.core.JoinType
@@ -12,6 +13,7 @@ import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.springframework.stereotype.Repository
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.util.*
 
@@ -45,6 +47,19 @@ class BookingConfirmGroupRepository {
                     paymentType = row[BookingConfirmGroupTable.paymentType],
                 )
             }
+    }
+
+    /** 부킹마다 지금 그룹의 확정 줄. [groupIdsByBooking]은 부킹 ID → 지금 그룹 ID이고, 줄이 없으면 빠진다. 부킹 행을 잠근 뒤에 읽는다 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun findCurrentItems(groupIdsByBooking: Map<UUID, UUID>): Map<UUID, BookingConfirmItemEntity> {
+        if (groupIdsByBooking.isEmpty()) return emptyMap()
+
+        return BookingConfirmItemEntity.find {
+            (BookingConfirmItemTable.reservationId inList groupIdsByBooking.keys) and
+                (BookingConfirmItemTable.groupId inList groupIdsByBooking.values.toSet())
+        }
+            .filter { groupIdsByBooking[it.reservationId.value] == it.groupId.value }
+            .associateBy { it.reservationId.value }
     }
 
     /** 부킹마다 지금 그룹의 값과 그 부킹 줄의 값. [groupIdsByBooking]은 부킹 ID → 지금 그룹 ID이고, 줄이 없으면 빠진다 */

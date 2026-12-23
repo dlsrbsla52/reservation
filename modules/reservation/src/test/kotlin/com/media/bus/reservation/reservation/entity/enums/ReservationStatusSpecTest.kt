@@ -5,6 +5,7 @@ import com.media.bus.reservation.reservation.entity.enums.BookingChannel.PARTNER
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus.APPROVED
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus.CANCELLED
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus.COMPLETED
+import com.media.bus.reservation.reservation.entity.enums.ReservationStatus.CONFIRMED
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus.CONSULTING
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus.EXPIRED
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus.PENDING
@@ -13,7 +14,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** 부킹 확정이 더해진 뒤의 선점 상태와 경로별 전이 */
+/** 가부킹 완료와 확정이 더해진 뒤의 선점 상태와 경로별 전이 */
 @DisplayName("경로별 예약 상태 전이")
 class ReservationStatusSpecTest {
 
@@ -21,8 +22,14 @@ class ReservationStatusSpecTest {
         ReservationStatus.entries.filter { canTransitionTo(it, channel) }
 
     @Test
-    fun `부킹 확정도 정류장을 잠그는 상태다`() {
-        assertThat(ReservationStatus.HOLDING).containsExactlyInAnyOrder(PENDING, CONSULTING, APPROVED)
+    fun `가부킹 완료와 확정도 정류장을 잠그는 상태다`() {
+        assertThat(ReservationStatus.HOLDING).containsExactlyInAnyOrder(PENDING, CONSULTING, APPROVED, CONFIRMED)
+    }
+
+    @Test
+    fun `파트너의 가부킹 완료는 확정이 되고 확정은 가부킹 완료로 되돌아가며 취소 반려 만료로는 바뀌지 않는다`() {
+        assertThat(APPROVED.targets(PARTNER)).contains(CONFIRMED)
+        assertThat(CONFIRMED.targets(PARTNER)).contains(APPROVED).doesNotContain(PENDING, CONSULTING, CANCELLED, REJECTED, EXPIRED)
     }
 
     @Test
@@ -46,8 +53,8 @@ class ReservationStatusSpecTest {
     }
 
     @Test
-    fun `회원 예약은 부킹 확정이 될 수 없고 확정에서 바뀌지도 않는다`() {
-        assertThat(ReservationStatus.entries.filter { it.canTransitionTo(APPROVED, MEMBER) }).isEmpty()
-        assertThat(APPROVED.targets(MEMBER)).isEmpty()
+    fun `회원 예약은 가부킹 완료와 확정이 될 수 없고 그 상태에서 바뀌지도 않는다`() {
+        assertThat(ReservationStatus.entries.filter { it.canTransitionTo(APPROVED, MEMBER) || it.canTransitionTo(CONFIRMED, MEMBER) }).isEmpty()
+        assertThat(APPROVED.targets(MEMBER) + CONFIRMED.targets(MEMBER)).isEmpty()
     }
 }

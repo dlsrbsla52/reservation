@@ -131,6 +131,26 @@ class ContractRepository {
             .map { it[ContractTable.stopId] }
             .toSet()
 
+    /** `[start, end)`와 겹치는 점유 계약(PENDING/ACTIVE)이 있는 정류장. 아직 시작하지 않은 계약도 넣는다. */
+    @Transactional(readOnly = true)
+    fun findStopIdsOccupiedDuring(
+        stopIds: Collection<UUID>,
+        slotNo: Short,
+        start: OffsetDateTime,
+        end: OffsetDateTime,
+    ): Set<UUID> =
+        ContractTable.select(ContractTable.stopId)
+            .where {
+                (ContractTable.stopId inList stopIds) and
+                    (ContractTable.slotNo eq slotNo) and
+                    (ContractTable.status inList ContractStatus.OCCUPYING) and
+                    (ContractTable.contractStartDate less end) and
+                    (ContractTable.contractEndDate greater start)
+            }
+            .withDistinct()
+            .map { it[ContractTable.stopId] }
+            .toSet()
+
     /** 본인 소유 계약만 조회. 다른 회원 계약이면 null 을 반환하여 인가 검증에 사용한다. */
     @Transactional(readOnly = true)
     fun findByIdAndMemberId(id: UUID, memberId: UUID): ContractEntity? =

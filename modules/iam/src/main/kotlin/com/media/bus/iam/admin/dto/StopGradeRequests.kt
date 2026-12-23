@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Positive
 import jakarta.validation.constraints.Size
+import java.math.BigDecimal
 import java.time.LocalDate
 
 /** 노선정류소 올리기 요청. 줄 수는 stop 모듈이 확인한다(S0026) */
@@ -30,4 +31,17 @@ data class CreateGradeTableRequest(
 data class AppendGradeRowsRequest(
     @field:NotNull
     val rows: List<GradeTableRow>,
+)
+
+/** 등급별 단가 등록 요청. 등급 이름, 시작일, 금액의 규칙은 stop 모듈이 확인한다 */
+data class CreateGradePriceRequest(
+    @param:Schema(description = "등급(SSA|SA|A|B)")
+    @field:NotNull
+    val grade: String,
+    @param:Schema(description = "적용 시작일(yyyy-MM-dd). 오늘(한국 날짜)부터")
+    @field:NotNull
+    val effectiveFrom: LocalDate,
+    @param:Schema(description = "월 단가(원). 0보다 큰 정수 원")
+    @field:NotNull
+    val monthlyPrice: BigDecimal,
 )
