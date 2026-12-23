@@ -36,7 +36,7 @@ Base package: `com.media.bus.content`
 - **문의 권한:** 목록·상세는 `READ`, 상태 변경·삭제는 `WRITE`(iam `AdminInquiryController`)
 - **문의 처리 메모 의미:** 상태 변경 요청의 `memo`가 null이면 기존 메모 유지, 빈 문자열이면 지움, 그 외는 trim해 저장한다. "상담 완료"는 `PUT .../{id}/status`의 `DONE`이다
 - **문의 삭제·파기:** `DELETE /api/v1/admin/content/inquiry/{id}`(WRITE)는 `ContentAdminPort.deleteInquiry` → `InquiryService.delete`. `DONE` 후 `content.inquiry.retention`(기본 90d)이 지난 문의는 `InquiryPurgeScheduler`가 한 번의 DELETE로 지우고 건수만 로그에 남긴다(개인정보 값은 남기지 않는다). `content.inquiry.purge-enabled=false`로 끈다(`application-openapi.yml`, 앱 컨텍스트 테스트)
-- **프록시 뒤 클라이언트 IP:** 호출 제한이 `request.remoteAddr`를 쓴다. 운영(Cloudflare Tunnel)에서는 `TRUSTED_PROXIES`를 cloudflared IP 하나로 지정해야 방문자별로 제한된다(기본값은 루프백만 믿는다)
+- **프록시 뒤 클라이언트 IP:** 호출 제한이 `request.remoteAddr`를 쓴다. 운영은 Caddy가 방문자 IP 하나만 넘기고 `TRUSTED_PROXIES`가 Caddy 고정 IP 하나를 믿어 방문자별로 제한된다(기본값은 루프백만 믿는다)
 - **접근 로그:** `common`의 `AccessLoggingFilter`는 공개 문의·관리자 문의 경로의 요청·응답 본문을 기록하지 않는다
 - **공개 응답에는 객체 키 대신 공개 URL**(`public-base-url` + 키)을 준다. DB에는 키만 저장한다
 - **이관 멱등성:** `legacyIdx`가 같은 포트폴리오·공지는 새로 만들지 않고 기존 항목을 돌려준다(이관 스크립트 재실행 대비)

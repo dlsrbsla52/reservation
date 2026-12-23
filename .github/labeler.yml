@@ -30,6 +30,8 @@
           - Dockerfile
           - docker-compose*.yml
           - .env.example
+          - scripts/**
+          - deploy/**
 
 "확인: 검사 장치":
   - changed-files:

@@ -26,8 +26,9 @@ Spring Boot 4.1.2 모듈러 모놀리스 (root: `bus`), Kotlin 2.3.20, Gradle �
 ./gradlew generateAllOpenApiDocs                              # 통합 OpenAPI (modules/app/build/docs/openapi/openapi.yaml)
 
 # Docker (운영)
-docker compose up --build -d
-docker compose up -d --build --no-deps app
+AWS_PROFILE=mbus-prod-admin scripts/build-and-push.sh        # 맥: 이미지 빌드·취약점 검사·ECR 푸시
+scripts/deploy.sh <태그>                                      # 서버: 블루그린 배포(--init, --rollback, --status)
+scripts/dc logs -f --tail=200 app-blue                        # 서버: 그 밖의 compose 명령
 
 # Docker (로컬 개발)
 docker compose -f docker-compose-local.yml up --build -d
