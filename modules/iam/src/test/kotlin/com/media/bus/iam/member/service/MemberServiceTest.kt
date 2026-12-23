@@ -54,6 +54,7 @@ class MemberServiceTest {
         every { member.phoneNumber } returns "01012345678"
         every { member.status } returns MemberStatus.ACTIVE
         every { member.businessNumber } returns null
+        every { member.passwordChangeRequired } returns false
         every { member.createdAt } returns OffsetDateTime.now()
         every { member.updatedAt } returns OffsetDateTime.now()
 
