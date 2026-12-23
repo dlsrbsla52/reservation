@@ -65,6 +65,7 @@ enum class AuthResult(
     SALES_ZONE_REGION_INVALID("A0060", "사용 중인 지역 코드가 아닙니다."),
     SALES_ZONE_NAME_DUPLICATED("A0061", "같은 이름의 판매 구역이 이미 있습니다.", HttpStatus.CONFLICT),
     SALES_ZONE_DISTRICT_NOT_FOUND("A0062", "구역에서 그 지역을 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
+    BOOKING_AGENCY_INACTIVE("A0063", "거래 중지된 회사의 부킹이라 승인할 수 없습니다.", HttpStatus.CONFLICT),
     ;
 
     override fun httpStatus(): HttpStatus = httpStatus
