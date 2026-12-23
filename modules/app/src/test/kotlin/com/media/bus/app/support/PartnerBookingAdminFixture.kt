@@ -66,7 +66,7 @@ import java.util.concurrent.atomic.AtomicInteger
 val KST: ZoneId = ZoneId.of("Asia/Seoul")
 
 /** 부킹 관리 테스트가 만든 관리 대상 정류장. grade는 만들 때 넣은 등급이다 */
-data class BookingStop(
+data class AdminBookingStop(
     val id: UUID,
     val stop: TestStop,
     val grade: String? = null,
@@ -212,7 +212,7 @@ class PartnerBookingAdminFixture(
     private val zoneAdmin by lazy { api.admin() }
     private val nextLine = AtomicInteger()
     private val nextStop = AtomicInteger()
-    private val stopsByBooking = ConcurrentHashMap<UUID, BookingStop>()
+    private val stopsByBooking = ConcurrentHashMap<UUID, AdminBookingStop>()
 
     /** 테이블을 만들고 등급표와 판매 구역과 부킹 설정을 비운다. 적용 중인 등급표, 지역 배정, 설정은 DB에 하나씩만 있어야 해서 테스트마다 비운다 */
     fun prepare() {
@@ -274,43 +274,43 @@ class PartnerBookingAdminFixture(
         region: String? = HOME_REGION,
         grade: String? = "SA",
         price: Long? = STOP_PRICE,
-    ): BookingStop = api.inTransaction {
+    ): AdminBookingStop = api.inTransaction {
         val stop = newTestStop("테스트 정류장 $token-${nextStop.incrementAndGet()}")
         val id = stop.save(longitude = "126.9123456", latitude = "37.5123456")
         saveManagedStop(id, region = region)
         if (grade != null) addGradeLine(stop, id, grade)
         if (price != null) StopPriceEntity.create(id, BigDecimal.valueOf(price), UUID.randomUUID())
-        BookingStop(id, stop, grade)
+        AdminBookingStop(id, stop, grade)
     }
 
     /** 적용 중인 등급표에서 정류장의 줄을 지워 등급이 없는 정류장으로 만든다 */
-    fun removeGrade(vararg stops: BookingStop) = api.inTransaction {
+    fun removeGrade(vararg stops: AdminBookingStop) = api.inTransaction {
         stops.forEach { target -> StopGradeTable.deleteWhere { StopGradeTable.standardStopId eq target.stop.stopId } }
     }
 
     /** 적용 중인 등급표에서 정류장의 등급을 바꾼다 */
-    fun changeGrade(stop: BookingStop, grade: String) = api.inTransaction {
+    fun changeGrade(stop: AdminBookingStop, grade: String) = api.inTransaction {
         StopGradeTable.update({ StopGradeTable.standardStopId eq stop.stop.stopId }) { it[StopGradeTable.grade] = grade }
     }
 
     /** 정류장 예외 단가를 바꾼다. null이면 지운다 */
-    fun setStopPrice(stop: BookingStop, price: Long?) = api.inTransaction {
+    fun setStopPrice(stop: AdminBookingStop, price: Long?) = api.inTransaction {
         StopPriceTable.deleteWhere { StopPriceTable.stopId eq stop.id }
         if (price != null) StopPriceEntity.create(stop.id, BigDecimal.valueOf(price), UUID.randomUUID())
     }
 
     /** 정류장 이름을 바꾼다 */
-    fun renameStop(stop: BookingStop, name: String) = api.inTransaction {
+    fun renameStop(stop: AdminBookingStop, name: String) = api.inTransaction {
         StopTable.update({ StopTable.id eq stop.id }) { it[stopName] = name }
     }
 
     /** 관리 대상 정류장의 지역 코드를 바꾼다. null이면 지역을 모르는 정류장이다 */
-    fun changeRegion(stop: BookingStop, region: String?) = api.inTransaction {
+    fun changeRegion(stop: AdminBookingStop, region: String?) = api.inTransaction {
         ManagedStopTable.update({ ManagedStopTable.stopId eq stop.id }) { it[regionCode] = region }
     }
 
     /** 관리 대상 정류장 목록이 보여 주는 그 정류장의 지역 이름 */
-    fun regionNameOf(stop: BookingStop): String? {
+    fun regionNameOf(stop: AdminBookingStop): String? {
         val page = context.getBean(StopGradeAdminPort::class.java).getManagedStops(stop.stop.name, null, 0, MANAGED_PAGE_SIZE)
 
         return page.items.single { it.stopId == stop.id }.regionName
@@ -384,7 +384,7 @@ class PartnerBookingAdminFixture(
     fun command(
         agencyId: UUID,
         requesterId: UUID,
-        stops: List<BookingStop>,
+        stops: List<AdminBookingStop>,
         startDate: LocalDate = today().plusDays(30),
         advertiserName: String = ADVERTISER,
         memo: String? = null,
@@ -406,7 +406,7 @@ class PartnerBookingAdminFixture(
     fun book(
         agencyId: UUID,
         requesterId: UUID,
-        vararg stops: BookingStop,
+        vararg stops: AdminBookingStop,
         startDate: LocalDate = today().plusDays(30),
         advertiserName: String = ADVERTISER,
         memo: String? = null,
@@ -476,7 +476,7 @@ class PartnerBookingAdminFixture(
 
     /** 계약을 바로 넣고 ID를 돌려준다. 기간은 시작을 포함하고 끝을 포함하지 않는다 */
     fun contract(
-        stop: BookingStop,
+        stop: AdminBookingStop,
         start: OffsetDateTime,
         end: OffsetDateTime,
         status: ContractStatus = ContractStatus.ACTIVE,
