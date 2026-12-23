@@ -160,6 +160,12 @@ class IamStopAdminAdapter(
         return callProvider { managedStopQueryService.findRegionChains(stopIds) }
     }
 
+    override fun getRegionNames(stopIds: Collection<UUID>): Map<UUID, String> {
+        if (stopIds.isEmpty()) return emptyMap()
+
+        return callProvider { managedStopQueryService.findRegionNames(stopIds) }
+    }
+
     private fun search(criteria: StopSearchCriteria): List<StopInfo> =
         callProvider { stopService.getBusStop(criteria).map(::toStopInfo) }
 

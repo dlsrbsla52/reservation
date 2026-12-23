@@ -85,4 +85,7 @@ interface StopAdminPort {
 
     /** 정류장 지역에서 상위로 올라간 코드 목록(아래 → 위). 지역이 없으면 맵에 없다. */
     fun getRegionChains(stopIds: Collection<UUID>): Map<UUID, List<String>>
+
+    /** 정류장 지역 이름(관리 대상 정류장 목록의 regionName과 같은 글자). 지역이 없으면 맵에 없다. */
+    fun getRegionNames(stopIds: Collection<UUID>): Map<UUID, String>
 }
