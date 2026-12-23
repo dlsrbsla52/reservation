@@ -1,5 +1,7 @@
 package com.media.bus.iam.partner.dto
 
+import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.result.type.CommonResult
 import com.media.bus.iam.port.dto.booking.PartnerBookingCreateResult
 import com.media.bus.iam.port.dto.booking.PartnerStopBooking
 import io.swagger.v3.oas.annotations.media.Schema
@@ -69,13 +71,19 @@ data class CreatePartnerBookingRequest(
     val contactEmail: String,
     @field:Size(max = 500, message = "메모는 500자 이하로 입력해주세요.")
     val memo: String?,
-)
+) {
+
+    init {
+        val ids: Collection<UUID?> = stopIds
+        if (ids.any { it == null }) throw BusinessException(CommonResult.VALIDATION_FAIL)
+    }
+}
 
 const val CONTACT_PHONE_PATTERN = "^(?=.*[0-9])[0-9-]{9,20}$"
 
-/** 부킹 신청 결과 */
+/** 부킹 신청 결과. 저장을 시도한 정류장이 하나도 없으면(모두 등급이 없음) bookingGroupId가 없다 */
 data class PartnerBookingCreateResponse(
-    val bookingGroupId: UUID,
+    val bookingGroupId: UUID?,
     val successCount: Int,
     val failureCount: Int,
     val results: List<PartnerBookingCreateResult>,

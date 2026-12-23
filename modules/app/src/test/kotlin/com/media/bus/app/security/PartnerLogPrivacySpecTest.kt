@@ -1,5 +1,7 @@
 package com.media.bus.app.security
 
+import com.media.bus.app.support.BOOKED_OK
+import com.media.bus.app.support.BookingForm
 import com.media.bus.app.support.PartnerApiFixture
 import com.media.bus.app.support.PartnerApiFixture.Companion.CHANGED_PASSWORD
 import com.media.bus.app.support.PartnerApiFixture.Companion.PASSWORD
@@ -7,6 +9,16 @@ import com.media.bus.app.support.PartnerApiFixture.Companion.PHONE_NUMBER
 import com.media.bus.app.support.PartnerApiFixture.Companion.TEMPORARY_PASSWORD
 import com.media.bus.app.support.PartnerApiFixture.Companion.WRONG_PASSWORD
 import com.media.bus.app.support.PartnerApiTestConfig
+import com.media.bus.app.support.StopSpec
+import com.media.bus.app.support.bookingDetail
+import com.media.bus.app.support.koreaToday
+import com.media.bus.app.support.myBookings
+import com.media.bus.app.support.outcomes
+import com.media.bus.app.support.partnerMe
+import com.media.bus.app.support.prepareBookingTables
+import com.media.bus.app.support.requestBookings
+import com.media.bus.app.support.saveStops
+import com.media.bus.app.support.uuid
 import com.media.bus.app.web.BusAppContextTest
 import org.apache.logging.log4j.Level
 import org.apache.logging.log4j.LogManager
@@ -16,16 +28,19 @@ import org.apache.logging.log4j.core.appender.AbstractAppender
 import org.apache.logging.log4j.core.config.Configurator
 import org.apache.logging.log4j.core.layout.PatternLayout
 import org.assertj.core.api.Assertions.assertThat
+import org.jetbrains.exposed.v1.core.Op
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Import
 import java.net.URLEncoder
+import java.net.http.HttpResponse
 import java.util.*
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.random.Random
 
 /** 로그 수준을 DEBUG로 켠 채 요청을 보내 파트너의 요청 내용과 계정의 개인정보가 로그에 남지 않는지 확인한다 */
 @BusAppContextTest
@@ -40,20 +55,43 @@ class PartnerLogPrivacySpecTest {
     fun setUp() = api.prepareTables()
 
     @Test
-    fun `파트너 API에 보낸 검색어와 신청 내용은 로그에 남지 않는다`() {
+    fun `파트너 API에 보낸 검색어와 신청 내용과 담당자는 로그와 감사 로그에 남지 않는다`() {
+        api.prepareBookingTables()
         val partner = api.readyPartner()
+        val stop = api.inTransaction { saveStops(StopSpec("로그정류장${UUID.randomUUID()}")) }.single()
         val keyword = "검색어${UUID.randomUUID()}"
         val advertiser = "광고주${UUID.randomUUID()}"
         val memo = "메모${UUID.randomUUID()}"
+        val contactName = "담당자${UUID.randomUUID()}"
+        val contactPhone = "010-%04d-%04d".format(Random.nextInt(10_000), Random.nextInt(10_000))
+        val contactEmail = "log-${UUID.randomUUID().toString().take(8)}@example.com"
+        val form = BookingForm(3, advertiser, contactName, contactPhone, contactEmail, memo)
         val encodedKeyword = URLEncoder.encode(keyword, Charsets.UTF_8)
+        lateinit var created: HttpResponse<String>
+        lateinit var me: HttpResponse<String>
 
         val logs = logsOf {
             api.send("GET", "/partner/stops?keyword=$encodedKeyword", partner.headers)
-            api.send("POST", "/partner/bookings", partner.headers, """{"stopIds":"x","advertiserName":"$advertiser","memo":"$memo"}""")
+            api.send("POST", "/partner/bookings", partner.headers, """{"stopIds":"x"${form.fields()}}""")
+            api.requestBookings(partner.headers, listOf(stop.pk), koreaToday().plusDays(30), form = form.copy(contactEmail = "x$contactEmail@"))
+            created = api.requestBookings(partner.headers, listOf(stop.pk), koreaToday().plusDays(30), form = form)
+            api.myBookings(partner.headers)
+            api.bookingDetail(partner.headers, api.data(created).path("results").path(0).uuid("bookingId"))
+            me = api.partnerMe(partner.headers)
         }
 
+        api.assertSuccess(created)
+        assertThat(api.outcomes(created)).containsExactly(stop.pk to BOOKED_OK)
+        api.assertSuccess(me)
+        assertThat(me.body()).contains(contactName, contactPhone, contactEmail)
+        val values = arrayOf(keyword, encodedKeyword, advertiser, memo, contactName, contactPhone, contactEmail)
         assertThat(logs).contains("/api/v1/partner/stops?keyword=***", "/api/v1/partner/bookings")
-        assertThat(logs).doesNotContain(keyword, encodedKeyword, advertiser, memo)
+        assertThat(logs).doesNotContain(*values)
+        assertThat(
+            api.auditRows {
+                Op.TRUE
+            }.flatMap { listOfNotNull(it.detail, it.targetId) },
+        ).allSatisfy { assertThat(it).doesNotContain(*values) }
     }
 
     @Test
