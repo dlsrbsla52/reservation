@@ -47,3 +47,13 @@ HTTP/env/http-client.private.env.json
 *.xlsx
 *.xls
 *.tsv
+
+### 서버 설정·배포 상태 (scripts/deploy.sh 가 고쳐 쓴다) ###
+deploy/server.env
+deploy/state.env
+deploy/caddy/upstream.caddy
+deploy/caddy/upstream.caddy.tmp
+deploy/history.log
+deploy/schema.last
+deploy/pending
+docker-compose.override.yml

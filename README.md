@@ -101,15 +101,16 @@ PostgreSQL·Redis 없이 명세 파일을 생성하려면 다음 태스크를 �
 
 ```bash
 docker compose -f docker-compose-local.yml up --build -d   # 로컬 전체 스택
-docker compose up --build -d                               # 운영 단일 서버
-docker compose up -d --build --no-deps app                 # 앱만 재배포
+scripts/build-and-push.sh                                  # 운영: 맥에서 이미지 빌드·검사·ECR 푸시
+scripts/deploy.sh <태그>                                   # 운영: 서버에서 블루그린 배포
 ```
 
 ### 구성 요약
 
 | 컴포넌트 | 버전 | 포트 | 용도 |
 |----------|------|------|------|
-| app | — | 8080 (Actuator는 컨테이너 안 `127.0.0.1:8081`) | 전체 API. 운영 compose는 `mem_limit: 1g`, `-Xmx640m` |
+| app (운영은 `app-blue`·`app-green`) | — | 8080 (Actuator는 컨테이너 안 `127.0.0.1:8081`) | 전체 API. 운영 compose는 `mem_limit: 1g`, `-Xmx640m` |
+| Caddy | 2.11.9 | 80 (운영만, CloudFront에서만 접속) | 블루그린 전환, 방문자 IP 전달 |
 | PostgreSQL | 18.3 | 15433 (로컬만 노출) | 주 데이터베이스 (모듈별 schema 격리) |
 | Valkey (Redis 호환) | 8.1.6 | 6379 (로컬만 노출) | 로그인 세션 / 캐시 / 분산 락 |
 
@@ -471,16 +472,16 @@ Prometheus, Tempo, Loki, Alloy, Grafana는 현재 Compose 구성에 포함하지
 
 ### 5. 프록시 뒤 클라이언트 IP
 
-- `X-Forwarded-For`는 신뢰 프록시가 보낼 때만 반영한다(`forward-headers-strategy: native`, `internal-proxies: ${TRUSTED_PROXIES}`, 기본값은 루프백). 운영에서는 `TRUSTED_PROXIES`를 프록시 주소 하나로 좁히고, 앱 8080은 호스트에 공개하지 않는다([배포 가이드](docs/infra/docker-compose-deployment.md))
+- `X-Forwarded-For`는 신뢰 프록시가 보낼 때만 반영한다(`forward-headers-strategy: native`, `internal-proxies: ${TRUSTED_PROXIES}`, 기본값은 루프백). 운영은 `docker-compose.yml`이 `TRUSTED_PROXIES`를 Caddy의 고정 IP 하나로 지정하고, 앱 8080은 호스트에 공개하지 않는다([배포 가이드](docs/infra/docker-compose-deployment.md))
 
 ### 6. CI는 있고 CD는 없다
 
 - GitHub Actions(`.github/workflows/ci.yml`)가 PR과 main push마다 `check`(lint + 전체 테스트)·실행 JAR·커버리지를 돌린다. PR에서 바뀐 경로에 따라 "확인: ..." 라벨을 붙여 사람이 봐야 하는 변경을 표시한다(`pr-label.yml`)
-- Docker 이미지 빌드와 배포는 파이프라인에 없다. CI 통과를 병합 조건으로 거는 브랜치 규칙도 없다
+- Docker 이미지 빌드와 배포는 파이프라인에 없다. 맥의 `scripts/build-and-push.sh`와 서버의 `scripts/deploy.sh`로 직접 한다. CI 통과를 병합 조건으로 거는 브랜치 규칙도 없다
 
 ### 7. 비밀값은 Secrets Manager, DB는 Aurora 미적용
 
-- 운영(`prod` 프로필)은 AWS Secrets Manager의 `bus/prod`를 시작할 때 읽는다(EC2 IAM 역할). 로컬과 compose는 `.env`를 쓴다
+- 운영(`prod` 프로필)은 AWS Secrets Manager의 `bus/prod`를 시작할 때 읽는다(EC2 IAM 역할). 로컬은 `.env`를 쓴다
 - Aurora IAM 인증은 적용하지 않았다
 
 ### 8. 부하/내구성 테스트 도구 미포함
@@ -499,7 +500,7 @@ Prometheus, Tempo, Loki, Alloy, Grafana는 현재 Compose 구성에 포함하지
 
 1. **메모리 실측** — 유휴·일반 요청·정류소 일괄 등록 중 RSS와 `jcmd VM.flags`로 `mem_limit`·`-Xmx` 확정
 2. **CI 보강** — Docker 이미지 빌드 검증, `*PostgresIT`를 CI에서 실행, CI 통과를 병합 조건으로
-3. **TLS 리버스 프록시(Caddy)** — HTTPS, 프록시 신뢰 범위, 앱 8080 비공개
+3. **배포 자동화** — GitHub Actions에서 OIDC 역할로 이미지 푸시와 배포
 4. **부하 시나리오(k6)** — 공유 Bulkhead 퍼밋 아래에서 조회·예약 혼합 부하
 5. **응답 불능 감시** — `restart: unless-stopped`는 프로세스 종료만 복구하므로 외부 업타임 모니터 + 알림
 6. **Testcontainers 전환** — H2 → PostgreSQL 18 (PostgreSQL 전용 기능 상시 검증)

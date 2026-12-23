@@ -2,8 +2,8 @@
 # 라이브러리 모듈에는 application*.yml 을 두지 않는다 — 같은 이름 리소스는 병합되지 않고 클래스패스 첫 번째만 쓰인다.
 server:
   port: 8080   # 프런트가 보던 gateway 포트와 같다
-  # Cloudflare Tunnel(cloudflared) 뒤에서는 모든 요청이 프록시 IP 하나로 보인다. 신뢰하는 프록시가 보낸 X-Forwarded-For만 클라이언트 IP(request.remoteAddr)로 반영한다.
-  # TRUSTED_PROXIES 는 정규식이다. 기본값은 루프백만 믿는다(헤더 위조 방지). 운영에서는 cloudflared 컨테이너 IP 하나로 좁혀 지정한다(예: 172\.18\.0\.5).
+  # 리버스 프록시(운영은 Caddy) 뒤에서는 모든 요청이 프록시 IP 하나로 보인다. 신뢰하는 프록시가 보낸 X-Forwarded-For만 클라이언트 IP(request.remoteAddr)로 반영한다.
+  # TRUSTED_PROXIES 는 정규식이다. 기본값은 루프백만 믿는다(헤더 위조 방지). 운영은 docker-compose.yml 이 Caddy 컨테이너의 고정 IP 하나로 지정한다.
   forward-headers-strategy: native
   tomcat:
     remoteip:
