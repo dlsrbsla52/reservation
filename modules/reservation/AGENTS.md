@@ -13,9 +13,9 @@ Base package: `com.media.bus.reservation`
 
 ## 선점(hold) 정책
 
-- **선착순 즉시 선점** — 예약은 생성 즉시 정류소 광고면(`stop_id` + `slot_no`)을 선점한다. 광고면당 진행 중(`PENDING`/`CONSULTING`) 예약은 1건이고, 이미 선점된 광고면 요청은 즉시 거절한다(`R0007`).
-- **만료** — 선점은 `reservation.hold.duration`(7일) 뒤 `EXPIRED`로 끝난다. 상담 시작(`CONSULTING`) 시 그 시점부터 다시 계산하고, 관리자가 연장할 수 있다. 정리는 `ReservationHoldExpiryScheduler`와 예약 생성 시점의 만료 확인이 함께 한다.
-- **회원당 한도** — 회원이 동시에 선점할 수 있는 수는 `reservation.hold.max-active-per-member`다. 동시 요청이 한도를 넘지 못하게 예약 저장은 회원별로 한 번에 하나만 처리하고(`pg_try_advisory_xact_lock`), 겹치면 기다리지 않고 거절한다(`R0014`). 기다리게 하면 회원 한 명이 DB 자리를 모두 차지할 수 있다.
+- **선착순 즉시 선점** — 회원 예약과 파트너 부킹은 같은 `reservation` 테이블을 쓰고(`channel`로 구분), 생성 즉시 정류소 광고면(`stop_id` + `slot_no`)을 선점한다. 광고면당 진행 중(`PENDING`/`CONSULTING`/`APPROVED`/`CONFIRMED`) 건은 1건이고, 이미 선점된 광고면 요청은 즉시 거절한다(`R0007`).
+- **만료** — 회원 예약의 선점은 `reservation.hold.duration`(7일) 뒤 `EXPIRED`로 끝난다. 상담 시작(`CONSULTING`) 시 그 시점부터 다시 계산하고, 관리자가 연장할 수 있다. 정리는 `ReservationHoldExpiryScheduler`와 예약 생성 시점의 만료 확인이 함께 한다.
+- **회원당 한도** — 회원이 동시에 선점할 수 있는 수는 `reservation.hold.max-active-per-member`다. 동시 요청이 한도를 넘지 못하게 예약 저장은 회원별로 한 번에 하나만 처리하고(`booking_lock` 행을 `SKIP LOCKED`로 잠근다), 겹치면 기다리지 않고 거절한다(`R0014`). 기다리게 하면 회원 한 명이 DB 자리를 모두 차지할 수 있다.
 - **계약 독점** — 같은 광고면에서 점유 계약(`PENDING`/`ACTIVE`)의 기간은 겹칠 수 없다(`C0004`). 희망 시작일에 계약 중인 광고면은 예약 단계에서 거절한다(`R0008`).
 - **희망 계약 시작일은 필수** — `desiredContractStartDate`는 컬럼이 V001부터 NOT NULL이고 요청 DTO도 non-null이다. 빠지면 역직렬화 단계에서 400/`00260`이다.
 - **요청 본문의 null 원소** — MVC의 Jackson은 Kotlin nullability를 검사하지 않는다(`Set<UUID>`에 `""`·`null`이 null 원소로 들어온다). 원소 위치의 `@NotNull`은 Kotlin이 바이트코드에 남기지 않아 동작하지 않으므로, DTO `init`에서 막는다(`CreateStopReservationRequest`).
@@ -35,6 +35,20 @@ docker stop reservation-it-pg
 ```
 
 접속 계정은 `RESERVATION_IT_DB_USER` / `RESERVATION_IT_DB_PASSWORD`로 바꾼다(기본 postgres / it). 스키마를 만들고 데이터를 쓰므로 개발·운영 DB를 가리키지 않는다.
+
+## 파트너 부킹 (`booking/`, `contracttarget/` 패키지)
+
+진입점은 `PartnerBookingFacade`·`ContractTargetFacade`다. 거래처 거래 중지와 정류장 등급처럼 다른 모듈이 아는 것은 부르는 쪽(iam)이 확인한다.
+
+- **상태** — 신청 `PENDING`(가부킹 신청) → 승인 `APPROVED`(가부킹 완료) → 확정 `CONFIRMED`. 되돌리면 `APPROVED`이고, 정류장을 풀려면 이어서 가부킹을 취소한다. 회원 예약은 이 상태를 쓰지 않는다.
+- **승인·반려·가부킹 취소·되돌리기·기한 변경은 건별, 확정과 확정 정보 수정은 전부 아니면 전무다.** 확정은 모든 건을 확인한 뒤에 쓴다. 한 그룹(`booking_confirm_group`)에는 같은 거래처의 부킹만 묶는다(`R0021`).
+- **확정 정보 수정은 새 그룹과 새 줄을 만든다.** 앞 그룹과 앞 줄은 기록이라 고치지 않는다. 글자 칸(시안·관리보고일자·교체·비고)만 지금 줄에서 고친다.
+- **만료는 기본이 없음이다**(`hold_expires_at`이 null). 기본 유지 일수는 관리자 설정이고, `CONFIRMED`는 만료 일시를 가질 수 없다(`ck_reservation_confirmed_no_expiry`). 만료 조건을 새로 쓸 때 null을 빠뜨리지 않는다.
+- **잠금 순서는 거래처·회원 → 정류장(키 순) → 부킹 행(ID 순) → 계약 대상이다.** 부킹 행을 쥔 채 정류장 잠금을 기다리지 않는다. 새 쓰기 경로도 이 순서를 지킨다.
+- **단가·등급·지역은 확정할 때의 값을 줄에 저장한다.** 나중에 등급표나 단가가 바뀌어도 그대로다.
+- **담당자명·연락처·메일·병원명·사업자등록번호는 로그와 감사 로그에 남기지 않는다.** 파트너 응답에는 단가·등급·계약 대상의 번호와 주소를 넣지 않는다.
+- 기존 판매분 넣기(`ExistingSaleService`)는 납부가 끝난 0원 계약을 만들고 `contract.origin = EXISTING_SALE`로 표시한다. 정산은 이 계약을 실적에서 빼야 한다.
+- 검증: 동시 신청·확정·판매분은 `PartnerBookingPostgresIT`·`ExistingSalePostgresIT`·`BookingConfirmTargetLockPostgresIT` 등(`RESERVATION_IT_JDBC_URL`, 기본 비활성).
 
 ## 판매 조건과 금액 계산
 
