@@ -131,6 +131,22 @@ class AdminMemberController(
         return ApiResponse.successWithMessage("모든 기기에서 로그아웃되었습니다.")
     }
 
+    /** 회원의 비밀번호를 임시 비밀번호로 초기화한다. */
+    @Operation(
+        summary = "회원 비밀번호 초기화",
+        description = "모든 세션을 끝내고 다음 로그인 때 비밀번호를 바꾸게 합니다. 정지 상태는 풀리지 않습니다. 본인(A0064)과 탈퇴 회원(A0013)은 거절됩니다.",
+    )
+    @PostMapping("/members/{memberId}/temporary-password")
+    fun resetPassword(
+        @CurrentMember requester: MemberPrincipal,
+        @PathVariable memberId: UUID,
+        @RequestBody @Valid request: ResetMemberPasswordRequest,
+    ): ApiResponse<Unit?> {
+        adminMemberFacade.resetPassword(requester.id, memberId, request.password)
+
+        return ApiResponse.successWithMessage("비밀번호가 초기화되었습니다.")
+    }
+
     /** 특정 회원의 상태 변경 이력을 조회한다. */
     @Operation(summary = "회원 상태 변경 이력 조회", description = "특정 회원의 정지/해제 이력을 최신순으로 조회합니다.")
     @GetMapping("/members/{memberId}/status-history")
