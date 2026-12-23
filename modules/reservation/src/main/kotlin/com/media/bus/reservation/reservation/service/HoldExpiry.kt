@@ -22,7 +22,8 @@ object HoldExpiry {
                 ReservationConsultationEntity.create(holder, ReservationStatus.EXPIRED, MEMBER_EXPIRY_NOTE)
             }
 
-            BookingChannel.PARTNER -> PartnerBookingTransition.apply(holder, BookingAction.EXPIRED, BookingActorType.SYSTEM, null, now)
+            BookingChannel.PARTNER ->
+                PartnerBookingTransition.apply(holder, BookingAction.EXPIRED, BookingActorType.SYSTEM, null, now, holder.holdExpiresAt)
         }
     }
 }

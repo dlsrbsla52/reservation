@@ -27,6 +27,10 @@ enum class ReservationResult(
     STOP_NOT_BOOKABLE("R0015", "부킹할 수 없는 정류장입니다.", HttpStatus.CONFLICT),
     STOP_ALREADY_BOOKED("R0016", "이미 부킹된 정류장입니다.", HttpStatus.CONFLICT),
     BOOKING_NOT_FOUND("R0017", "부킹을 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
+    CONTRACT_TARGET_NOT_FOUND("R0018", "계약 대상을 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
+    CONTRACT_TARGET_INACTIVE("R0019", "사용 중지된 계약 대상입니다.", HttpStatus.CONFLICT),
+    BOOKING_UNIT_PRICE_MISSING("R0020", "단가가 정해지지 않은 정류장입니다.", HttpStatus.CONFLICT),
+    BOOKING_AGENCY_MIXED("R0021", "서로 다른 회사의 부킹은 함께 확정할 수 없습니다."),
     ;
 
     override fun httpStatus(): HttpStatus = httpStatus

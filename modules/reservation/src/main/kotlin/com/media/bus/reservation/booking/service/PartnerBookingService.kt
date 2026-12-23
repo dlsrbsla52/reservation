@@ -4,6 +4,8 @@ import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.common.web.wrapper.PageResult
+import com.media.bus.reservation.booking.dto.BookingConfirmationView
+import com.media.bus.reservation.booking.dto.BookingContactView
 import com.media.bus.reservation.booking.dto.BookingHistoryView
 import com.media.bus.reservation.booking.dto.CreatePartnerBookingCommand
 import com.media.bus.reservation.booking.dto.PartnerBookingDetailView
@@ -14,6 +16,7 @@ import com.media.bus.reservation.booking.entity.enums.BookingAction
 import com.media.bus.reservation.booking.entity.enums.BookingActorType
 import com.media.bus.reservation.booking.lock.BookingLockKey
 import com.media.bus.reservation.booking.lock.BookingLockRepository
+import com.media.bus.reservation.booking.repository.BookingConfirmGroupRepository
 import com.media.bus.reservation.booking.repository.PartnerBookingRepository
 import com.media.bus.reservation.contract.service.ContractService
 import com.media.bus.reservation.reservation.dto.response.StopInfo
@@ -42,6 +45,7 @@ import java.util.*
 class PartnerBookingService(
     private val reservationRepository: ReservationRepository,
     private val partnerBookingRepository: PartnerBookingRepository,
+    private val confirmGroupRepository: BookingConfirmGroupRepository,
     private val contractService: ContractService,
     private val bookingLockRepository: BookingLockRepository,
     private val holdProperties: HoldProperties,
@@ -49,13 +53,14 @@ class PartnerBookingService(
 
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 회사 → 정류장 순서로 잠그고, 잠금 안에서 한도·계약·점유자를 다시 확인한 뒤 부킹과 신청 이력을 저장한다 */
+    /** 회사 → 정류장 순서로 잠그고, 잠금 안에서 한도·신청 기간과 겹치는 계약·점유자를 다시 확인한 뒤 부킹과 신청 이력을 저장한다. [holdDays]가 null이면 만료 없음 */
     @Transactional
     fun create(
         command: CreatePartnerBookingCommand,
         bookingGroupId: UUID,
         stop: StopInfo,
         slotNo: Short,
+        holdDays: Int?,
     ): ReservationEntity {
         val now = now()
 
@@ -69,7 +74,7 @@ class PartnerBookingService(
 
         bookingLockRepository.lock(BookingLockKey.slot(stop.id, slotNo))
 
-        if (isContractedAfter(stop.id, slotNo, command.desiredStartDate)) {
+        if (stop.id in contractedStops(listOf(stop.id), slotNo, command.desiredStartDate, command.contractMonths)) {
             throw BusinessException(ReservationResult.STOP_UNDER_CONTRACT)
         }
 
@@ -92,7 +97,7 @@ class PartnerBookingService(
             slotNo = slotNo,
             consultationRequestedAt = now,
             desiredContractStartDate = command.desiredStartDate,
-            holdExpiresAt = now.plus(holdProperties.duration),
+            holdExpiresAt = holdDays?.let { now.plusDays(it.toLong()) },
             stopName = stop.stopName,
             arsNo = stop.arsNo,
             channel = BookingChannel.PARTNER,
@@ -100,12 +105,16 @@ class PartnerBookingService(
             bookingGroupId = bookingGroupId,
             advertiserName = command.advertiserName,
             requestMemo = command.memo,
+            contractMonths = command.contractMonths,
+            contactName = command.contactName,
+            contactPhone = command.contactPhone,
+            contactEmail = command.contactEmail,
         )
         ReservationHistoryEntity.create(
             reservation = booking,
             action = BookingAction.REQUESTED,
             fromStatus = null,
-            toStatus = BookingAction.REQUESTED.to,
+            toStatus = booking.status,
             actorType = BookingActorType.PARTNER,
             actorId = command.requesterId,
             reason = null,
@@ -139,24 +148,23 @@ class PartnerBookingService(
         return if (holder.isBookedBy(agencyId)) ReservationResult.RESERVATION_ALREADY_EXISTS else ReservationResult.STOP_ALREADY_BOOKED
     }
 
-    /** 희망 시작일 기준의 정류장 상태. 잠그지 않으므로 조금 전 상태일 수 있다 */
+    /** 희망 시작일(개월 수가 있으면 신청 기간) 기준의 정류장 상태. 잠그지 않으므로 조금 전 상태일 수 있다 */
     @Transactional(readOnly = true)
     fun findSlotStates(
         stopIds: Collection<UUID>,
         slotNo: Short,
         startDate: LocalDate,
         agencyId: UUID,
+        contractMonths: Int?,
     ): Map<UUID, SlotState> {
         val holders = partnerBookingRepository.findActiveHolders(stopIds, slotNo, now()).associateBy { it.stopId }
-        val contracted = contractService.findStopsContractedAfter(stopIds, slotNo, startOf(startDate))
+        val contracted = contractedStops(stopIds, slotNo, startDate, contractMonths)
 
         return stopIds.associateWith { stopId ->
             val holder = holders[stopId]
-            val holdExpiresAt = holder?.holdExpiresAt
 
             when {
-                holder != null && holdExpiresAt != null && holder.isBookedBy(agencyId) ->
-                    SlotState.Ours(holder.id.value, holder.status, holdExpiresAt)
+                holder != null && holder.isBookedBy(agencyId) -> SlotState.Ours(holder.id.value, holder.status, holder.holdExpiresAt)
 
                 holder != null || stopId in contracted -> SlotState.Booked
 
@@ -182,38 +190,27 @@ class PartnerBookingService(
         )
     }
 
-    /** 파트너 부킹 목록. 마지막 승인·반려·확정 취소의 사유를 붙인다 */
+    /** 파트너 부킹 목록. 마지막 승인·반려·가부킹 취소·확정 되돌리기의 사유와 확정의 확정 정보를 붙인다 */
     @Transactional(readOnly = true)
     fun search(
         filter: PartnerBookingRepository.Filter,
         page: Int,
         size: Int,
-    ): PageResult<PartnerBookingView> {
-        val bookings = partnerBookingRepository.search(filter, page, size)
-        val reasons = partnerBookingRepository.findDecisionReasons(bookings.map { it.id.value })
-
-        return PageResult(
-            items = bookings.map { toView(it, reasons[it.id.value]) },
-            totalCnt = partnerBookingRepository.count(filter),
-            pageRows = size,
-            pageNum = page,
-        )
-    }
+    ): PageResult<PartnerBookingView> = PageResult(
+        items = toViews(partnerBookingRepository.search(filter, page, size)),
+        totalCnt = partnerBookingRepository.count(filter),
+        pageRows = size,
+        pageNum = page,
+    )
 
     @Transactional(readOnly = true)
-    fun findByIds(bookingIds: Collection<UUID>): List<PartnerBookingView> {
-        val bookings = partnerBookingRepository.findByIds(bookingIds)
-        val reasons = partnerBookingRepository.findDecisionReasons(bookings.map { it.id.value })
-
-        return bookings.map { toView(it, reasons[it.id.value]) }
-    }
+    fun findByIds(bookingIds: Collection<UUID>): List<PartnerBookingView> = toViews(partnerBookingRepository.findByIds(bookingIds))
 
     /** 부킹 상세. [agencyId]가 있으면 그 회사의 부킹만 찾는다 */
     @Transactional(readOnly = true)
     fun findDetail(bookingId: UUID, agencyId: UUID?): PartnerBookingDetailView {
         val booking = partnerBookingRepository.findById(bookingId)?.takeIf { agencyId == null || it.agencyId == agencyId }
             ?: throw BusinessException(ReservationResult.BOOKING_NOT_FOUND)
-        val reason = partnerBookingRepository.findDecisionReasons(listOf(bookingId))[bookingId]
         val history = partnerBookingRepository.findHistory(bookingId).map {
             BookingHistoryView(
                 action = it.action,
@@ -227,26 +224,32 @@ class PartnerBookingService(
             )
         }
 
-        return PartnerBookingDetailView(toView(booking, reason), history)
+        return PartnerBookingDetailView(toViews(listOf(booking)).single(), history)
     }
 
     @Transactional(readOnly = true)
     fun countActive(agencyId: UUID): Long = partnerBookingRepository.countActiveByAgency(agencyId, now())
 
-    /** 승인하기 전에 잠글 정류장을 읽는다. 정류장은 부킹을 만든 뒤 바뀌지 않는다 */
+    /** 그 직원이 저장한 가장 최근 부킹의 담당자. 같은 회사의 다른 직원 것은 보지 않는다 */
     @Transactional(readOnly = true)
-    fun findSlotOf(bookingId: UUID): SlotRef =
-        partnerBookingRepository.findById(bookingId)?.slot ?: throw BusinessException(ReservationResult.BOOKING_NOT_FOUND)
+    fun findLastContact(agencyId: UUID, requesterId: UUID): BookingContactView? {
+        val booking = partnerBookingRepository.findLatestWithContact(agencyId, requesterId) ?: return null
 
-    /** 정류장 → 부킹 행 순서로 잠그고 승인한다. 희망 시작일과 오늘 중 늦은 날 뒤에 끝나는 계약이 있으면 R0008이다 */
+        return BookingContactView(
+            contactName = booking.contactName ?: return null,
+            contactPhone = booking.contactPhone ?: return null,
+            contactEmail = booking.contactEmail ?: return null,
+        )
+    }
+
+    /** 가부킹 신청 한 건을 승인한다. 신청 때의 만료는 버리고 [holdDays]로 다시 정한다(null이면 만료 없음). 계약은 보지 않는다 */
     @Transactional
     fun approve(
         adminId: UUID,
         bookingId: UUID,
         reason: String?,
-        slot: SlotRef,
+        holdDays: Int?,
     ): ValueChange {
-        bookingLockRepository.lock(BookingLockKey.slot(slot.stopId, slot.slotNo))
         val now = now()
         val booking = lockBooking(bookingId)
         val before = statusValues(booking)
@@ -257,22 +260,39 @@ class PartnerBookingService(
             BookingActorType.ADMIN,
             adminId,
             now,
+            holdExpiresAt = holdDays?.let { now.plusDays(it.toLong()) },
             reason = reason,
-            holdExpiresAt = now.plus(holdProperties.duration),
-        ) {
-            val basis = maxOf(booking.desiredContractStartDate, now.toLocalDate())
-
-            if (isContractedAfter(booking.stopId, booking.slotNo, basis)) {
-                throw BusinessException(ReservationResult.STOP_UNDER_CONTRACT)
-            }
-        }
-
-        log.info("[PartnerBookingService] 부킹 승인: bookingId={}, adminId={}, holdExpiresAt={}", bookingId, adminId, booking.holdExpiresAt)
+        )
+        log.info("[PartnerBookingService] 가부킹 승인: bookingId={}, adminId={}, holdExpiresAt={}", bookingId, adminId, booking.holdExpiresAt)
 
         return ValueChange(before, statusValues(booking))
     }
 
-    /** 승인 전 부킹을 반려하거나(REJECTED) 확정을 취소한다(APPROVAL_CANCELLED). 풀린 정류장을 돌려준다 */
+    /** 확정을 가부킹 완료로 되돌린다. 만료는 없음이고 정류장은 그대로 잡고 있다. 지금 그룹 칸은 남는다 */
+    @Transactional
+    fun revertConfirm(
+        adminId: UUID,
+        bookingId: UUID,
+        reason: String,
+    ): ValueChange {
+        val booking = lockBooking(bookingId)
+        val before = statusValues(booking)
+
+        PartnerBookingTransition.apply(
+            booking,
+            BookingAction.CONFIRM_REVERTED,
+            BookingActorType.ADMIN,
+            adminId,
+            now(),
+            holdExpiresAt = null,
+            reason = reason,
+        )
+        log.info("[PartnerBookingService] 확정 되돌리기: bookingId={}, groupId={}, adminId={}", bookingId, booking.confirmGroupId, adminId)
+
+        return ValueChange(before, statusValues(booking))
+    }
+
+    /** 가부킹 신청을 반려하거나(REJECTED) 가부킹을 취소한다(APPROVAL_CANCELLED). 풀린 정류장을 돌려준다 */
     @Transactional
     fun decline(
         adminId: UUID,
@@ -283,41 +303,42 @@ class PartnerBookingService(
         val booking = lockBooking(bookingId)
         val before = statusValues(booking)
 
-        PartnerBookingTransition.apply(booking, action, BookingActorType.ADMIN, adminId, now(), reason = reason)
+        PartnerBookingTransition.apply(
+            booking,
+            action,
+            BookingActorType.ADMIN,
+            adminId,
+            now(),
+            holdExpiresAt = booking.holdExpiresAt,
+            reason = reason,
+        )
         log.info("[PartnerBookingService] 부킹 {}: bookingId={}, adminId={}", action.displayName, bookingId, adminId)
 
         return ReservationChange(ValueChange(before, statusValues(booking)), booking.slot)
     }
 
-    /** 확정된 부킹의 만료 일시를 지금 만료 일시보다 뒤로 미룬다 */
+    /** 가부킹 신청·완료의 만료 일시를 바꾼다. 상태는 그대로다. null이면 만료 없음, 지금보다 뒤가 아니면 R0011이다 */
     @Transactional
-    fun extend(
+    fun changeHold(
         adminId: UUID,
         bookingId: UUID,
-        holdExpiresAt: OffsetDateTime,
+        holdExpiresAt: OffsetDateTime?,
     ): ValueChange {
         val now = now()
         val booking = lockBooking(bookingId)
         val previous = booking.holdExpiresAt
 
-        PartnerBookingTransition.apply(
-            booking,
-            BookingAction.EXTENDED,
-            BookingActorType.ADMIN,
-            adminId,
-            now,
-            holdExpiresAt = holdExpiresAt,
-        ) {
-            if (!holdExpiresAt.isAfter(now) || (previous != null && !holdExpiresAt.isAfter(previous))) {
+        PartnerBookingTransition.apply(booking, BookingAction.HOLD_CHANGED, BookingActorType.ADMIN, adminId, now, holdExpiresAt) {
+            if (holdExpiresAt != null && !holdExpiresAt.isAfter(now)) {
                 throw BusinessException(ReservationResult.RESERVATION_HOLD_INVALID_EXPIRY)
             }
         }
 
-        log.info("[PartnerBookingService] 부킹 기한 연장: bookingId={}, from={}, to={}", bookingId, previous, holdExpiresAt)
+        log.info("[PartnerBookingService] 부킹 기한 변경: bookingId={}, from={}, to={}", bookingId, previous, holdExpiresAt)
 
         return ValueChange(
-            before = mapOf("holdExpiresAt" to previous?.toString()),
-            after = mapOf("holdExpiresAt" to booking.holdExpiresAt?.toString()),
+            before = mapOf(HOLD_EXPIRES_AT to previous?.toString()),
+            after = mapOf(HOLD_EXPIRES_AT to booking.holdExpiresAt?.toString()),
         )
     }
 
@@ -331,7 +352,7 @@ class PartnerBookingService(
         val booking = lockBooking(bookingId).takeIf { it.agencyId == agencyId }
             ?: throw BusinessException(ReservationResult.BOOKING_NOT_FOUND)
 
-        PartnerBookingTransition.apply(booking, BookingAction.CANCELLED, BookingActorType.PARTNER, requesterId, now())
+        PartnerBookingTransition.apply(booking, BookingAction.CANCELLED, BookingActorType.PARTNER, requesterId, now(), booking.holdExpiresAt)
         log.info("[PartnerBookingService] 부킹 취소: bookingId={}, agencyId={}, requesterId={}", bookingId, agencyId, requesterId)
 
         return booking.slot
@@ -340,19 +361,39 @@ class PartnerBookingService(
     private fun lockBooking(bookingId: UUID): ReservationEntity =
         partnerBookingRepository.findByIdForUpdate(bookingId) ?: throw BusinessException(ReservationResult.BOOKING_NOT_FOUND)
 
-    /** 종료 일시가 그날 0시(한국)보다 뒤인 점유 계약이 있는지. 파트너의 신청·승인·정류장 상태가 같이 쓴다 */
-    private fun isContractedAfter(
-        stopId: UUID,
+    /** 계약 때문에 잡을 수 없는 정류장. 신청과 정류장 상태가 같이 쓴다. 개월 수가 있으면 [시작일 0시, 시작일.plusMonths(개월 수) 0시)(한국)와 겹치는 점유 계약, 없으면 시작일 0시보다 뒤에 끝나는 점유 계약 */
+    private fun contractedStops(
+        stopIds: Collection<UUID>,
         slotNo: Short,
-        date: LocalDate,
-    ): Boolean = stopId in contractService.findStopsContractedAfter(listOf(stopId), slotNo, startOf(date))
+        startDate: LocalDate,
+        contractMonths: Int?,
+    ): Set<UUID> = if (contractMonths == null) {
+        contractService.findStopsContractedAfter(stopIds, slotNo, startOf(startDate))
+    } else {
+        contractService.findStopsContractedDuring(stopIds, slotNo, startOf(startDate), startOf(startDate.plusMonths(contractMonths.toLong())))
+    }
 
     private fun statusValues(booking: ReservationEntity): Map<String, String?> = mapOf(
         "status" to booking.status.name,
-        "holdExpiresAt" to booking.holdExpiresAt?.toString(),
+        HOLD_EXPIRES_AT to booking.holdExpiresAt?.toString(),
     )
 
-    private fun toView(booking: ReservationEntity, decisionReason: String?): PartnerBookingView {
+    /** 처리 사유와 확정 정보를 한 번에 읽어 붙인다. 확정 정보는 확정일 때만 준다 */
+    private fun toViews(bookings: List<ReservationEntity>): List<PartnerBookingView> {
+        val reasons = partnerBookingRepository.findDecisionReasons(bookings.map { it.id.value })
+        val confirmed = bookings.filter { it.status == ReservationStatus.CONFIRMED }
+            .mapNotNull { booking -> booking.confirmGroupId?.let { booking.id.value to it } }
+            .toMap()
+        val confirmations = confirmGroupRepository.findConfirmations(confirmed)
+
+        return bookings.map { booking -> toView(booking, reasons[booking.id.value], confirmations[booking.id.value]) }
+    }
+
+    private fun toView(
+        booking: ReservationEntity,
+        decisionReason: String?,
+        confirmation: BookingConfirmationView?,
+    ): PartnerBookingView {
         val agencyId = booking.agencyId
         val bookingGroupId = booking.bookingGroupId
 
@@ -371,11 +412,16 @@ class PartnerBookingService(
             stopName = booking.stopName.orEmpty(),
             status = booking.status,
             desiredStartDate = booking.desiredContractStartDate,
-            advertiserName = booking.advertiserName,
+            contractMonths = booking.contractMonths,
+            advertiserName = booking.advertiserName.orEmpty(),
+            contactName = booking.contactName,
+            contactPhone = booking.contactPhone,
+            contactEmail = booking.contactEmail,
             memo = booking.requestMemo,
             createdAt = booking.createdAt,
             holdExpiresAt = booking.holdExpiresAt,
             decisionReason = decisionReason,
+            confirmation = confirmation,
         )
     }
 
@@ -384,6 +430,8 @@ class PartnerBookingService(
     private fun startOf(date: LocalDate): OffsetDateTime = date.atStartOfDay(KST).toOffsetDateTime()
 
     private companion object {
+
+        const val HOLD_EXPIRES_AT = "holdExpiresAt"
 
         val KST: ZoneId = ZoneId.of("Asia/Seoul")
     }

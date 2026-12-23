@@ -5,7 +5,10 @@ import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.reservation.booking.dto.CreatePartnerBookingCommand
 import com.media.bus.reservation.booking.dto.PartnerBookingItem
+import com.media.bus.reservation.booking.entity.BookingConfirmGroupTable
+import com.media.bus.reservation.booking.entity.BookingConfirmItemTable
 import com.media.bus.reservation.booking.entity.BookingLockTable
+import com.media.bus.reservation.booking.entity.PartnerBookingSettingTable
 import com.media.bus.reservation.booking.entity.ReservationHistoryTable
 import com.media.bus.reservation.booking.lock.BookingLockPreparer
 import com.media.bus.reservation.booking.lock.BookingLockRepository
@@ -21,6 +24,7 @@ import com.media.bus.reservation.contract.entity.enums.PaymentMethod
 import com.media.bus.reservation.contract.entity.enums.PaymentStatus
 import com.media.bus.reservation.contract.service.ExistingSaleImportFacade
 import com.media.bus.reservation.contract.service.InternalContractFacade
+import com.media.bus.reservation.contracttarget.entity.ContractTargetTable
 import com.media.bus.reservation.reservation.dto.request.CreateStopReservationRequest
 import com.media.bus.reservation.reservation.dto.response.CreateReservationResponse
 import com.media.bus.reservation.reservation.dto.response.StopInfo
@@ -138,7 +142,18 @@ class ExistingSaleTestEnv(
     /** 새 파트너 회사로 정류장 한 곳을 신청하고 그 결과를 돌려준다 */
     fun applyPartner(stop: StopInfo, startDate: LocalDate): PartnerBookingItem =
         context.getBean(PartnerBookingFacade::class.java).create(
-            CreatePartnerBookingCommand(UUID.randomUUID(), UUID.randomUUID(), listOf(stop.id), startDate, null, null),
+            CreatePartnerBookingCommand(
+                agencyId = UUID.randomUUID(),
+                requesterId = UUID.randomUUID(),
+                stopIds = listOf(stop.id),
+                desiredStartDate = startDate,
+                contractMonths = 1,
+                advertiserName = "테스트병원",
+                contactName = "테스트담당",
+                contactPhone = "010-0000-0000",
+                contactEmail = "contact@example.com",
+                memo = null,
+            ),
         ).items.single()
 
     /** 계약을 바로 넣는다. 기간은 시작을 포함하고 끝을 포함하지 않는다 */
@@ -234,6 +249,10 @@ class ExistingSaleTestEnv(
                     BookingLockTable,
                     ContractTable,
                     ContractDetailTable,
+                    PartnerBookingSettingTable,
+                    BookingConfirmGroupTable,
+                    BookingConfirmItemTable,
+                    ContractTargetTable,
                 )
             }
 
