@@ -1,0 +1,48 @@
+### 파트너 부킹 — 내 정보·정류장 찾기·정류장 확인·현황판·신청·목록·상세·취소
+### 파트너 계정은 관리자 사이트(/api/v1/auth/admin/login)로 로그인한다. 첫 비밀번호를 바꾸기 전에는 403 A0034다.
+### 회사는 로그인 정보에서 정한다. agencyId를 보내도 쓰지 않는다. 조회는 READ, 신청과 취소는 WRITE 권한이 필요하다.
+### 정류장 ID, 번호, 병원명, 담당자는 더미 값이다.
+
+### 내 정보 (회사 한도와 사용 수, 마지막 신청에 쓴 담당자 lastContact)
+GET {{domain-gateway}}/api/v1/partner/me
+X-Site: admin
+
+### 정류장 찾기 (startDate는 오늘 이후, contractMonths 1~60을 주면 그 기간과 겹치는 계약만 BOOKED)
+GET {{domain-gateway}}/api/v1/partner/stops?keyword=테스트&startDate=2027-01-04&contractMonths=3&page=0&size=20
+X-Site: admin
+
+### 정류장 확인 (9자리 정류장 ID 또는 4·5자리 번호를 정확히 맞춘다. 없거나 등급이 없으면 빈 목록)
+GET {{domain-gateway}}/api/v1/partner/stops/check?code=00000&startDate=2027-01-04&contractMonths=3
+X-Site: admin
+
+### 부킹 현황판 (정류장과 우리 회사 것인지만)
+GET {{domain-gateway}}/api/v1/partner/booking-board?page=0&size=20
+X-Site: admin
+
+### 부킹 신청 (정류장 1~100곳, 병원명·개월 수·담당자를 모두 같이 쓴다. 결과는 정류장마다 요청 순서)
+POST {{domain-gateway}}/api/v1/partner/bookings
+Content-Type: {{json}}
+X-Site: admin
+
+{
+    "stopIds": ["00000000-0000-0000-0000-000000000000"],
+    "desiredStartDate": "2027-01-04",
+    "contractMonths": 3,
+    "advertiserName": "더미병원",
+    "contactName": "더미담당",
+    "contactPhone": "010-0000-0000",
+    "contactEmail": "dummy@example.com",
+    "memo": "더미 메모"
+}
+
+### 내 부킹 목록 (status: PENDING | APPROVED | CONFIRMED | REJECTED | CANCELLED | EXPIRED | COMPLETED)
+GET {{domain-gateway}}/api/v1/partner/bookings?status=PENDING&page=0&size=20
+X-Site: admin
+
+### 내 부킹 상세 (다른 회사 것이나 없으면 404 R0017)
+GET {{domain-gateway}}/api/v1/partner/bookings/00000000-0000-0000-0000-000000000000
+X-Site: admin
+
+### 부킹 취소 (가부킹 신청만, 아니면 400 R0004)
+DELETE {{domain-gateway}}/api/v1/partner/bookings/00000000-0000-0000-0000-000000000000
+X-Site: admin
