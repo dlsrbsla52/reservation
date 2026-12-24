@@ -2,12 +2,10 @@ package com.media.bus.stop.entity
 
 import com.media.bus.common.entity.common.DateBaseEntity
 import com.media.bus.common.entity.common.UuidV7
-import com.media.bus.stop.dto.external.SeoulBusStopRow
+import com.media.bus.stop.dto.external.PublicApiStop
 import com.media.bus.stop.entity.enums.ChangeSource
-import com.media.bus.stop.entity.enums.StopType
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
-import java.math.BigDecimal
 import java.util.*
 
 /** 정류소 변경 이력 Exposed DAO 엔티티 */
@@ -20,23 +18,20 @@ class StopUpdateHistoryEntity(
         /** 정류소 변경 이력 생성 팩토리. */
         fun create(
             stop: StopEntity,
-            newRow: SeoulBusStopRow,
-            newXCrd: BigDecimal,
-            newYCrd: BigDecimal,
-            newType: StopType,
+            changed: PublicApiStop,
             changeSource: ChangeSource,
         ): StopUpdateHistoryEntity = new(UuidV7.generate()) {
             this.stopId = stop.id
             this.oldStopName = stop.stopName
-            this.newStopName = newRow.stopsName
+            this.newStopName = changed.stopName
             this.oldXCrd = stop.xCrd
-            this.newXCrd = newXCrd
+            this.newXCrd = changed.xCrd
             this.oldYCrd = stop.yCrd
-            this.newYCrd = newYCrd
+            this.newYCrd = changed.yCrd
             this.oldArsNo = stop.arsNo
-            this.newArsNo = newRow.arsNoOrNull()
+            this.newArsNo = changed.arsNo
             this.oldStopsType = stop.stopsType
-            this.newStopsType = newType
+            this.newStopsType = changed.stopsType
             this.changeSource = changeSource
         }
     }

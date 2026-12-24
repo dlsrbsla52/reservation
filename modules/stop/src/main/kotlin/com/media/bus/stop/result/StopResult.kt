@@ -25,8 +25,6 @@ enum class StopResult(
     INVALID_BOUNDS_LATITUDE("S0012", "swLat은 neLat보다 클 수 없습니다."),
     INVALID_BOUNDS_LONGITUDE("S0013", "swLng은 neLng보다 클 수 없습니다. (날짜변경선을 넘는 영역은 지원하지 않습니다)"),
     INVALID_STOP_NAME_KEYWORD("S0014", "정류소 이름은 공백이 아닌 200자 이하여야 합니다."),
-    SEARCH_KEY_REQUIRED("S0015", "유효한 값을 전달해주세요."),
-    UNKNOWN_STOP_TYPE("S0016", "알 수 없는 정류소 유형입니다.", HttpStatus.INTERNAL_SERVER_ERROR),
     INVALID_STOP_TYPE_FILTER("S0017", "알 수 없는 정류소 유형입니다. 가능한 값: " + StopType.entries.joinToString(", ") { it.name }),
     INVALID_STANDARD_STOP_ID("S0018", "정류소 ID(stopId)는 9자리 숫자 표준 정류소 ID여야 합니다. 5자리 정류장 번호는 arsNo로 보내주세요."),
     INVALID_ARS_NO("S0019", "정류장 번호(arsNo)는 5자리 숫자여야 합니다."),
@@ -41,6 +39,7 @@ enum class StopResult(
     GRADE_PRICE_DUPLICATED("S0028", "같은 등급과 적용 시작일의 단가가 이미 있습니다.", HttpStatus.CONFLICT),
     GRADE_PRICE_ALREADY_STARTED("S0029", "이미 적용을 시작한 단가는 지울 수 없습니다.", HttpStatus.CONFLICT),
     GRADE_PRICE_NOT_FOUND("S0030", "등급별 단가를 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
+    SEOUL_API_INCOMPLETE("S0031", "서울 공공 API가 정류소를 일부만 보내 일괄 등록을 끝내지 못했습니다. 다시 실행해주세요.", HttpStatus.INTERNAL_SERVER_ERROR),
     ;
 
     override fun httpStatus(): HttpStatus = httpStatus
