@@ -6,18 +6,10 @@ import com.media.bus.reservation.reservation.result.ReservationResult
 import com.media.bus.reservation.support.*
 import com.media.bus.reservation.support.InMemoryHoldGate.Mode
 import org.assertj.core.api.Assertions.assertThat
-import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.*
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
-import org.springframework.jdbc.datasource.DriverManagerDataSource
 import java.sql.Connection
-import java.sql.SQLException
-import java.time.Duration
 import java.util.*
-import java.util.concurrent.Callable
-import java.util.concurrent.Executors
-import java.util.concurrent.Future
-import java.util.concurrent.TimeUnit
 
 /** 확정과 확정 정보 수정이 계약 대상의 사용 중지와 겹치면 그 트랜잭션이 끝날 때까지 기다려 사용 중지된 대상으로 그룹을 만들지 않는지 (실제 PostgreSQL 필요, 기본 비활성) */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -26,21 +18,17 @@ import java.util.concurrent.TimeUnit
 @DisplayName("확정과 계약 대상 사용 중지 PostgreSQL 검증")
 class BookingConfirmTargetLockPostgresIT {
 
-    private val connectionName = "target-lock-it-${UUID.randomUUID().toString().take(8)}"
-
-    private val pool = Executors.newCachedThreadPool()
     private val admin = UUID.randomUUID()
     private val start = today().plusDays(30)
     private val end = start.plusDays(9)
 
-    private lateinit var monitor: DriverManagerDataSource
+    private lateinit var postgres: PostgresIt
     private lateinit var env: BookingTestEnv
 
     @BeforeAll
     fun setUp() {
-        monitor = dataSource("$connectionName-monitor")
-        BookingTestEnv.migratePostgres(monitor)
-        env = BookingTestEnv(dataSource(connectionName))
+        postgres = PostgresIt("reservation_it_target_lock")
+        env = BookingTestEnv(postgres.dataSource())
     }
 
     @BeforeEach
@@ -50,7 +38,7 @@ class BookingConfirmTargetLockPostgresIT {
 
     @AfterAll
     fun tearDown() {
-        pool.shutdownNow()
+        postgres.close()
         env.close()
     }
 
@@ -123,7 +111,7 @@ class BookingConfirmTargetLockPostgresIT {
         targetId: UUID,
         commit: Boolean,
         task: () -> T,
-    ): Result<T> = monitor.connection.use { connection ->
+    ): Result<T> = postgres.monitor.connection.use { connection ->
         connection.autoCommit = false
 
         try {
@@ -134,23 +122,22 @@ class BookingConfirmTargetLockPostgresIT {
                 statement.executeUpdate()
             }
             assertThat(changed).isEqualTo(1)
-            val future = submit(task)
-            await("계약 대상 행 잠금을 기다리는 작업").atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(20))
-                .until { future.isDone || isWaitingOn(pid) }
+            val future = postgres.submit(task)
+            awaitUntil("계약 대상 행 잠금을 기다리는 작업") { future.isDone || isWaitingOn(pid) }
             assertThat(future.isDone).describedAs("계약 대상을 고치는 트랜잭션이 끝나기 전에 작업이 끝났다").isFalse()
 
             if (commit) connection.commit() else connection.rollback()
 
-            future.get(40, TimeUnit.SECONDS)
+            future.await()
         } finally {
             connection.rollback()
         }
     }
 
     /** 이 테스트의 서비스 연결 중 [pid]가 쥔 잠금을 기다리는 것이 있는지 pg_stat_activity와 pg_locks로 본다 */
-    private fun isWaitingOn(pid: Int): Boolean = monitor.connection.use { connection ->
+    private fun isWaitingOn(pid: Int): Boolean = postgres.monitor.connection.use { connection ->
         connection.prepareStatement(WAITING_ON).use { statement ->
-            statement.setString(1, connectionName)
+            statement.setString(1, postgres.connectionName)
             statement.setInt(2, pid)
             statement.executeQuery().use { it.next() && it.getInt(1) > 0 }
         }
@@ -164,21 +151,7 @@ class BookingConfirmTargetLockPostgresIT {
             }
         }
 
-    private fun dataSource(applicationName: String) = DriverManagerDataSource(
-        System.getenv("RESERVATION_IT_JDBC_URL"),
-        System.getenv("RESERVATION_IT_DB_USER") ?: "postgres",
-        System.getenv("RESERVATION_IT_DB_PASSWORD") ?: "it",
-    ).apply { connectionProperties = Properties().apply { setProperty("ApplicationName", applicationName) } }
-
-    private fun <T> submit(task: () -> T): Future<Result<T>> = pool.submit(Callable { runCatching(task) })
-
-    /** 예외의 원인을 따라가 처음 만난 SQLSTATE */
-    private fun sqlStateOf(error: Throwable?): String? =
-        generateSequence(error) { it.cause }.filterIsInstance<SQLException>().firstOrNull()?.sqlState
-
     private companion object {
-
-        const val SQLSTATE_DEADLOCK = "40P01"
 
         const val WAITING_ON = "SELECT count(DISTINCT a.pid) FROM pg_stat_activity a " +
             "JOIN pg_locks l ON l.pid = a.pid AND NOT l.granted " +

@@ -411,7 +411,7 @@ class PartnerBookingDecisionSpecTest {
             { env.bookings.changeHold(admin, it, OffsetDateTime.now(KST).plusDays(20)) },
             { env.bookings.approve(admin, it, null) },
             { env.bookings.revertConfirm(admin, it, "되돌리기") },
-            { env.bookings.updateConfirmNotes(admin, it, ConfirmNotes("시안", null, null, null)) },
+            { env.bookings.changeConfirmNotes(admin, it, ConfirmNotes("시안", null, null, null)) },
         )
 
         calls.forEach { call ->

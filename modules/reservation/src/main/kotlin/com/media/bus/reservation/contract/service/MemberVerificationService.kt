@@ -16,7 +16,7 @@ class MemberVerificationService(
     /** 요청의 memberId가 실제 IAM DB에 존재하는지 검증한다. */
     fun verifyMemberIfPresent(memberId: UUID?) {
         if (memberId == null) return
-        memberLookupPort.findMemberById(memberId)
+        memberLookupPort.requireMember(memberId)
         log.debug("[MemberVerificationService] IAM 회원 검증 완료: memberId={}", memberId)
     }
 }

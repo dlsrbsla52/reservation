@@ -1,13 +1,14 @@
 package com.media.bus.reservation.reservation.service
 
-import com.media.bus.reservation.booking.lock.BookingLockKey
 import com.media.bus.reservation.contract.dto.request.CreateContractRequest
 import com.media.bus.reservation.contract.entity.enums.PaymentCycle
 import com.media.bus.reservation.contract.entity.enums.PaymentMethod
+import com.media.bus.reservation.reservation.dto.request.AdminReservationSearchCondition
 import com.media.bus.reservation.reservation.dto.request.CompleteToContractRequest
 import com.media.bus.reservation.reservation.entity.enums.BookingChannel
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import com.media.bus.reservation.reservation.result.ReservationResult
+import com.media.bus.reservation.slot.BookingLockKey
 import com.media.bus.reservation.slot.StopSlot
 import com.media.bus.reservation.support.*
 import com.media.bus.reservation.support.InMemoryHoldGate.Mode
@@ -108,7 +109,7 @@ class ReservationBookingSpecTest {
         val reservationId = env.reserved(UUID.randomUUID(), memberStop)
         val bookingId = env.bookApproved(UUID.randomUUID(), partnerStop)
         val search = { status: ReservationStatus?, stopId: UUID? ->
-            env.reservations.searchAdminReservations(status, null, stopId, null, null, 0, 100)
+            env.reservations.searchAdminReservations(AdminReservationSearchCondition(status = status, stopId = stopId), 0, 100)
         }
 
         val all = search(null, null)

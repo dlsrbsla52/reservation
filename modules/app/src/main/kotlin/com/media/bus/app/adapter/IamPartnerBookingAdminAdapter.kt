@@ -23,6 +23,7 @@ import com.media.bus.reservation.booking.dto.ConfirmItemCommand
 import com.media.bus.reservation.booking.dto.ConfirmNotes
 import com.media.bus.reservation.booking.dto.ConfirmOverrideCommand
 import com.media.bus.reservation.booking.dto.ConfirmResult
+import com.media.bus.reservation.booking.dto.ConfirmTerms
 import com.media.bus.reservation.booking.dto.ConfirmUpdateResult
 import com.media.bus.reservation.booking.dto.PartnerBookingSearchCondition
 import com.media.bus.reservation.booking.dto.UpdateConfirmCommand
@@ -88,11 +89,13 @@ class IamPartnerBookingAdminAdapter(
     override fun updateConfirm(adminId: UUID, command: BookingConfirmUpdateCommand): BookingConfirmUpdateOutcome = callProvider {
         val updateCommand = UpdateConfirmCommand(
             bookingIds = command.bookingIds,
-            contractTargetId = command.contractTargetId,
-            bookingDate = command.bookingDate,
-            contractStartDate = command.contractStartDate,
-            contractEndDate = command.contractEndDate,
-            paymentType = parseCode(command.paymentType, PaymentPlan::fromName),
+            terms = ConfirmTerms(
+                contractTargetId = command.contractTargetId,
+                bookingDate = command.bookingDate,
+                contractStartDate = command.contractStartDate,
+                contractEndDate = command.contractEndDate,
+                paymentType = parseCode(command.paymentType, PaymentPlan::fromName),
+            ),
             items = command.items.map { ConfirmOverrideCommand(it.bookingId, it.unitPrice, it.regionName) },
         )
 
@@ -150,11 +153,13 @@ class IamPartnerBookingAdminAdapter(
 
     private fun toCommand(command: BookingConfirmCommand) = ConfirmBookingsCommand(
         bookingIds = command.bookingIds,
-        contractTargetId = command.contractTargetId,
-        bookingDate = command.bookingDate,
-        contractStartDate = command.contractStartDate,
-        contractEndDate = command.contractEndDate,
-        paymentType = parseCode(command.paymentType, PaymentPlan::fromName),
+        terms = ConfirmTerms(
+            contractTargetId = command.contractTargetId,
+            bookingDate = command.bookingDate,
+            contractStartDate = command.contractStartDate,
+            contractEndDate = command.contractEndDate,
+            paymentType = parseCode(command.paymentType, PaymentPlan::fromName),
+        ),
         items = command.items.map {
             ConfirmItemCommand(
                 bookingId = it.bookingId,

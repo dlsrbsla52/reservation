@@ -1,8 +1,8 @@
 package com.media.bus.app.adapter
 
 import com.media.bus.reservation.reservation.dto.response.StopInfo
+import com.media.bus.reservation.reservation.dto.response.StopName
 import com.media.bus.reservation.reservation.port.StopLookupPort
-import com.media.bus.stop.dto.request.StopSearchCriteria
 import com.media.bus.stop.dto.response.BusStopResponse
 import com.media.bus.stop.grade.service.ManagedStopQueryService
 import com.media.bus.stop.service.StopService
@@ -16,15 +16,24 @@ class ReservationStopLookupAdapter(
     private val managedStopQueryService: ManagedStopQueryService,
 ) : StopLookupPort {
 
-    override fun getStopByPk(pk: Set<UUID>): List<StopInfo> = callProvider {
-        toStopInfos(stopService.getBusStop(StopSearchCriteria.ByPk(pk)))
+    override fun findStopNames(ids: Collection<UUID>): List<StopName> {
+        if (ids.isEmpty()) return emptyList()
+
+        return callProvider { stopService.getBusStopsByIds(ids).map(::toStopName) }
     }
 
-    override fun getStopsByPks(pks: Collection<UUID>): List<StopInfo> {
-        if (pks.isEmpty()) return emptyList()
+    override fun findStopsForSale(ids: Collection<UUID>): List<StopInfo> {
+        if (ids.isEmpty()) return emptyList()
 
-        return callProvider { toStopInfos(stopService.getBusStopsByIds(pks)) }
+        return callProvider { toStopInfos(stopService.getBusStopsByIds(ids)) }
     }
+
+    private fun toStopName(stop: BusStopResponse) = StopName(
+        id = stop.id,
+        stopId = stop.stopId,
+        stopName = stop.stopName,
+        arsNo = stop.arsNo,
+    )
 
     private fun toStopInfos(stops: List<BusStopResponse>): List<StopInfo> {
         val infos = managedStopQueryService.findInfoByIds(stops.map { it.id })

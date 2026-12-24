@@ -15,6 +15,7 @@ import com.media.bus.reservation.contract.pricing.DiscountTier
 import com.media.bus.reservation.contract.pricing.PaymentPlan
 import com.media.bus.reservation.contract.service.ContractPricingPolicyFacade
 import com.media.bus.reservation.contract.service.InternalContractFacade
+import com.media.bus.reservation.reservation.dto.request.AdminReservationSearchCondition
 import com.media.bus.reservation.reservation.dto.response.AdminReservationListResponse
 import com.media.bus.reservation.reservation.dto.response.ReservationDetailResponse
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
@@ -144,11 +145,13 @@ class IamReservationAdminAdapter(
         size: Int,
     ): AdminReservationPage = callProvider {
         val result = reservationFacade.searchAdminReservations(
-            parseOptionalCode(status, ReservationStatus::fromName),
-            assigneeId,
-            stopId,
-            parseDateTime(createdFrom),
-            parseDateTime(createdTo),
+            AdminReservationSearchCondition(
+                status = parseOptionalCode(status, ReservationStatus::fromName),
+                assigneeId = assigneeId,
+                stopId = stopId,
+                createdFrom = parseDateTime(createdFrom),
+                createdTo = parseDateTime(createdTo),
+            ),
             page,
             size,
         )

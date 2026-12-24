@@ -1,4 +1,4 @@
-package com.media.bus.reservation.booking.lock
+package com.media.bus.reservation.slot
 
 import com.media.bus.common.persistence.SQLSTATE_UNIQUE_VIOLATION
 import org.slf4j.LoggerFactory

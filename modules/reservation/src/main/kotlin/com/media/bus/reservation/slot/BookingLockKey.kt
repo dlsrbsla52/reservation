@@ -1,4 +1,4 @@
-package com.media.bus.reservation.booking.lock
+package com.media.bus.reservation.slot
 
 import java.util.*
 

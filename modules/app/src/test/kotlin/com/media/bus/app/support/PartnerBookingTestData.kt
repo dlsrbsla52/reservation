@@ -7,6 +7,7 @@ import com.media.bus.iam.port.dto.booking.PartnerBookingCreateInfo
 import com.media.bus.iam.sales.entity.SalesAgencyEntity
 import com.media.bus.iam.sales.zone.entity.SalesZoneDistrictTable
 import com.media.bus.iam.sales.zone.entity.SalesZoneTable
+import com.media.bus.reservation.booking.dto.ConfirmTerms
 import com.media.bus.reservation.booking.entity.BookingConfirmGroupEntity
 import com.media.bus.reservation.booking.entity.BookingConfirmItemEntity
 import com.media.bus.reservation.booking.entity.PartnerBookingSettingEntity
@@ -280,11 +281,7 @@ private fun insertConfirmation(
     val targetId = insertContractTarget(spec.target)
     val group = BookingConfirmGroupEntity.create(
         agencyId,
-        targetId,
-        spec.bookingDate,
-        spec.contractStartDate,
-        spec.contractEndDate,
-        spec.paymentType,
+        ConfirmTerms(targetId, spec.bookingDate, spec.contractStartDate, spec.contractEndDate, spec.paymentType),
         UUID.randomUUID(),
         null,
     )

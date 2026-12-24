@@ -1,11 +1,10 @@
 package com.media.bus.reservation.contract.port
 
-import com.media.bus.reservation.contract.dto.response.MemberInfo
 import java.util.*
 
-/** 계약 흐름이 쓰는 회원 조회 포트 */
+/** 계약 흐름이 쓰는 회원 확인 포트 */
 interface MemberLookupPort {
 
-    /** 회원 UUID로 회원을 조회한다. */
-    fun findMemberById(memberId: UUID): MemberInfo
+    /** 회원이 있는지 확인한다. 없으면 제공 모듈의 예외를 그대로 던진다. */
+    fun requireMember(memberId: UUID)
 }

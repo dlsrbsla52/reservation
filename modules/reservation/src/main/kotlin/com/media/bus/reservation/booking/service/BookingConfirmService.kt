@@ -4,6 +4,8 @@ import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.common.result.Result
 import com.media.bus.common.result.type.CommonResult
+import com.media.bus.common.time.SEOUL_ZONE
+import com.media.bus.common.time.seoulNow
 import com.media.bus.reservation.booking.dto.ConfirmBookingsCommand
 import com.media.bus.reservation.booking.dto.ConfirmConflict
 import com.media.bus.reservation.booking.dto.ConfirmFailure
@@ -12,6 +14,7 @@ import com.media.bus.reservation.booking.dto.ConfirmNotes
 import com.media.bus.reservation.booking.dto.ConfirmNotesChange
 import com.media.bus.reservation.booking.dto.ConfirmNotesUpdate
 import com.media.bus.reservation.booking.dto.ConfirmResult
+import com.media.bus.reservation.booking.dto.ConfirmTerms
 import com.media.bus.reservation.booking.dto.ConfirmUpdateResult
 import com.media.bus.reservation.booking.dto.UpdateConfirmCommand
 import com.media.bus.reservation.booking.entity.BookingConfirmGroupEntity
@@ -19,8 +22,6 @@ import com.media.bus.reservation.booking.entity.BookingConfirmItemEntity
 import com.media.bus.reservation.booking.entity.enums.BookingAction
 import com.media.bus.reservation.booking.entity.enums.BookingActorType
 import com.media.bus.reservation.booking.entity.enums.UnitPriceSource
-import com.media.bus.reservation.booking.lock.BookingLockKey
-import com.media.bus.reservation.booking.lock.BookingLockRepository
 import com.media.bus.reservation.booking.repository.BookingConfirmGroupRepository
 import com.media.bus.reservation.booking.repository.PartnerBookingRepository
 import com.media.bus.reservation.contract.entity.ContractEntity
@@ -28,14 +29,14 @@ import com.media.bus.reservation.contract.service.ContractService
 import com.media.bus.reservation.contracttarget.service.ContractTargetService
 import com.media.bus.reservation.reservation.entity.ReservationEntity
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
-import com.media.bus.reservation.reservation.hold.SlotRef
 import com.media.bus.reservation.reservation.result.ReservationResult
+import com.media.bus.reservation.slot.BookingLockKey
+import com.media.bus.reservation.slot.BookingLockRepository
+import com.media.bus.reservation.slot.SlotRef
+import com.media.bus.reservation.support.startOfDayKst
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.time.LocalDate
-import java.time.OffsetDateTime
-import java.time.ZoneId
 import java.util.*
 
 /** 확정과 확정 정보 수정의 트랜잭션 경계. 모든 건을 쓰기 전에 확인하고, 하나라도 걸리면 아무것도 쓰지 않는다 */
@@ -77,7 +78,7 @@ class BookingConfirmService(
         slots: Collection<SlotRef>,
     ): ConfirmResult {
         val bookings = lockInOrder(command.bookingIds, slots)
-        contractTargetService.requireActiveLocked(command.contractTargetId)
+        contractTargetService.requireActiveLocked(command.terms.contractTargetId)
         val failures = inspectConfirm(command, bookings)
 
         if (failures.isNotEmpty()) {
@@ -86,16 +87,12 @@ class BookingConfirmService(
             return ConfirmResult.Rejected(failures)
         }
 
-        val now = now()
+        val now = seoulNow()
         val ordered = command.bookingIds.map(bookings::getValue)
         val items = command.items.associateBy { it.bookingId }
         val group = BookingConfirmGroupEntity.create(
             agencyId = agencyOf(ordered),
-            contractTargetId = command.contractTargetId,
-            bookingDate = command.bookingDate,
-            contractStartDate = command.contractStartDate,
-            contractEndDate = command.contractEndDate,
-            paymentType = command.paymentType,
+            terms = command.terms,
             confirmedBy = adminId,
             previousGroupId = null,
         )
@@ -130,12 +127,11 @@ class BookingConfirmService(
         val currentGroupIds = bookings.values.filter { it.status == ReservationStatus.CONFIRMED }.mapNotNull { it.confirmGroupId }.toSet()
         val currentGroups = confirmGroupRepository.findGroups(currentGroupIds)
 
-        if (currentGroups.values.any { it.contractTargetId != command.contractTargetId }) {
-            contractTargetService.requireActiveLocked(command.contractTargetId)
+        if (currentGroups.values.any { it.contractTargetId != command.terms.contractTargetId }) {
+            contractTargetService.requireActiveLocked(command.terms.contractTargetId)
         }
 
-        val failures =
-            inspect(command.bookingIds, bookings, BookingAction.CONFIRM_UPDATED, command.contractStartDate, command.contractEndDate)
+        val failures = inspect(command.bookingIds, bookings, BookingAction.CONFIRM_UPDATED, command.terms)
 
         if (failures.isNotEmpty()) {
             logRejected(failures)
@@ -143,18 +139,14 @@ class BookingConfirmService(
             return ConfirmUpdateResult.Rejected(failures)
         }
 
-        val now = now()
+        val now = seoulNow()
         val ordered = command.bookingIds.map(bookings::getValue)
         val movedFrom = ordered.mapNotNull { it.confirmGroupId }.distinct()
         val currentItems = confirmGroupRepository.findCurrentItems(currentGroupsByBooking(ordered))
         val overrides = command.items.associateBy { it.bookingId }
         val group = BookingConfirmGroupEntity.create(
             agencyId = agencyOf(ordered),
-            contractTargetId = command.contractTargetId,
-            bookingDate = command.bookingDate,
-            contractStartDate = command.contractStartDate,
-            contractEndDate = command.contractEndDate,
-            paymentType = command.paymentType,
+            terms = command.terms,
             confirmedBy = adminId,
             previousGroupId = movedFrom.firstOrNull(),
         )
@@ -209,7 +201,7 @@ class BookingConfirmService(
 
         val currentGroups = currentGroupsByBooking(listOf(booking))
         val item = confirmGroupRepository.findCurrentItems(currentGroups)[bookingId] ?: missingItem(booking)
-        val changed = item.changeNotes(notes, adminId, now())
+        val changed = item.changeNotes(notes, adminId, seoulNow())
         item.flush()
         val confirmation = confirmGroupRepository.findConfirmations(currentGroups)[bookingId] ?: missingItem(booking)
         log.info("[BookingConfirmService] 확정 글자 칸 수정: bookingId={}, groupId={}, fields={}", bookingId, item.groupId.value, changed)
@@ -257,7 +249,7 @@ class BookingConfirmService(
     private fun inspectConfirm(command: ConfirmBookingsCommand, bookings: Map<UUID, ReservationEntity>): List<ConfirmFailure> {
         val items = command.items.associateBy { it.bookingId }
 
-        return inspect(command.bookingIds, bookings, BookingAction.CONFIRMED, command.contractStartDate, command.contractEndDate) { id ->
+        return inspect(command.bookingIds, bookings, BookingAction.CONFIRMED, command.terms) { id ->
             items[id]?.let(::itemFault)
         }
     }
@@ -288,13 +280,13 @@ class BookingConfirmService(
         bookingIds: List<UUID>,
         bookings: Map<UUID, ReservationEntity>,
         action: BookingAction,
-        startDate: LocalDate,
-        endDate: LocalDate,
+        terms: ConfirmTerms,
         itemFault: (UUID) -> Result? = { null },
     ): List<ConfirmFailure> {
         val stopIds = bookings.values.filter { it.status in action.from }.map { it.stopId }.toSet()
-        val overlaps = contractService.findOccupyingOverlaps(stopIds, startOf(startDate), startOf(endDate.plusDays(1)))
-            .groupBy { SlotRef(it.stopId, it.slotNo) }
+        val start = terms.contractStartDate.startOfDayKst()
+        val endExclusive = terms.contractEndDate.plusDays(1).startOfDayKst()
+        val overlaps = contractService.findOccupyingOverlaps(stopIds, start, endExclusive).groupBy { SlotRef(it.stopId, it.slotNo) }
 
         return bookingIds.mapNotNull { id ->
             val booking = bookings[id]
@@ -329,8 +321,8 @@ class BookingConfirmService(
         contractId = contract.id.value,
         memberId = contract.memberId,
         contractName = contract.contractName,
-        startDate = contract.contractStartDate.atZoneSameInstant(KST).toLocalDate(),
-        endDate = contract.contractEndDate.minusSeconds(1).atZoneSameInstant(KST).toLocalDate(),
+        startDate = contract.contractStartDate.atZoneSameInstant(SEOUL_ZONE).toLocalDate(),
+        endDate = contract.contractEndDate.minusSeconds(1).atZoneSameInstant(SEOUL_ZONE).toLocalDate(),
     )
 
     private fun logRejected(failures: List<ConfirmFailure>) {
@@ -342,14 +334,8 @@ class BookingConfirmService(
         throw ServiceException(CommonResult.ERROR)
     }
 
-    private fun now(): OffsetDateTime = OffsetDateTime.now(KST)
-
-    private fun startOf(date: LocalDate): OffsetDateTime = date.atStartOfDay(KST).toOffsetDateTime()
-
     private companion object {
 
         const val PERIOD_OVERLAP_MESSAGE = "넣은 기간에 이미 계약이 있습니다."
-
-        val KST: ZoneId = ZoneId.of("Asia/Seoul")
     }
 }

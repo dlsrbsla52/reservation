@@ -1,14 +1,15 @@
 package com.media.bus.reservation.reservation.port
 
 import com.media.bus.reservation.reservation.dto.response.StopInfo
+import com.media.bus.reservation.reservation.dto.response.StopName
 import java.util.*
 
-/** 예약·계약 흐름이 쓰는 정류소 조회 포트 */
+/** 예약·계약 흐름이 쓰는 정류소 조회 포트. 없는 id는 결과에서 빠지고, 빈 입력이면 빈 리스트다 */
 interface StopLookupPort {
 
-    /** pk(UUID) 기준으로 정류소를 조회한다. 없으면 빈 리스트. */
-    fun getStopByPk(pk: Set<UUID>): List<StopInfo>
+    /** 목록과 상세에 보여 줄 번호와 이름을 한 번에 조회한다. */
+    fun findStopNames(ids: Collection<UUID>): List<StopName>
 
-    /** pk(UUID) 복수 일괄 조회. 누락된 id는 결과에 포함되지 않고, 빈 입력이면 빈 리스트. */
-    fun getStopsByPks(pks: Collection<UUID>): List<StopInfo>
+    /** 예약·부킹·계약에 필요한 부킹 가능 여부와 단가까지 한 번에 조회한다. */
+    fun findStopsForSale(ids: Collection<UUID>): List<StopInfo>
 }
