@@ -1,5 +1,6 @@
 plugins {
     `java-library`
+    `java-test-fixtures`
 }
 
 // bootJar/jar 활성화 여부는 루트 build.gradle.kts subprojects 블록에서 일괄 설정
@@ -33,13 +34,11 @@ dependencies {
     // AWS SDK BOM 관리. app 의 spring-cloud-aws 가 쓰는 버전과 맞춘다(다르면 SDK 모듈 버전이 섞인다)
     api(platform("software.amazon.awssdk:bom:2.57.0"))
     api("software.amazon.awssdk:s3")
-    api("software.amazon.awssdk:lambda")
-    api("software.amazon.awssdk:ses")
 
     // Resilience4j — Spring Boot 4 전용 artifact
     api("io.github.resilience4j:resilience4j-spring-boot4:2.4.0")
 
-    runtimeOnly("com.h2database:h2")
+    testRuntimeOnly("com.h2database:h2")
     // jsonb 등 PostgreSQL 전용 타입을 코드(`PGobject`)에서 직접 다뤄야 하므로 컴파일 클래스패스에도 노출한다.
     // `api`로 두어 common을 소비하는 모든 모듈(iam, reservation 등)이 추가 선언 없이 PG JDBC 심볼을 사용할 수 있다.
     api("org.postgresql:postgresql")
@@ -52,18 +51,15 @@ dependencies {
     api("org.springframework.boot:spring-boot-starter-log4j2")
     api("com.lmax:disruptor:4.0.0")
 
+    // 호출 제한(`common.ratelimit`)이 쓰는 Redis 타입. Redis를 쓰지 않는 모듈에 클라이언트를 넘기지 않으려고 컴파일에만 둔다.
+    // 이 제한기를 쓰는 모듈은 자기 build 파일에 Redis 스타터를 선언한다
+    compileOnly("org.springframework.boot:spring-boot-starter-data-redis")
+    testImplementation("org.springframework.boot:spring-boot-starter-data-redis")
+
     // 헬스체크와 런타임 로그 레벨 제어용 Actuator
     api("org.springframework.boot:spring-boot-starter-actuator")
-}
 
-// MdcLoggingFilter 동작 시각화 데모
-// 실행: ./gradlew :modules:common:demoLogging
-tasks.register<JavaExec>("demoLogging") {
-    group = "demo"
-    description = "MDC 로깅 필터 동작을 콘솔에 시각화합니다"
-    dependsOn(tasks.named("testClasses"))
-    classpath = sourceSets["test"].runtimeClasspath
-    // 파일 최상위 main()의 JVM 클래스명(파일명 + Kt)
-    mainClass.set("com.media.bus.common.logging.MdcLoggingFilterDemoKt")
-    jvmArgs("-Dnet.bytebuddy.experimental=true")
+    // 테스트 도우미(src/testFixtures). common 의 api 의존성은 플러그인이 자동으로 넘겨준다.
+    // 쓰는 모듈은 testImplementation(testFixtures(project(":modules:common")))로 받는다. main 이나 실행 jar 에는 들어가지 않는다
+    testFixturesImplementation("org.junit.jupiter:junit-jupiter-api")
 }
