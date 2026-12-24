@@ -1,6 +1,5 @@
 package com.media.bus.iam.admin.controller
 
-import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.web.response.ApiResponse
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.contract.entity.member.MemberCategory
@@ -10,7 +9,6 @@ import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.admin.dto.*
 import com.media.bus.iam.admin.facade.AdminBusinessContractFacade
-import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.support.ManagersOnly
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -21,7 +19,7 @@ import org.springframework.web.bind.annotation.*
 import java.time.OffsetDateTime
 import java.util.*
 
-/** IAM 어드민에서 `ReservationAdminPort`(reservation 모듈)를 통해 계약을 관리한다. */
+/** IAM 어드민에서 `ContractAdminPort`(reservation 모듈)를 통해 계약을 관리한다. */
 @Tag(name = "어드민 계약 관리", description = "어드민 사이트 전용 계약 생성 및 조회 API")
 @RestController
 @ManagersOnly
@@ -30,13 +28,10 @@ class AdminContractController(
     private val facade: AdminBusinessContractFacade,
 ) {
 
-    companion object {
-
-        private const val MAX_PAGE_SIZE = 100
-        private const val MAX_KEYWORD_LENGTH = 100
-    }
-
-    @Operation(summary = "전체 계약 검색")
+    @Operation(
+        summary = "전체 계약 검색",
+        description = "keyword가 100자를 넘으면 400(C0005), contractStartFrom이 contractStartTo보다 늦으면 400(C0006)이다. page와 size는 허용 범위로 맞춘다.",
+    )
     @GetMapping
     fun searchContracts(
         @RequestParam(required = false) memberId: UUID?,
@@ -49,12 +44,8 @@ class AdminContractController(
         contractStartTo: OffsetDateTime?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
-    ): ApiResponse<PageResult<AdminBusinessContractResponse>> {
-        validateSearchCondition(keyword, contractStartFrom, contractStartTo)
-        val safePage = page.coerceAtLeast(0)
-        val safeSize = size.coerceIn(1, MAX_PAGE_SIZE)
-
-        return ApiResponse.success(
+    ): ApiResponse<PageResult<AdminBusinessContractResponse>> =
+        ApiResponse.success(
             facade.searchContracts(
                 memberId,
                 stopId,
@@ -62,25 +53,10 @@ class AdminContractController(
                 keyword,
                 contractStartFrom,
                 contractStartTo,
-                safePage,
-                safeSize,
+                page,
+                size,
             ),
         )
-    }
-
-    private fun validateSearchCondition(
-        keyword: String?,
-        contractStartFrom: OffsetDateTime?,
-        contractStartTo: OffsetDateTime?,
-    ) {
-        if (keyword != null && keyword.length > MAX_KEYWORD_LENGTH) {
-            throw BusinessException(AuthResult.CONTRACT_KEYWORD_TOO_LONG)
-        }
-
-        if (contractStartFrom != null && contractStartTo != null && contractStartFrom > contractStartTo) {
-            throw BusinessException(AuthResult.CONTRACT_SEARCH_INVALID_PERIOD)
-        }
-    }
 
     @Operation(summary = "계약 생성")
     @Authorize(categories = [MemberCategory.ADMIN], permissions = [Permission.WRITE])
@@ -124,14 +100,7 @@ class AdminContractController(
         @Parameter(description = "0-base 페이지 번호") @RequestParam(defaultValue = "0") page: Int,
         @Parameter(description = "페이지 크기") @RequestParam(defaultValue = "20") size: Int,
     ): ApiResponse<AdminMemberContractListResponse> =
-        ApiResponse.success(
-            facade.getContractByMemberId(
-                principal.id,
-                memberId,
-                page.coerceAtLeast(0),
-                size.coerceIn(1, MAX_PAGE_SIZE),
-            ),
-        )
+        ApiResponse.success(facade.getContractByMemberId(principal.id, memberId, page, size))
 
     @Operation(summary = "계약 상세 조회")
     @GetMapping("/{contractId}")

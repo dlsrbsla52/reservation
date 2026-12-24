@@ -16,7 +16,9 @@ import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
+import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.web.bind.annotation.*
+import java.time.OffsetDateTime
 import java.util.*
 
 /** 어드민 사이트 전용 예약 관리 컨트롤러 */
@@ -31,33 +33,27 @@ class AdminReservationController(
     private val adminReservationFacade: AdminReservationFacade,
 ) {
 
-    companion object {
-
-        private const val MAX_PAGE_SIZE = 100
-    }
-
     /** 전체 예약 조건부 페이징 검색 */
     @Operation(
         summary = "전체 예약 조건 검색",
-        description = "상태, 담당자 ID, 정류소 ID, 상담 신청 기간 등을 필터링하여 전체 예약을 페이징 검색합니다.",
+        description = "상태, 담당자 ID, 정류소 ID, 상담 신청 기간 등을 필터링하여 전체 예약을 페이징 검색합니다. " +
+            "신청 기간은 ISO-8601 일시이고, 비우면 조건이 없습니다.",
     )
     @GetMapping("/reservations")
     fun searchAdminReservations(
         @RequestParam(required = false) status: String?,
         @RequestParam(required = false) assigneeId: UUID?,
         @RequestParam(required = false) stopId: UUID?,
-        @RequestParam(required = false) createdFrom: String?,
-        @RequestParam(required = false) createdTo: String?,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+        createdFrom: OffsetDateTime?,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+        createdTo: OffsetDateTime?,
         @Parameter(description = "0-base 페이지 번호") @RequestParam(defaultValue = "0") page: Int,
         @Parameter(description = "페이지 크기") @RequestParam(defaultValue = "20") size: Int,
-    ): ApiResponse<PageResult<AdminReservationView>> {
-        val safePage = page.coerceAtLeast(0)
-        val safeSize = size.coerceIn(1, MAX_PAGE_SIZE)
-
-        return ApiResponse.success(
-            adminReservationFacade.searchAdminReservations(status, assigneeId, stopId, createdFrom, createdTo, safePage, safeSize),
+    ): ApiResponse<PageResult<AdminReservationView>> =
+        ApiResponse.success(
+            adminReservationFacade.searchAdminReservations(status, assigneeId, stopId, createdFrom, createdTo, page, size),
         )
-    }
 
     /** 예약 단건 상세 조회 */
     @Operation(

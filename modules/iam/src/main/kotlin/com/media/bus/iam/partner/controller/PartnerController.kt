@@ -86,7 +86,7 @@ class PartnerController(
     /** 고른 정류장들을 부킹 신청한다 */
     @Operation(
         summary = "부킹 신청",
-        description = "정류장마다 선착순으로 잡고 정류장별 결과를 요청 순서로 돌려준다. 부킹할 수 있는 정류장이 하나도 없으면 bookingGroupId가 없다.",
+        description = "정류장마다 선착순으로 잡고 정류장별 결과를 요청 순서로 돌려준다. 모두 없는 정류장이거나 부킹할 수 없는 정류장이면 bookingGroupId가 없다.",
     )
     @Authorize(types = [MemberType.PARTNER], permissions = [Permission.WRITE])
     @PostMapping("/bookings")

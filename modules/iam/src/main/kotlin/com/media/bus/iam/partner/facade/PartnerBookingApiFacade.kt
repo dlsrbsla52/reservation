@@ -94,13 +94,11 @@ class PartnerBookingApiFacade(
         return reservationPartnerPort.findBoard(keyword, partner.agencyId, page, size)
     }
 
-    /** 구역과 상관없이 신청한다. 결과는 요청 순서이고, 부킹할 수 있는 정류장이 하나도 없으면 bookingGroupId가 없다 */
+    /** 구역과 상관없이 신청한다. 결과는 요청 순서이고, 모두 없는 정류장이거나 부킹할 수 없는 정류장이면 bookingGroupId가 없다 */
     fun create(memberId: UUID, request: CreatePartnerBookingRequest): PartnerBookingCreateResponse {
         if (request.desiredStartDate < salesCalendar.today()) throw BusinessException(CommonResult.VALIDATION_FAIL)
 
         val partner = partnerContextService.require(memberId)
-        val managed = stopAdminPort.getManagedStopInfos(request.stopIds)
-        val attempted = request.stopIds.any { managed[it]?.bookable == true }
         val created = reservationPartnerPort.create(
             PartnerBookingCreateCommand(
                 agencyId = partner.agencyId,
@@ -118,7 +116,7 @@ class PartnerBookingApiFacade(
         val successCount = created.results.count { it.success }
 
         return PartnerBookingCreateResponse(
-            bookingGroupId = created.bookingGroupId.takeIf { attempted },
+            bookingGroupId = created.bookingGroupId,
             successCount = successCount,
             failureCount = created.results.size - successCount,
             results = created.results,

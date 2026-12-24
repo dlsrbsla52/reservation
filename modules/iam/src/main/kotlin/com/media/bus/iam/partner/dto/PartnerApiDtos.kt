@@ -81,7 +81,7 @@ data class CreatePartnerBookingRequest(
 
 const val CONTACT_PHONE_PATTERN = "^(?=.*[0-9])[0-9-]{9,20}$"
 
-/** 부킹 신청 결과. 저장을 시도한 정류장이 하나도 없으면(모두 등급이 없음) bookingGroupId가 없다 */
+/** 부킹 신청 결과. 저장을 시도한 정류장이 하나도 없으면(모두 없는 정류장이거나 부킹할 수 없는 정류장) bookingGroupId가 없다 */
 data class PartnerBookingCreateResponse(
     val bookingGroupId: UUID?,
     val successCount: Int,

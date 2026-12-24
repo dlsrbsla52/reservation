@@ -18,9 +18,9 @@ data class PartnerBookingCreateCommand(
     val memo: String?,
 )
 
-/** 신청 결과 (`ReservationPartnerPort` 응답). results는 요청 순서다 */
+/** 신청 결과 (`ReservationPartnerPort` 응답). results는 요청 순서다. 모두 없는 정류장이거나 부킹할 수 없는 정류장이면 bookingGroupId가 null이다 */
 data class PartnerBookingCreateInfo(
-    val bookingGroupId: UUID,
+    val bookingGroupId: UUID?,
     val results: List<PartnerBookingCreateResult>,
 )
 

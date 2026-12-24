@@ -4,7 +4,7 @@ import java.math.BigDecimal
 import java.time.OffsetDateTime
 import java.util.*
 
-/** 관리자 계약 한 건 (`ReservationAdminPort` 응답) */
+/** 관리자 계약 한 건 (`ContractAdminPort` 응답) */
 data class AdminContractView(
     val id: UUID,
     val stopId: UUID,

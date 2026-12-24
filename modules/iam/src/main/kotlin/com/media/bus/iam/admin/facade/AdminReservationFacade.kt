@@ -27,21 +27,16 @@ class AdminReservationFacade(
         status: String?,
         assigneeId: UUID?,
         stopId: UUID?,
-        createdFrom: String?,
-        createdTo: String?,
+        createdFrom: OffsetDateTime?,
+        createdTo: OffsetDateTime?,
         page: Int,
         size: Int,
     ): PageResult<AdminReservationView> {
-        val rawPage = reservationAdminPort.searchAdminReservations(status, assigneeId, stopId, createdFrom, createdTo, page, size)
+        val found = reservationAdminPort.searchAdminReservations(status, assigneeId, stopId, createdFrom, createdTo, page, size)
 
-        log.debug("[AdminReservationFacade] 예약 목록 조회 완료: page={}, size={}, count={}", page, size, rawPage.items?.size ?: 0)
+        log.debug("[AdminReservationFacade] 예약 목록 조회 완료: page={}, size={}, count={}", found.pageNum, found.pageRows, found.items.size)
 
-        return PageResult(
-            items = rawPage.items ?: emptyList(),
-            totalCnt = rawPage.totalCnt ?: 0L,
-            pageRows = rawPage.pageRows ?: size,
-            pageNum = rawPage.pageNum ?: page,
-        )
+        return found
     }
 
     fun getReservationDetailForAdmin(reservationId: UUID): AdminReservationDetail {

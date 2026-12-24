@@ -16,6 +16,7 @@ import com.media.bus.reservation.booking.dto.CreatePartnerBookingCommand
 import com.media.bus.reservation.booking.dto.SlotState
 import com.media.bus.reservation.booking.service.PartnerBookingFacade
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
+import com.media.bus.reservation.reservation.result.ReservationResult
 import org.springframework.stereotype.Component
 import java.time.LocalDate
 import java.util.*
@@ -42,7 +43,7 @@ class IamPartnerBookingAdapter(
             ),
         )
         PartnerBookingCreateInfo(
-            bookingGroupId = batch.bookingGroupId,
+            bookingGroupId = batch.bookingGroupId.takeUnless { batch.items.all { it.errorCode in NOT_ATTEMPTED_CODES } },
             results = batch.items.map {
                 PartnerBookingCreateResult(
                     stopId = it.stopId,
@@ -122,5 +123,7 @@ class IamPartnerBookingAdapter(
         const val AVAILABLE = "AVAILABLE"
         const val BOOKED = "BOOKED"
         const val OURS = "OURS"
+
+        val NOT_ATTEMPTED_CODES = setOf(ReservationResult.STOP_NOT_BOOKABLE.code, ReservationResult.STOP_NOT_FOUND.code)
     }
 }

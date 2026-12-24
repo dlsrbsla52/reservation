@@ -3,7 +3,7 @@ package com.media.bus.iam.port.dto.reservation
 import java.time.OffsetDateTime
 import java.util.*
 
-/** 관리자 계약 생성 결과 (`ReservationAdminPort` 응답). */
+/** 관리자 계약 생성 결과 (`ContractAdminPort` 응답). */
 data class ContractView(
     val id: UUID,
     val stopId: UUID,

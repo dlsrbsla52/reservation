@@ -12,8 +12,11 @@
 |---|---|---|---|
 | `com.media.bus.reservation.reservation.port.StopLookupPort` | reservation | `ReservationStopLookupAdapter` | `StopResolutionService` |
 | `com.media.bus.reservation.contract.port.MemberLookupPort` | reservation | `ReservationMemberLookupAdapter` | `MemberVerificationService` |
-| `com.media.bus.iam.port.StopAdminPort` | iam | `IamStopAdminAdapter` | `AdminStopPriceFacade` |
-| `com.media.bus.iam.port.ReservationAdminPort` | iam | `IamReservationAdminAdapter` | `AdminReservationFacade`, `AdminBusinessContractFacade` |
+| `com.media.bus.iam.port.StopAdminPort` | iam | `IamStopAdminAdapter` | `AdminStopPriceFacade`, `PartnerBookingApiFacade`, `AdminPartnerBookingFacade`, `AdminBookingViewAssembler` |
+| `com.media.bus.iam.port.RegionLookupPort` | iam | `IamRegionLookupAdapter` | `AdminRegionFacade`, `SalesZoneService`, `CommissionRateService` |
+| `com.media.bus.iam.port.ContractAdminPort` | iam | `IamContractAdminAdapter` | `AdminBusinessContractFacade` |
+| `com.media.bus.iam.port.ReservationAdminPort` | iam | `IamReservationAdminAdapter` | `AdminReservationFacade` |
+| `com.media.bus.iam.port.ContractPricingAdminPort` | iam | `IamContractPricingAdminAdapter` | `AdminContractPricingFacade` |
 
 ## 대응표 (클라이언트 메서드 26개)
 
@@ -52,13 +55,15 @@
 
 ### iam → reservation (10)
 
+계약 메서드 4개는 `ContractAdminPort`, 예약 메서드 6개는 `ReservationAdminPort`에 있다.
+
 | 포트 메서드 | 제공자 매핑 | 제공자 진입점 | 검증 위치 | 어댑터 할 일 |
 |---|---|---|---|---|
 | `searchContracts(...)` | `GET /api/v1/internal/reservation/contract` | `InternalContractFacade.searchContracts` | **1단계 이관**: 검색어 100자, 시작일 범위 역전, 페이지 보정 | `status` 문자열 → `ContractStatus.fromName`, `null`이면 400/`00260`(예전 `MethodArgumentTypeMismatch`와 같은 코드) |
 | `createContract(request)` | `POST /api/v1/internal/reservation/contract` | `InternalContractFacade.createContract` | **1단계 이관**: DTO 제약 | iam DTO → reservation `CreateContractRequest`. 회원 재검증·정류소 결합은 Facade가 함 |
 | `getContractDetail(UUID)` | `GET /api/v1/internal/reservation/contract/{contractId}` | `InternalContractFacade.getContractDetail` | 없음 | DTO 변환 |
 | `getContractsByMember(...)` | `GET /api/v1/internal/reservation/contract/member/{memberId}` | `InternalContractFacade.getContractsByMemberId` | **1단계 이관**: 페이지 보정 | DTO 변환 |
-| `searchAdminReservations(...)` | `GET /api/v1/internal/reservation/reservations` | `ReservationFacade.searchAdminReservations` | **1단계 이관**: 페이지 보정 | `status` → `ReservationStatus.fromName`(`null`이면 400), `createdFrom/To` ISO 문자열 → `OffsetDateTime`(실패 시 400/`00260`) |
+| `searchAdminReservations(...)` | `GET /api/v1/internal/reservation/reservations` | `ReservationFacade.searchAdminReservations` | **1단계 이관**: 페이지 보정 | `status` → `ReservationStatus.fromName`(`null`이면 400). `createdFrom/To`는 관리자 컨트롤러가 `@DateTimeFormat`으로 `OffsetDateTime`으로 받는다(형식이 틀리면 400) |
 | `getReservationDetailForAdmin(UUID)` | `GET .../reservations/{reservationId}` | `ReservationFacade.getReservationDetailForAdmin` | 없음 | DTO 변환 |
 | `assignReservation(...)` | `PUT .../reservations/{id}/assignee` | `ReservationFacade.assignReservation` | UUID 타입이라 불필요 | 예전 `code != "00000"` 검사는 불필요(실패는 예외로 옴) |
 | `updateReservationStatus(...)` | `PUT .../reservations/{id}/status` | `ReservationFacade.updateReservationStatus` | **1단계 이관**: 상담 기록 1000자 | `status` → `ReservationStatus.fromName`, `null`이면 400/`00260`. 선점 캐시 해제는 Facade가 함 |
