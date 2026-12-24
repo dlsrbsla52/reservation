@@ -30,11 +30,8 @@ class ContentNoticeController(
         @RequestParam(required = false) searchType: String?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "10") size: Int,
-    ): ApiResponse<PageResult<NoticeSummaryResponse>> {
-        val result = noticeService.getPublicPage(keyword, searchType, page, size)
-
-        return ApiResponse.success(PageResult(result.items.map(NoticeSummaryResponse::of), result.totalCnt, result.pageRows, result.pageNum))
-    }
+    ): ApiResponse<PageResult<NoticeSummaryResponse>> =
+        ApiResponse.success(noticeService.getPublicPage(keyword, searchType, page, size).map(NoticeSummaryResponse::of))
 
     @Operation(summary = "공지사항 상세", description = "조회할 때마다 조회수가 1 오른다.")
     @GetMapping("/detail")
