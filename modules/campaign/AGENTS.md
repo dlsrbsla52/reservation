@@ -7,7 +7,7 @@ Base package: `com.media.bus.campaign`
 
 ## 의존
 
-- `modules/common`(저장소 클라이언트 `ObjectStorageClientFactory`, 예외·결과 코드), `modules/auth-contract`만 쓴다.
+- `modules/common`(저장소 `ObjectStorage`, 예외·결과 코드), `modules/auth-contract`만 쓴다.
 - 다른 도메인 모듈(iam·stop·reservation·content)에 의존하지 않는다(`ModuleBoundaryTest`). 계약 묶음·정류장 값이 필요하면 이 모듈에 포트(`CampaignContractPort`, `CampaignStopPort`)를 두고 `app` 어댑터가 구현한다. 관리자 API는 iam `/api/v1/admin/campaign/**` → iam 포트 → app 어댑터로 이 모듈의 Service를 부른다.
 
 ## 구성
@@ -17,7 +17,7 @@ Base package: `com.media.bus.campaign`
 | `report/kit/ReportBundleSnapshot` | 키트 설정을 만들 입력. 계약 묶음(노출 기간, 청구 개월, 보너스 개월 — 기간 보너스와 협의로 준 무상 개월(정책 Q22)을 합친 값, 유료 정류장 할인 후 금액 합), 정류장(9자리 ID, ARS, 이름, DB 좌표, 무상 여부, 다른 정류장과 ARS 공유 여부), 보고 프로필(고객 이름·주소·병원 좌표·고객에게 보일 비고·생활인구 정류장) |
 | `report/kit/KitConfigMapper` | 스냅샷 → `KitConfig`. 순수 함수(`object`)이고 DB·포트를 부르지 않는다 |
 | `report/kit/KitConfig` | 저장소 밖 송출리포트 키트의 `설정/<고객>.json`과 칸 이름·형식이 같은 JSON |
-| `storage/CampaignStorage` | 비공개 버킷 presigned PUT·GET, HEAD, 범위 GET, 커밋 후 삭제. 클라이언트는 처음 쓸 때 만든다(설정이 없어도 기동한다) |
+| `storage/CampaignStorage` | 비공개 버킷 presigned PUT·GET, HEAD, 범위 GET, 커밋 후 삭제. S3 호출은 `common`의 `ObjectStorage`를 `private` 필드로 갖고 한다(밖으로 내보내면 접두사 검사를 비켜 간다). 클라이언트는 처음 쓸 때 만든다(설정이 없어도 기동한다) |
 | `result/CampaignResult` | 결과 코드 `G` 접두사 |
 
 ## 키트 설정 규칙
@@ -62,6 +62,7 @@ campaign.storage: endpoint, presign-endpoint, region(ap-northeast-2), bucket, ac
 |---|---|
 | `KitConfigMapperTest` | 합성 예시(`src/test/resources/kit/synthetic-config.json`)와 키·구조·값 동일, 광고비 없으면 금액 키 없음, `contract` 허용 칸만, ARS 공유 거절, 위도·경도 순서, 무상 `service`, 서울 날짜·마지막 날, 형식 검증, HTML을 깨는 문자 거절. 숫자는 정책과 무관한 더미 |
 | `CampaignStorageTest` | presigned GET 만료 5분 이하, 첨부 내려받기, presigned PUT 서명 헤더·업로드 접두사·크기 범위, 설정 없음(로컬 빈 키 포함) 거절, 범위 상한, 커밋 후 삭제 |
+| `CampaignStorageErrorTest` | 가짜 S3 서버로 404·403·416·500·연결 실패·`DeleteObjects` 오류, 업로드 접두사 검사를 비켜 가는 공개 멤버가 없음 |
 | `CampaignStorageRustFsIT` | **실제 RustFS**(기본 비활성)로 익명 GET 403, presigned PUT·GET, HEAD, 범위 GET, 삭제 |
 
 `CampaignStorageRustFsIT`는 일회용 RustFS에 테스트 버킷을 만들고 끝나면 지운다. 공유 로컬 RustFS(`bus-rustfs-local`, 9000)를 가리키지 않는다.
