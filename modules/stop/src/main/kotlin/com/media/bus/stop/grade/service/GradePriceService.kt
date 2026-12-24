@@ -1,6 +1,8 @@
 package com.media.bus.stop.grade.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.persistence.SQLSTATE_UNIQUE_VIOLATION
+import com.media.bus.common.persistence.flushTranslating
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.common.validation.InputValidator
 import com.media.bus.stop.grade.dto.GradePriceCreateInput
@@ -15,14 +17,10 @@ import com.media.bus.stop.grade.repository.GradeTableRepository
 import com.media.bus.stop.grade.repository.ManagedStopRepository
 import com.media.bus.stop.repository.StopPriceRepository
 import com.media.bus.stop.result.StopResult
-import org.jetbrains.exposed.v1.dao.flushCache
-import org.jetbrains.exposed.v1.exceptions.ExposedSQLException
-import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
-import java.sql.SQLException
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
@@ -123,17 +121,11 @@ class GradePriceService(
 
     /** 다른 요청이 같은 등급과 시작일을 먼저 저장했으면 유니크 위반을 S0028로 바꾼다 */
     private fun flushNew(grade: SalesGrade, effectiveFrom: LocalDate) {
-        try {
-            TransactionManager.current().flushCache()
-        } catch (e: ExposedSQLException) {
-            if (!isUniqueViolation(e)) throw e
+        flushTranslating(SQLSTATE_UNIQUE_VIOLATION) {
             log.info("[GradePriceService] 같은 등급과 시작일의 단가가 있음: grade={}, effectiveFrom={}", grade, effectiveFrom)
-            throw BusinessException(StopResult.GRADE_PRICE_DUPLICATED)
+            BusinessException(StopResult.GRADE_PRICE_DUPLICATED)
         }
     }
-
-    private fun isUniqueViolation(error: ExposedSQLException): Boolean =
-        generateSequence<Throwable>(error) { it.cause }.filterIsInstance<SQLException>().any { it.sqlState == UNIQUE_VIOLATION }
 
     /** 시작일이 오늘 이후인 단가의 상태. 같은 등급과 시작일은 하나뿐이라 오늘 시작하는 단가가 적용 중이다 */
     private fun startedState(effectiveFrom: LocalDate, today: LocalDate): GradePriceState =
@@ -154,6 +146,5 @@ class GradePriceService(
     private companion object {
 
         val KST: ZoneId = ZoneId.of("Asia/Seoul")
-        const val UNIQUE_VIOLATION = "23505"
     }
 }
