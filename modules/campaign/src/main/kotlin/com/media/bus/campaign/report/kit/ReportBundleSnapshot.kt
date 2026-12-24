@@ -19,10 +19,10 @@ data class ReportBundleSnapshot(
     val lifepopStopIds: List<String>?,
 )
 
-/** 묶음 안 정류장 하나. 좌표는 DB 칸 그대로(`x_crd`=경도, `y_crd`=위도) */
+/** 묶음 안 정류장 하나. 좌표와 ARS는 DB 칸 그대로(`x_crd`=경도, `y_crd`=위도, ARS가 없으면 null)이고 거절은 변환기가 한다 */
 data class ReportStopSnapshot(
     val stopId: String,
-    val arsNo: String,
+    val arsNo: String?,
     val name: String,
     val xCrd: BigDecimal,
     val yCrd: BigDecimal,
