@@ -1,6 +1,6 @@
 package com.media.bus.iam.auth.guard
 
-import com.media.bus.iam.support.RateLimit
+import com.media.bus.common.ratelimit.RateLimit
 import org.springframework.boot.context.properties.ConfigurationProperties
 import java.time.Duration
 
