@@ -16,7 +16,6 @@ object StopTable : DateBaseTable("stop.stop") {
     val yCrd = decimal("y_crd", 10, Coordinate.SCALE)
     val arsNo = varchar("ars_no", 50).nullable().index("idx_stop_ars_no")
     val stopsType = enumerationByName<StopType>("stops_type", 30)
-    val version = long("version").default(0L)
     val registeredById = javaUUID("registered_by_id").nullable()
     val registeredBySource = enumerationByName<ChangeSource>("registered_by_source", 20)
     val stopSource = enumerationByName<StopSource>("source", 20)

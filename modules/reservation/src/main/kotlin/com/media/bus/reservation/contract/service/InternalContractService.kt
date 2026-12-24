@@ -47,38 +47,6 @@ class InternalContractService(
         return PageResult(items = items, totalCnt = totalCnt, pageRows = size, pageNum = page)
     }
 
-    /** 매니저(memberId) 기준 계약 목록과 상세를 함께 조회한다. */
-    @Transactional(readOnly = true)
-    fun getContractsByMemberId(
-        memberId: UUID,
-        page: Int,
-        size: Int,
-    ): PageResult<AdminContractView> {
-        val contracts = contractRepository.findByMemberIdPaged(memberId, page, size)
-        val totalCnt = contractRepository.countByMemberId(memberId)
-
-        val detailMap = contractDetailRepository
-            .findByContractIds(contracts.map { it.id.value })
-            .associateBy { it.contractId }
-
-        val items = contracts.map { AdminContractView.from(it, detailMap[it.id.value]) }
-        log.debug(
-            "[InternalContractService] 어드민 계약 조회: memberId={}, page={}, size={}, count={}, total={}",
-            memberId,
-            page,
-            size,
-            items.size,
-            totalCnt,
-        )
-
-        return PageResult(
-            items = items,
-            totalCnt = totalCnt,
-            pageRows = size,
-            pageNum = page,
-        )
-    }
-
     @Transactional
     fun updateContractStatus(
         contractId: UUID,
@@ -91,16 +59,7 @@ class InternalContractService(
         val change = ValueChange(before = mapOf("status" to previous.name), after = mapOf("status" to status.name))
         if (previous == status) return change
 
-        if (!previous.canTransitionTo(status)) {
-            throw BusinessException(ContractResult.CONTRACT_INVALID_STATE_TRANSITION)
-        }
-
-        if (status == ContractStatus.CANCELLED) {
-            contract.cancel(OffsetDateTime.now(clock), cancelReason)
-        } else {
-            contract.status = status
-        }
-
+        contract.changeStatus(status, OffsetDateTime.now(clock), cancelReason)
         log.info("[InternalContractService] 계약 상태 변경: contractId={}, fromStatus={}, toStatus={}", contractId, previous, status)
 
         return change
@@ -119,16 +78,7 @@ class InternalContractService(
             ?: throw BusinessException(ContractResult.CONTRACT_DETAIL_NOT_FOUND)
 
         val before = paymentValues(detail)
-
-        if (status == PaymentStatus.PAID) {
-            detail.paidAmount = paidAmount ?: detail.paidAmount ?: detail.totalAmount
-            detail.paidAt = paidAt ?: detail.paidAt ?: OffsetDateTime.now(clock)
-        } else {
-            detail.paidAmount = null
-            detail.paidAt = null
-        }
-
-        detail.paymentStatus = status
+        detail.changePaymentStatus(status, paidAmount, paidAt, OffsetDateTime.now(clock))
         log.info(
             "[InternalContractService] 계약 결제 상태 변경: contractId={}, fromStatus={}, toStatus={}",
             contractId,

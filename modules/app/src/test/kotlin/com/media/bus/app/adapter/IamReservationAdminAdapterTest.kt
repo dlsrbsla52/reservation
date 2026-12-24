@@ -6,6 +6,7 @@ import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.iam.port.dto.reservation.AdminReservationView
 import com.media.bus.iam.port.dto.reservation.AdminValueChange
 import com.media.bus.iam.port.dto.reservation.CompleteToContractRequest
+import com.media.bus.reservation.reservation.dto.request.AdminReservationSearchCondition
 import com.media.bus.reservation.reservation.dto.response.AdminReservationListResponse
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import com.media.bus.reservation.reservation.result.ReservationResult
@@ -48,9 +49,14 @@ class IamReservationAdminAdapterTest {
             desiredContractStartDate = LocalDate.parse("2027-01-01"),
             createdAt = now,
         )
-        every {
-            reservationFacade.searchAdminReservations(ReservationStatus.CONSULTING, assigneeId, stopId, now.minusDays(2), now, -1, 500)
-        } returns PageResult(listOf(row), 101, 100, 0)
+        val condition = AdminReservationSearchCondition(
+            status = ReservationStatus.CONSULTING,
+            assigneeId = assigneeId,
+            stopId = stopId,
+            createdFrom = now.minusDays(2),
+            createdTo = now,
+        )
+        every { reservationFacade.searchAdminReservations(condition, -1, 500) } returns PageResult(listOf(row), 101, 100, 0)
 
         val page = adapter.searchAdminReservations("CONSULTING", assigneeId, stopId, now.minusDays(2), now, -1, 500)
 
@@ -77,7 +83,7 @@ class IamReservationAdminAdapterTest {
         val ex = assertThrows<BusinessException> { adapter.searchAdminReservations("NOT_A_STATUS", null, null, null, null, 0, 20) }
 
         assertThat(ex.result).isEqualTo(CommonResult.VALIDATION_FAIL)
-        verify(exactly = 0) { reservationFacade.searchAdminReservations(any(), any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { reservationFacade.searchAdminReservations(any(), any(), any()) }
     }
 
     @Test

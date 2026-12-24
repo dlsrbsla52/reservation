@@ -3,11 +3,12 @@ package com.media.bus.reservation.reservation.service
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.persistence.SQLSTATE_UNIQUE_VIOLATION
 import com.media.bus.common.persistence.flushTranslating
+import com.media.bus.common.time.seoulNow
 import com.media.bus.common.web.wrapper.PageResult
-import com.media.bus.reservation.booking.lock.BookingLockKey
-import com.media.bus.reservation.booking.lock.BookingLockRepository
+import com.media.bus.common.web.wrapper.PageWindow
 import com.media.bus.reservation.contract.dto.request.CreateContractRequest
 import com.media.bus.reservation.contract.service.ContractService
+import com.media.bus.reservation.reservation.dto.request.AdminReservationSearchCondition
 import com.media.bus.reservation.reservation.dto.request.CompleteToContractRequest
 import com.media.bus.reservation.reservation.dto.request.CreateStopReservationRequest
 import com.media.bus.reservation.reservation.dto.response.MyReservationResponse
@@ -18,17 +19,19 @@ import com.media.bus.reservation.reservation.entity.ReservationEntity
 import com.media.bus.reservation.reservation.entity.enums.BookingChannel
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import com.media.bus.reservation.reservation.hold.HoldProperties
-import com.media.bus.reservation.reservation.hold.SlotRef
 import com.media.bus.reservation.reservation.repository.ReservationConsultationRepository
 import com.media.bus.reservation.reservation.repository.ReservationRepository
 import com.media.bus.reservation.reservation.result.ReservationResult
+import com.media.bus.reservation.slot.BookingLockKey
+import com.media.bus.reservation.slot.BookingLockRepository
+import com.media.bus.reservation.slot.SlotRef
 import com.media.bus.reservation.slot.StopSlot
 import com.media.bus.reservation.support.ValueChange
+import com.media.bus.reservation.support.startOfDayKst
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.OffsetDateTime
-import java.time.ZoneId
 import java.util.*
 
 /** 예약 도메인의 DB 저장/조회를 담당하는 서비스 */
@@ -43,13 +46,6 @@ class ReservationService(
 
     private val log = LoggerFactory.getLogger(javaClass)
 
-    companion object {
-
-        private val KST: ZoneId = ZoneId.of("Asia/Seoul")
-    }
-
-    private fun now(): OffsetDateTime = OffsetDateTime.now(KST)
-
     /** 예약 + 초기 상담(PENDING) row 를 생성하고 광고면을 선점한다. */
     @Transactional
     fun createReservation(
@@ -58,39 +54,26 @@ class ReservationService(
         request: CreateStopReservationRequest,
         slotNo: Short = StopSlot.DEFAULT_NO,
     ): ReservationEntity {
-        val now = now()
+        val now = seoulNow()
 
         if (!reservationRepository.tryLockMember(memberId)) {
             throw BusinessException(ReservationResult.RESERVATION_IN_PROGRESS)
         }
 
-        if (reservationRepository.countHoldingByMember(memberId) >= holdProperties.maxActivePerMember) {
+        if (reservationRepository.countHoldingByMember(memberId, now) >= holdProperties.maxActivePerMember) {
             throw BusinessException(ReservationResult.RESERVATION_LIMIT_EXCEEDED)
         }
 
         bookingLockRepository.lock(BookingLockKey.slot(stopInfo.id, slotNo))
 
-        val desiredStart = request.desiredContractStartDate.atStartOfDay(KST).toOffsetDateTime()
-
-        if (contractService.isSlotOccupiedAt(stopInfo.id, slotNo, desiredStart)) {
+        if (contractService.isSlotOccupiedAt(stopInfo.id, slotNo, request.desiredContractStartDate.startOfDayKst())) {
             throw BusinessException(ReservationResult.STOP_UNDER_CONTRACT)
         }
 
-        reservationRepository.findHolderForUpdate(stopInfo.id, slotNo)?.let { holder ->
-            if (!holder.isHoldExpired(now)) {
-                throw BusinessException(
-                    if (holder.memberId == memberId) ReservationResult.RESERVATION_ALREADY_EXISTS
-                    else ReservationResult.STOP_ALREADY_HELD,
-                )
-            }
-
-            HoldExpiry.expire(holder, now)
-            holder.flush()
-            log.info(
-                "[ReservationService] 만료된 선점 정리: reservationId={}, stopId={}, slotNo={}",
-                holder.id.value,
-                stopInfo.id,
-                slotNo,
+        reservationRepository.findHolderForUpdate(stopInfo.id, slotNo)?.let { HoldExpiry.clearIfExpired(it, now) }?.let { holder ->
+            throw BusinessException(
+                if (holder.memberId == memberId) ReservationResult.RESERVATION_ALREADY_EXISTS
+                else ReservationResult.STOP_ALREADY_HELD,
             )
         }
 
@@ -123,21 +106,13 @@ class ReservationService(
 
     /** 본인 예약 목록 조회 (페이지네이션). */
     @Transactional(readOnly = true)
-    fun getMyReservations(
-        memberId: UUID,
-        page: Int,
-        size: Int,
-    ): PageResult<MyReservationResponse> {
-        val reservations = reservationRepository.findByMemberIdPaged(memberId, page, size)
-        val totalCnt = reservationRepository.countByMemberId(memberId)
-
-        return PageResult(
-            items = reservations.map { MyReservationResponse.of(it) },
-            totalCnt = totalCnt,
-            pageRows = size,
-            pageNum = page,
+    fun getMyReservations(memberId: UUID, window: PageWindow): PageResult<MyReservationResponse> =
+        PageResult(
+            items = reservationRepository.findByMemberIdPaged(memberId, window).map { MyReservationResponse.of(it) },
+            totalCnt = reservationRepository.countByMemberId(memberId),
+            pageRows = window.size,
+            pageNum = window.page,
         )
-    }
 
     /** 본인 예약 단건 상세 조회. */
     @Transactional(readOnly = true)
@@ -162,7 +137,7 @@ class ReservationService(
             throw BusinessException(ReservationResult.RESERVATION_NOT_CANCELLABLE)
         }
 
-        transition(reservation, ReservationStatus.CANCELLED, note = null, now = now())
+        transition(reservation, ReservationStatus.CANCELLED, note = null, now = seoulNow())
         log.info(
             "[ReservationService] 예약 취소 처리: reservationId={}, memberId={}, stopId={}",
             reservation.id.value,
@@ -175,20 +150,13 @@ class ReservationService(
 
     /** 어드민용 전체 예약 목록 검색 및 조건부 필터링 페이징 조회. */
     @Transactional(readOnly = true)
-    fun searchAdminReservations(
-        status: ReservationStatus?,
-        assigneeId: UUID?,
-        stopId: UUID?,
-        createdFrom: OffsetDateTime?,
-        createdTo: OffsetDateTime?,
-        page: Int,
-        size: Int,
-    ): Pair<List<ReservationEntity>, Long> {
-        val list = reservationRepository.searchAdminReservations(status, assigneeId, stopId, createdFrom, createdTo, page, size)
-        val total = reservationRepository.countAdminReservations(status, assigneeId, stopId, createdFrom, createdTo)
-
-        return list to total
-    }
+    fun searchAdminReservations(condition: AdminReservationSearchCondition, window: PageWindow): PageResult<ReservationEntity> =
+        PageResult(
+            items = reservationRepository.searchAdminReservations(condition, window),
+            totalCnt = reservationRepository.countAdminReservations(condition),
+            pageRows = window.size,
+            pageNum = window.page,
+        )
 
     /** 예약 담당 어드민 배정/변경 */
     @Transactional
@@ -196,7 +164,7 @@ class ReservationService(
         val reservation = findMemberReservationForUpdate(reservationId)
 
         val previousAssigneeId = reservation.assigneeId
-        reservation.assigneeId = assigneeId
+        reservation.assignTo(assigneeId)
         log.info(
             "[ReservationService] 예약 담당자 배정 완료: reservationId={}, fromAssigneeId={}, toAssigneeId={}",
             reservationId,
@@ -210,7 +178,7 @@ class ReservationService(
         )
     }
 
-    /** 예약 상태 변경 및 상담 이력(메모) 기록. */
+    /** 예약 상태 변경 및 상담 이력(메모) 기록. 만료는 정리 작업이, 완료는 계약 전환([completeToContract])이 맡으므로 R0006으로 거절한다 */
     @Transactional
     fun updateReservationStatus(
         reservationId: UUID,
@@ -220,11 +188,11 @@ class ReservationService(
         val reservation = findMemberReservationForUpdate(reservationId)
         val fromStatus = reservation.status
 
-        if (targetStatus == ReservationStatus.EXPIRED || !fromStatus.canTransitionTo(targetStatus)) {
+        if (targetStatus in NOT_CHANGED_BY_ADMIN || !fromStatus.canTransitionTo(targetStatus)) {
             throw BusinessException(ReservationResult.RESERVATION_INVALID_STATE_TRANSITION)
         }
 
-        transition(reservation, targetStatus, note, now())
+        transition(reservation, targetStatus, note, seoulNow())
         log.info(
             "[ReservationService] 예약 상태 변경 완료: reservationId={}, fromStatus={}, toStatus={}",
             reservationId,
@@ -257,7 +225,7 @@ class ReservationService(
         }
 
         val fromStatus = reservation.status
-        transition(reservation, ReservationStatus.COMPLETED, request.note, now())
+        transition(reservation, ReservationStatus.COMPLETED, request.note, seoulNow())
         reservation.flush()
 
         val contractRequest = CreateContractRequest(
@@ -295,7 +263,7 @@ class ReservationService(
     /** 선점 만료 일시를 바꾼다(관리자 연장). */
     @Transactional
     fun extendHold(reservationId: UUID, holdExpiresAt: OffsetDateTime): ValueChange {
-        val now = now()
+        val now = seoulNow()
 
         if (!holdExpiresAt.isAfter(now)) {
             throw BusinessException(ReservationResult.RESERVATION_HOLD_INVALID_EXPIRY)
@@ -325,7 +293,7 @@ class ReservationService(
     /** 선점 기간이 지난 예약을 `EXPIRED` 로 종료한다. */
     @Transactional
     fun expireOverdueHolds(): List<SlotRef> {
-        val now = now()
+        val now = seoulNow()
         val overdue = reservationRepository.findExpiredHoldsForUpdate(now, holdProperties.expiryBatchSize)
         overdue.forEach { HoldExpiry.expire(it, now) }
 
@@ -345,6 +313,12 @@ class ReservationService(
         return ReservationDetailResponse.of(reservation, consultationRepository.findAllByReservation(reservation))
     }
 
+    /** 회원 예약이 잡은 광고면. 예약의 광고면은 바뀌지 않으므로 잠그기 전에 읽어도 된다. 파트너 부킹은 없는 예약으로 본다 */
+    @Transactional(readOnly = true)
+    fun getMemberReservationSlot(reservationId: UUID): SlotRef =
+        reservationRepository.findById(reservationId)?.takeIf { it.channel == BookingChannel.MEMBER }?.slot
+            ?: throw BusinessException(ReservationResult.RESERVATION_NOT_FOUND)
+
     /** 관리자 예약 기능이 바꾸는 회원 예약을 잠금 조회한다. 파트너 부킹은 없는 예약으로 본다 */
     private fun findMemberReservationForUpdate(reservationId: UUID): ReservationEntity =
         reservationRepository.findByIdForUpdate(reservationId)?.takeIf { it.channel == BookingChannel.MEMBER }
@@ -359,5 +333,10 @@ class ReservationService(
     ) {
         reservation.changeStatus(target, holdExpiresAt = now.plus(holdProperties.duration), now = now)
         ReservationConsultationEntity.create(reservation, target, note)
+    }
+
+    private companion object {
+
+        val NOT_CHANGED_BY_ADMIN = setOf(ReservationStatus.EXPIRED, ReservationStatus.COMPLETED)
     }
 }

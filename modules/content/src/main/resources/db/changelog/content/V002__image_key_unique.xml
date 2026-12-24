@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog logicalFilePath="db/changelog/content/V002__image_key_unique.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- ========================
+       V002. 이미지 키 유니크
+       - 한 이미지 객체를 두 행이 함께 쓰면 한쪽을 지울 때 다른 쪽 이미지가 깨진다. 동시 요청은 사전 검사로 막지 못해 DB가 막는다
+       - 칸마다 changeSet을 나눈다. 앞 칸이 끝난 뒤 멈춰도 다시 돌리면 남은 칸부터 이어 간다
+       - 중복이 있으면 어느 행이 이미지를 가질지 사람이 정해야 하므로 고치지 않고 멈춘다
+       - 앞선 실패로 남은 INVALID 인덱스를 먼저 지운다
+       ======================== -->
+
+  <!-- V002-1. 포트폴리오 원본 -->
+  <changeSet id="V002-1" author="hig" runInTransaction="false">
+    <preConditions onFail="HALT" onError="HALT"
+                   onFailMessage="content.portfolio.image_key 에 중복된 값이 있어 유니크 인덱스를 만들지 않고 멈춥니다. SELECT image_key, count(*) FROM content.portfolio GROUP BY image_key HAVING count(*) > 1 로 찾아 겹친 행을 모두 새로 올린 이미지로 바꾼 뒤 다시 배포하세요. 관리자 화면에서 한 행만 바꾸거나 지우면 함께 쓰던 이미지 파일이 지워져 남은 행의 이미지가 깨집니다.">
+      <sqlCheck expectedResult="0">
+        SELECT COUNT(*)
+          FROM (SELECT image_key
+                  FROM content.portfolio
+                 GROUP BY image_key
+                HAVING COUNT(*) > 1) d
+      </sqlCheck>
+    </preConditions>
+
+    <comment>한 원본 이미지를 포트폴리오 하나만 쓰게 하는 유니크 인덱스</comment>
+
+    <sql>DROP INDEX CONCURRENTLY IF EXISTS content.uk_portfolio_image_key</sql>
+    <sql>CREATE UNIQUE INDEX CONCURRENTLY uk_portfolio_image_key ON content.portfolio (image_key)</sql>
+
+    <rollback>
+      <sql>DROP INDEX CONCURRENTLY IF EXISTS content.uk_portfolio_image_key</sql>
+    </rollback>
+  </changeSet>
+
+  <!-- V002-2. 포트폴리오 썸네일 -->
+  <changeSet id="V002-2" author="hig" runInTransaction="false">
+    <preConditions onFail="HALT" onError="HALT"
+                   onFailMessage="content.portfolio.thumbnail_key 에 중복된 값이 있어 유니크 인덱스를 만들지 않고 멈춥니다. SELECT thumbnail_key, count(*) FROM content.portfolio GROUP BY thumbnail_key HAVING count(*) > 1 로 찾아 겹친 행을 모두 새로 올린 이미지로 바꾼 뒤 다시 배포하세요. 관리자 화면에서 한 행만 바꾸거나 지우면 함께 쓰던 이미지 파일이 지워져 남은 행의 이미지가 깨집니다.">
+      <sqlCheck expectedResult="0">
+        SELECT COUNT(*)
+          FROM (SELECT thumbnail_key
+                  FROM content.portfolio
+                 GROUP BY thumbnail_key
+                HAVING COUNT(*) > 1) d
+      </sqlCheck>
+    </preConditions>
+
+    <comment>한 썸네일 이미지를 포트폴리오 하나만 쓰게 하는 유니크 인덱스</comment>
+
+    <sql>DROP INDEX CONCURRENTLY IF EXISTS content.uk_portfolio_thumbnail_key</sql>
+    <sql>CREATE UNIQUE INDEX CONCURRENTLY uk_portfolio_thumbnail_key ON content.portfolio (thumbnail_key)</sql>
+
+    <rollback>
+      <sql>DROP INDEX CONCURRENTLY IF EXISTS content.uk_portfolio_thumbnail_key</sql>
+    </rollback>
+  </changeSet>
+
+  <!-- V002-3. 공지사항 이미지 -->
+  <changeSet id="V002-3" author="hig" runInTransaction="false">
+    <preConditions onFail="HALT" onError="HALT"
+                   onFailMessage="content.notice_image.image_key 에 중복된 값이 있어 유니크 인덱스를 만들지 않고 멈춥니다. SELECT image_key, count(*) FROM content.notice_image GROUP BY image_key HAVING count(*) > 1 로 찾아 겹친 공지를 모두 새로 올린 이미지로 바꾼 뒤 다시 배포하세요. 관리자 화면에서 한 공지만 바꾸거나 지우면 함께 쓰던 이미지 파일이 지워져 남은 공지의 이미지가 깨집니다.">
+      <sqlCheck expectedResult="0">
+        SELECT COUNT(*)
+          FROM (SELECT image_key
+                  FROM content.notice_image
+                 GROUP BY image_key
+                HAVING COUNT(*) > 1) d
+      </sqlCheck>
+    </preConditions>
+
+    <comment>한 이미지를 공지사항 하나에 한 번만 쓰게 하는 유니크 인덱스</comment>
+
+    <sql>DROP INDEX CONCURRENTLY IF EXISTS content.uk_notice_image_image_key</sql>
+    <sql>CREATE UNIQUE INDEX CONCURRENTLY uk_notice_image_image_key ON content.notice_image (image_key)</sql>
+
+    <rollback>
+      <sql>DROP INDEX CONCURRENTLY IF EXISTS content.uk_notice_image_image_key</sql>
+    </rollback>
+  </changeSet>
+
+</databaseChangeLog>

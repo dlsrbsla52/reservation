@@ -7,16 +7,19 @@ import com.media.bus.stop.grade.GradeTestDatabase.Companion.arsNo
 import com.media.bus.stop.grade.GradeTestDatabase.Companion.gradeRow
 import com.media.bus.stop.grade.GradeTestDatabase.Companion.standardId
 import com.media.bus.stop.grade.dto.GradePriceView
-import com.media.bus.stop.grade.dto.StopUnitPrice
+import com.media.bus.stop.grade.dto.StopConfirmValue
 import com.media.bus.stop.grade.entity.GradePriceTable
 import com.media.bus.stop.grade.entity.enums.GradePriceState
+import com.media.bus.stop.grade.entity.enums.ManagedStopStatus
 import com.media.bus.stop.grade.entity.enums.SalesGrade
 import com.media.bus.stop.grade.entity.enums.UnitPriceSource
 import com.media.bus.stop.grade.repository.GradePriceRepository
-import com.media.bus.stop.grade.repository.GradeTableRepository
-import com.media.bus.stop.grade.repository.ManagedStopRepository
 import com.media.bus.stop.grade.service.GradePriceService
+import com.media.bus.stop.grade.service.StopConfirmQueryService
+import com.media.bus.stop.region.repository.RegionRepository
+import com.media.bus.stop.region.service.RegionService
 import com.media.bus.stop.repository.StopPriceRepository
+import com.media.bus.stop.repository.StopRepository
 import com.media.bus.stop.result.StopResult
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.jdbc.SchemaUtils
@@ -45,8 +48,14 @@ class GradePriceSpecTest {
 
     private val db = GradeTestDatabase()
     private val utcEvening = Clock.fixed(Instant.parse("2030-03-14T15:30:00Z"), ZoneOffset.UTC)
-    private val service =
-        GradePriceService(GradePriceRepository(), StopPriceRepository(), ManagedStopRepository(), GradeTableRepository(), utcEvening)
+    private val service = GradePriceService(GradePriceRepository(), utcEvening)
+    private val confirmService = StopConfirmQueryService(
+        StopRepository(),
+        StopPriceRepository(),
+        GradePriceRepository(),
+        db.queryService,
+        RegionService(RegionRepository()),
+    )
 
     init {
         db.tx { SchemaUtils.create(StopPriceTable, GradePriceTable) }
@@ -236,18 +245,20 @@ class GradePriceSpecTest {
             savePrice(SalesGrade.SSA, LocalDate.of(2030, 4, 1), "1100000")
 
             val prices = listOf(LocalDate.of(2030, 3, 31), LocalDate.of(2030, 4, 1), LocalDate.of(2030, 4, 2))
-                .map { date -> db.tx { service.findUnitPrices(listOf(stop), date) }.getValue(stop) }
+                .map { date -> confirmValues(listOf(stop), date).getValue(stop) }
 
-            assertThat(prices.map { it.stopId to it.source }).containsOnly(stop to UnitPriceSource.GRADE_PRICE)
-            assertThat(prices.map { it.unitPrice.stripTrailingZeros().toPlainString() }).containsExactly("1000000", "1100000", "1100000")
+            assertThat(prices.map { it.stopId to it.unitPriceSource }).containsOnly(stop to UnitPriceSource.GRADE_PRICE)
+            assertThat(prices.map { it.unitPrice?.stripTrailingZeros()?.toPlainString() }).containsExactly("1000000", "1100000", "1100000")
         }
 
         @Test
-        fun `기준일보다 앞선 단가가 하나도 없는 등급의 정류장은 빠진다`() {
+        fun `기준일보다 앞선 단가가 하나도 없는 등급의 정류장은 단가와 출처가 비어 있다`() {
             val stop = gradedStops().getValue(SSA_STOP)
             savePrice(SalesGrade.SSA, LocalDate.of(2030, 4, 1), "1100000")
 
-            assertThat(db.tx { service.findUnitPrices(listOf(stop), LocalDate.of(2030, 3, 31)) }).isEmpty()
+            val found = confirmValues(listOf(stop), LocalDate.of(2030, 3, 31))
+
+            assertThat(found.mapValues { it.value.unitPrice to it.value.unitPriceSource }).isEqualTo(mapOf(stop to (null to null)))
         }
 
         @Test
@@ -256,11 +267,9 @@ class GradePriceSpecTest {
             savePrice(SalesGrade.SSA, LocalDate.of(2030, 1, 1), "1000000")
             saveStopPrice(stops.getValue(EXCEPTION_STOP), "777000")
 
-            val found = db.tx {
-                service.findUnitPrices(listOf(stops.getValue(SSA_STOP), stops.getValue(EXCEPTION_STOP)), LocalDate.of(2030, 3, 31))
-            }
+            val found = confirmValues(listOf(stops.getValue(SSA_STOP), stops.getValue(EXCEPTION_STOP)), LocalDate.of(2030, 3, 31))
 
-            assertThat(found.mapValues { it.value.source }).containsExactlyInAnyOrderEntriesOf(
+            assertThat(found.mapValues { it.value.unitPriceSource }).containsExactlyInAnyOrderEntriesOf(
                 mapOf(stops.getValue(SSA_STOP) to UnitPriceSource.GRADE_PRICE, stops.getValue(EXCEPTION_STOP) to UnitPriceSource.STOP_PRICE),
             )
             assertThat(found.getValue(stops.getValue(EXCEPTION_STOP)).unitPrice).isEqualByComparingTo("777000")
@@ -269,7 +278,7 @@ class GradePriceSpecTest {
         }
 
         @Test
-        fun `등급이 없는 정류장과 단가가 없는 등급의 정류장과 없는 정류장은 빠진다`() {
+        fun `등급이 없는 정류장과 단가가 없는 등급의 정류장은 단가가 비고 없는 정류장은 맵에 없다`() {
             val stops = gradedStops()
             savePrice(SalesGrade.SSA, LocalDate.of(2030, 1, 1), "1000000")
             savePrice(SalesGrade.B, LocalDate.of(2030, 1, 1), "500000")
@@ -282,11 +291,42 @@ class GradePriceSpecTest {
                     UUID.randomUUID(),
                 )
 
-            val found: Map<UUID, StopUnitPrice> = db.tx { service.findUnitPrices(asked, LocalDate.of(2030, 3, 31)) }
+            val found = confirmValues(asked, LocalDate.of(2030, 3, 31))
 
-            assertThat(found.keys).containsExactlyInAnyOrder(stops.getValue(SSA_STOP), stops.getValue(B_STOP))
+            assertThat(found.mapValues { it.value.unitPriceSource }).isEqualTo(
+                mapOf(
+                    stops.getValue(SSA_STOP) to UnitPriceSource.GRADE_PRICE,
+                    stops.getValue(A_STOP) to null,
+                    stops.getValue(UNGRADED_STOP) to null,
+                    stops.getValue(B_STOP) to UnitPriceSource.GRADE_PRICE,
+                ),
+            )
+            assertThat(found.filterValues { it.unitPrice != null }.keys)
+                .containsExactlyInAnyOrder(stops.getValue(SSA_STOP), stops.getValue(B_STOP))
             assertThat(found.getValue(stops.getValue(B_STOP)).unitPrice).isEqualByComparingTo("500000")
         }
+
+        @Test
+        fun `같은 정류장을 여러 번 물어도 한 곳으로 센다`() {
+            val stop = gradedStops().getValue(SSA_STOP)
+
+            assertThat(confirmValues(List(201) { stop }, TODAY)).containsOnlyKeys(stop)
+        }
+
+        @Test
+        fun `관리를 멈춘 정류장도 지금 등급과 그 등급의 단가를 준다`() {
+            val stop = gradedStops().getValue(SSA_STOP)
+            savePrice(SalesGrade.SSA, LocalDate.of(2030, 1, 1), "1000000")
+            db.changeManagedStatus(stop, ManagedStopStatus.INACTIVE)
+
+            val found = confirmValues(listOf(stop), TODAY).getValue(stop)
+
+            assertThat(found.grade to found.unitPriceSource).isEqualTo(SalesGrade.SSA to UnitPriceSource.GRADE_PRICE)
+            assertThat(found.unitPrice).isEqualByComparingTo("1000000")
+        }
+
+        private fun confirmValues(stops: List<UUID>, baseDate: LocalDate): Map<UUID, StopConfirmValue> =
+            db.tx { confirmService.findConfirmValues(stops, baseDate) }
 
         /** 줄 번호로 지어낸 정류장 다섯을 저장하고 UNGRADED_STOP을 뺀 넷에 등급을 매긴 등급표를 적용한다. 줄 번호 → 정류장 PK */
         private fun gradedStops(): Map<Int, UUID> {

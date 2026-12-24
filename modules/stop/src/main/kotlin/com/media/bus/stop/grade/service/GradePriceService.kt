@@ -4,36 +4,28 @@ import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.persistence.SQLSTATE_UNIQUE_VIOLATION
 import com.media.bus.common.persistence.flushTranslating
 import com.media.bus.common.result.type.CommonResult
-import com.media.bus.common.validation.InputValidator
-import com.media.bus.stop.grade.dto.GradePriceCreateInput
+import com.media.bus.common.time.SEOUL_ZONE
 import com.media.bus.stop.grade.dto.GradePriceView
-import com.media.bus.stop.grade.dto.StopUnitPrice
 import com.media.bus.stop.grade.entity.GradePriceEntity
 import com.media.bus.stop.grade.entity.enums.GradePriceState
 import com.media.bus.stop.grade.entity.enums.SalesGrade
-import com.media.bus.stop.grade.entity.enums.UnitPriceSource
 import com.media.bus.stop.grade.repository.GradePriceRepository
-import com.media.bus.stop.grade.repository.GradeTableRepository
-import com.media.bus.stop.grade.repository.ManagedStopRepository
-import com.media.bus.stop.repository.StopPriceRepository
+import com.media.bus.stop.grade.repository.effectiveOn
 import com.media.bus.stop.result.StopResult
+import com.media.bus.stop.support.WholeWon
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.LocalDate
-import java.time.ZoneId
 import java.util.*
 
-/** 등급별 월 단가의 등록·목록·삭제와 정류장 단가 조회. 오늘은 시계와 상관없이 한국 날짜다 */
+/** 등급별 월 단가의 등록·목록·삭제. 오늘은 시계와 상관없이 한국 날짜다 */
 @Service
 class GradePriceService(
     private val gradePriceRepository: GradePriceRepository,
-    private val stopPriceRepository: StopPriceRepository,
-    private val managedStopRepository: ManagedStopRepository,
-    private val gradeTableRepository: GradeTableRepository,
-    private val clock: Clock = Clock.system(KST),
+    private val clock: Clock = Clock.system(SEOUL_ZONE),
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -43,11 +35,7 @@ class GradePriceService(
     fun findAll(): List<GradePriceView> {
         val today = today()
         val prices = gradePriceRepository.findAll()
-        val currentIds = prices.filter { it.effectiveFrom <= today }
-            .groupBy { it.grade }
-            .values
-            .map { started -> started.maxBy { it.effectiveFrom }.id.value }
-            .toSet()
+        val currentIds = prices.effectiveOn(today).values.map { it.id.value }.toSet()
 
         return prices.map { price ->
             val state = when {
@@ -60,7 +48,7 @@ class GradePriceService(
         }
     }
 
-    /** 오늘부터 시작하는 단가를 등록한다. 시작일이 어제 이전이거나 금액이 0 이하이거나 원 단위가 아니면 400 00260, 같은 등급과 시작일이 있으면 409 S0028이다 */
+    /** 오늘부터 시작하는 단가를 등록한다. 시작일이 어제 이전이거나 금액이 WholeWon 규칙에 어긋나면 400 00260, 같은 등급과 시작일이 있으면 409 S0028이다 */
     @Transactional
     fun create(
         grade: SalesGrade,
@@ -68,9 +56,8 @@ class GradePriceService(
         monthlyPrice: BigDecimal,
         adminId: UUID,
     ): GradePriceView {
-        InputValidator.validate(GradePriceCreateInput(monthlyPrice))
         val today = today()
-        if (effectiveFrom < today) throw BusinessException(CommonResult.VALIDATION_FAIL)
+        if (!WholeWon.isValid(monthlyPrice) || effectiveFrom < today) throw BusinessException(CommonResult.VALIDATION_FAIL)
 
         val created = GradePriceEntity.create(grade, effectiveFrom, monthlyPrice, adminId)
         flushNew(grade, effectiveFrom)
@@ -93,32 +80,6 @@ class GradePriceService(
         return deleted
     }
 
-    /** 기준일에 정류장마다 적용할 단가. 예외 단가가 먼저이고, 없으면 현재 등급표의 등급에 기준일에 적용되는 등급별 단가다. 둘 다 없으면 맵에 없다 */
-    @Transactional(readOnly = true)
-    fun findUnitPrices(stopIds: Collection<UUID>, baseDate: LocalDate): Map<UUID, StopUnitPrice> {
-        val grades = currentGrades(stopIds)
-        if (grades.isEmpty()) return emptyMap()
-
-        val stopPrices = stopPriceRepository.findUnitPriceMapByStopIds(grades.keys)
-        val gradePrices = gradePriceRepository.findPricesOn(grades.values.toSet(), baseDate)
-
-        return grades.mapNotNull { (stopId, grade) ->
-            stopPrices[stopId]?.let { StopUnitPrice(stopId, it, UnitPriceSource.STOP_PRICE) }
-                ?: gradePrices[grade]?.let { StopUnitPrice(stopId, it, UnitPriceSource.GRADE_PRICE) }
-        }.associateBy { it.stopId }
-    }
-
-    /** 현재 등급표에서 정류장마다 매긴 등급. 관리 대상이 아니거나 등급이 없으면 맵에 없다 */
-    private fun currentGrades(stopIds: Collection<UUID>): Map<UUID, SalesGrade> {
-        if (stopIds.isEmpty()) return emptyMap()
-
-        val currentId = gradeTableRepository.findCurrentId() ?: return emptyMap()
-        val managed = managedStopRepository.findByStopPks(stopIds)
-        val grades = gradeTableRepository.findGradesByManagedStopIds(currentId, managed.values.map { it.id })
-
-        return managed.mapNotNull { (stopPk, record) -> grades[record.id]?.let(SalesGrade::fromName)?.let { stopPk to it } }.toMap()
-    }
-
     /** 다른 요청이 같은 등급과 시작일을 먼저 저장했으면 유니크 위반을 S0028로 바꾼다 */
     private fun flushNew(grade: SalesGrade, effectiveFrom: LocalDate) {
         flushTranslating(SQLSTATE_UNIQUE_VIOLATION) {
@@ -131,7 +92,7 @@ class GradePriceService(
     private fun startedState(effectiveFrom: LocalDate, today: LocalDate): GradePriceState =
         if (effectiveFrom > today) GradePriceState.SCHEDULED else GradePriceState.CURRENT
 
-    private fun today(): LocalDate = LocalDate.ofInstant(clock.instant(), KST)
+    private fun today(): LocalDate = LocalDate.ofInstant(clock.instant(), SEOUL_ZONE)
 
     private fun toView(price: GradePriceEntity, state: GradePriceState) = GradePriceView(
         id = price.id.value,
@@ -142,9 +103,4 @@ class GradePriceService(
         createdBy = price.createdBy,
         createdAt = price.createdAt,
     )
-
-    private companion object {
-
-        val KST: ZoneId = ZoneId.of("Asia/Seoul")
-    }
 }

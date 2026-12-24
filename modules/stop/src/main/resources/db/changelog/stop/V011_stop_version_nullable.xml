@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog logicalFilePath="db/changelog/stop/V011_stop_version_nullable.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- ============================================================
+       V011. 쓰지 않는 stop.version 의 NOT NULL 해제
+       - 코드는 이 칸을 더 이상 읽거나 쓰지 않는다. 칸 삭제는 다음 배포에서 한다
+       - 기본값 0 은 그대로 둔다. 직전 버전 앱이 새 줄을 읽어도 값이 있다
+       ============================================================ -->
+
+  <changeSet id="V011-1" author="bus">
+    <comment>칸을 지우기 전 단계. 직전 버전 앱은 계속 0을 넣고 읽을 수 있다</comment>
+    <dropNotNullConstraint schemaName="stop" tableName="stop" columnName="version" columnDataType="BIGINT"/>
+    <rollback>
+      <addNotNullConstraint schemaName="stop" tableName="stop" columnName="version" columnDataType="BIGINT" defaultNullValue="0"/>
+    </rollback>
+  </changeSet>
+
+</databaseChangeLog>

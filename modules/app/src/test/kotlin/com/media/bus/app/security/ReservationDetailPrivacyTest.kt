@@ -74,7 +74,7 @@ class ReservationDetailPrivacyTest {
                 LocalDate.now().plusDays(30),
                 OffsetDateTime.now().plusDays(7),
             )
-            reservation.assigneeId = assigneeId
+            reservation.assignTo(assigneeId)
             ReservationConsultationEntity.create(reservation, ReservationStatus.CONSULTING, NOTE)
             reservation.id.value
         }

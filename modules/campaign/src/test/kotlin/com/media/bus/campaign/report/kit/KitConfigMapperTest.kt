@@ -127,7 +127,7 @@ class KitConfigMapperTest {
         val swapped = stopA.copy(xCrd = stopA.yCrd, yCrd = stopA.xCrd)
 
         assertThat(rejected(snapshot.copy(stops = listOf(swapped, stopB)))).isEqualTo(CampaignResult.KIT_INVALID_COORDINATE)
-        assertThat(rejected(snapshot.copy(hospitalLatitude = BigDecimal.ZERO))).isEqualTo(CampaignResult.KIT_INVALID_COORDINATE)
+        assertThat(rejected(snapshot.copy(hospitalLatitude = BigDecimal.ZERO))).isEqualTo(CampaignResult.KIT_INVALID_HOSPITAL_COORDINATE)
     }
 
     @Test

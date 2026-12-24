@@ -8,6 +8,6 @@ object NoticeImageTable : BaseTable("content.notice_image") {
 
     val noticeId = reference("notice_id", NoticeTable, onDelete = ReferenceOption.CASCADE, fkName = "fk_notice_image_notice")
         .index("idx_notice_image_notice_id")
-    val imageKey = varchar("image_key", 200)
+    val imageKey = varchar("image_key", 200).uniqueIndex("uk_notice_image_image_key")
     val sortOrder = integer("sort_order")
 }

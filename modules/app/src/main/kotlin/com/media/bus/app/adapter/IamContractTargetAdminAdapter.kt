@@ -6,10 +6,9 @@ import com.media.bus.iam.port.dto.reservation.ContractTargetChangeInfo
 import com.media.bus.iam.port.dto.reservation.ContractTargetCreateCommand
 import com.media.bus.iam.port.dto.reservation.ContractTargetInfo
 import com.media.bus.iam.port.dto.reservation.ContractTargetUpdateCommand
+import com.media.bus.reservation.contracttarget.dto.ContractTargetProfile
 import com.media.bus.reservation.contracttarget.dto.ContractTargetSearchCondition
 import com.media.bus.reservation.contracttarget.dto.ContractTargetView
-import com.media.bus.reservation.contracttarget.dto.CreateContractTargetCommand
-import com.media.bus.reservation.contracttarget.dto.UpdateContractTargetCommand
 import com.media.bus.reservation.contracttarget.entity.enums.ContractTargetStatus
 import com.media.bus.reservation.contracttarget.service.ContractTargetFacade
 import org.springframework.stereotype.Component
@@ -34,9 +33,13 @@ class IamContractTargetAdminAdapter(
     override fun find(id: UUID): ContractTargetInfo = callProvider { toInfo(contractTargetFacade.find(id)) }
 
     override fun create(adminId: UUID, command: ContractTargetCreateCommand): ContractTargetInfo = callProvider {
-        toInfo(
-            contractTargetFacade.create(adminId, CreateContractTargetCommand(command.name, command.businessNo, command.address, command.memo)),
+        val profile = ContractTargetProfile(
+            name = command.name,
+            businessNo = command.businessNo,
+            address = command.address,
+            memo = command.memo,
         )
+        toInfo(contractTargetFacade.create(adminId, profile))
     }
 
     override fun update(
@@ -44,17 +47,13 @@ class IamContractTargetAdminAdapter(
         id: UUID,
         command: ContractTargetUpdateCommand,
     ): ContractTargetChangeInfo = callProvider {
-        val change = contractTargetFacade.update(
-            adminId,
-            id,
-            UpdateContractTargetCommand(
-                name = command.name,
-                businessNo = command.businessNo,
-                address = command.address,
-                memo = command.memo,
-                status = parseCode(command.status, ContractTargetStatus::fromName),
-            ),
+        val profile = ContractTargetProfile(
+            name = command.name,
+            businessNo = command.businessNo,
+            address = command.address,
+            memo = command.memo,
         )
+        val change = contractTargetFacade.update(adminId, id, profile, parseCode(command.status, ContractTargetStatus::fromName))
         ContractTargetChangeInfo(toInfo(change.target), change.changedFields)
     }
 

@@ -1,5 +1,6 @@
 package com.media.bus.reservation.contract.repository
 
+import com.media.bus.common.persistence.containsPattern
 import com.media.bus.reservation.contract.dto.request.AdminContractSearchCondition
 import com.media.bus.reservation.contract.entity.ContractEntity
 import com.media.bus.reservation.contract.entity.ContractTable
@@ -8,6 +9,7 @@ import org.jetbrains.exposed.v1.core.*
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.springframework.stereotype.Repository
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.time.OffsetDateTime
 import java.util.*
@@ -27,7 +29,7 @@ class ContractRepository {
 
         return ContractTable.selectAll()
             .where { predicate }
-            .orderBy(ContractTable.createdAt to SortOrder.DESC)
+            .orderBy(ContractTable.createdAt to SortOrder.DESC, ContractTable.id to SortOrder.DESC)
             .limit(size)
             .offset(start = page.toLong() * size)
             .map { ContractEntity.wrapRow(it) }
@@ -44,8 +46,7 @@ class ContractRepository {
         condition.stopId?.let { conditions += ContractTable.stopId eq it }
         condition.status?.let { conditions += ContractTable.status eq it }
         condition.keyword?.trim()?.takeIf { it.isNotEmpty() }?.let {
-            val pattern = LikePattern("%", '\\') + LikePattern.ofLiteral(it) + LikePattern("%", '\\')
-            conditions += ContractTable.contractName like pattern
+            conditions += ContractTable.contractName like containsPattern(it)
         }
         condition.contractStartFrom?.let { conditions += ContractTable.contractStartDate greaterEq it }
         condition.contractStartTo?.let { conditions += ContractTable.contractStartDate lessEq it }
@@ -56,7 +57,8 @@ class ContractRepository {
     @Transactional(readOnly = true)
     fun findById(id: UUID): ContractEntity? = ContractEntity.findById(id)
 
-    @Transactional
+    /** 상태나 납부를 바꾸기 전에 계약 행을 잠근다. */
+    @Transactional(propagation = Propagation.MANDATORY)
     fun findByIdForUpdate(id: UUID): ContractEntity? =
         ContractEntity.find { ContractTable.id eq id }.forUpdate().firstOrNull()
 
@@ -69,13 +71,7 @@ class ContractRepository {
         end: OffsetDateTime,
     ): Boolean =
         ContractTable.selectAll()
-            .where {
-                (ContractTable.stopId eq stopId) and
-                    (ContractTable.slotNo eq slotNo) and
-                    (ContractTable.status inList ContractStatus.OCCUPYING) and
-                    (ContractTable.contractStartDate less end) and
-                    (ContractTable.contractEndDate greater start)
-            }
+            .where { (ContractTable.stopId eq stopId) and (ContractTable.slotNo eq slotNo) and occupyingDuring(start, end) }
             .limit(1)
             .any()
 
@@ -86,12 +82,7 @@ class ContractRepository {
         start: OffsetDateTime,
         end: OffsetDateTime,
     ): List<ContractEntity> =
-        ContractEntity.find {
-            (ContractTable.stopId inList stopIds) and
-                (ContractTable.status inList ContractStatus.OCCUPYING) and
-                (ContractTable.contractStartDate less end) and
-                (ContractTable.contractEndDate greater start)
-        }
+        ContractEntity.find { (ContractTable.stopId inList stopIds) and occupyingDuring(start, end) }
             .orderBy(ContractTable.contractStartDate to SortOrder.ASC, ContractTable.id to SortOrder.ASC)
             .toList()
 
@@ -106,7 +97,7 @@ class ContractRepository {
             .where {
                 (ContractTable.stopId eq stopId) and
                     (ContractTable.slotNo eq slotNo) and
-                    (ContractTable.status inList ContractStatus.OCCUPYING) and
+                    occupying() and
                     (ContractTable.contractStartDate lessEq at) and
                     (ContractTable.contractEndDate greater at)
             }
@@ -124,7 +115,7 @@ class ContractRepository {
             .where {
                 (ContractTable.stopId inList stopIds) and
                     (ContractTable.slotNo eq slotNo) and
-                    (ContractTable.status inList ContractStatus.OCCUPYING) and
+                    occupying() and
                     (ContractTable.contractEndDate greater after)
             }
             .withDistinct()
@@ -140,23 +131,10 @@ class ContractRepository {
         end: OffsetDateTime,
     ): Set<UUID> =
         ContractTable.select(ContractTable.stopId)
-            .where {
-                (ContractTable.stopId inList stopIds) and
-                    (ContractTable.slotNo eq slotNo) and
-                    (ContractTable.status inList ContractStatus.OCCUPYING) and
-                    (ContractTable.contractStartDate less end) and
-                    (ContractTable.contractEndDate greater start)
-            }
+            .where { (ContractTable.stopId inList stopIds) and (ContractTable.slotNo eq slotNo) and occupyingDuring(start, end) }
             .withDistinct()
             .map { it[ContractTable.stopId] }
             .toSet()
-
-    /** 본인 소유 계약만 조회. 다른 회원 계약이면 null 을 반환하여 인가 검증에 사용한다. */
-    @Transactional(readOnly = true)
-    fun findByIdAndMemberId(id: UUID, memberId: UUID): ContractEntity? =
-        ContractEntity.find {
-            (ContractTable.id eq id) and (ContractTable.memberId eq memberId)
-        }.firstOrNull()
 
     /** 회원 계약 총 건수. 페이지네이션 메타에 사용한다. */
     @Transactional(readOnly = true)
@@ -171,8 +149,15 @@ class ContractRepository {
         size: Int,
     ): List<ContractEntity> =
         ContractEntity.find { ContractTable.memberId eq memberId }
-            .orderBy(ContractTable.createdAt to SortOrder.DESC)
+            .orderBy(ContractTable.createdAt to SortOrder.DESC, ContractTable.id to SortOrder.DESC)
             .limit(size)
             .offset(start = page.toLong() * size)
             .toList()
+
+    /** 광고면을 차지하는 계약. DB 제외 제약 `ex_contract_slot_period`의 상태 조건과 같다 */
+    private fun occupying(): Op<Boolean> = ContractTable.status inList ContractStatus.OCCUPYING
+
+    /** `[start, end)`와 겹치는 점유 계약. 맞닿은 기간은 겹치지 않는다 */
+    private fun occupyingDuring(start: OffsetDateTime, end: OffsetDateTime): Op<Boolean> =
+        occupying() and (ContractTable.contractStartDate less end) and (ContractTable.contractEndDate greater start)
 }

@@ -4,29 +4,20 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import java.io.File
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 
-/** 서울 공공 API 실제 연결 통합 테스트(네트워크 필요). */
+/** 서울 공공 API 실제 연결 통합 테스트. 환경변수 `SEOUL_API_LIVE_TEST=true`와 `SEOUL_API_KEY`를 줄 때만 돈다 */
+@EnabledIfEnvironmentVariable(named = "SEOUL_API_LIVE_TEST", matches = "true")
 class SeoulBusApiClientTest {
 
     private lateinit var client: SeoulBusApiClient
 
     @BeforeEach
     fun setUp() {
-        val apiKey = resolveApiKey()
-        assumeTrue(!apiKey.isNullOrBlank(), "SEOUL_API_KEY 가 없어 실제 API 연결 테스트를 건너뜁니다.")
-        client = SeoulBusApiClient(SeoulApiProperties(key = checkNotNull(apiKey)))
+        val apiKey = System.getenv("SEOUL_API_KEY")
+        assumeTrue(!apiKey.isNullOrBlank(), "SEOUL_API_KEY 환경변수가 없어 실제 API 연결 테스트를 건너뜁니다.")
+        client = SeoulBusApiClient(SeoulApiProperties(key = apiKey))
     }
-
-    /** 환경변수 우선, 없으면 Gradle 테스트 작업 디렉터리(모듈) 기준 상위의 루트 `.env` 에서 읽는다. */
-    private fun resolveApiKey(): String? =
-        System.getenv("SEOUL_API_KEY")?.takeIf { it.isNotBlank() }
-            ?: listOf(File(".env"), File("../../.env"))
-                .firstOrNull { it.isFile }
-                ?.readLines()
-                ?.firstOrNull { it.startsWith("SEOUL_API_KEY=") }
-                ?.substringAfter("=")
-                ?.trim()
 
     @Test
     fun `fetchTotalCount_실제_API_연결_확인`() {

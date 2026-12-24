@@ -1,11 +1,12 @@
 package com.media.bus.stop.migration
 
-import com.media.bus.stop.dto.external.SeoulBusStopRow
+import com.media.bus.stop.dto.external.PublicApiStop
 import com.media.bus.stop.entity.StopEntity
 import com.media.bus.stop.entity.StopTable
 import com.media.bus.stop.entity.StopUpdateHistoryEntity
 import com.media.bus.stop.entity.enums.ChangeSource
 import com.media.bus.stop.entity.enums.StopSource
+import com.media.bus.stop.entity.enums.StopType
 import liquibase.Liquibase
 import liquibase.database.DatabaseFactory
 import liquibase.database.jvm.JdbcConnection
@@ -16,6 +17,7 @@ import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.jupiter.api.*
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
+import java.math.BigDecimal
 import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.SQLException
@@ -320,12 +322,11 @@ class StopKeyNormalizationPostgresIT {
         migrate(url, FULL)
         val db = Database.connect(url = url, driver = "org.postgresql.Driver", user = user, password = password)
 
-        val stopId = transaction(db) {
-            StopEntity.createFromPublicApi(SeoulBusStopRow("100000001", "정류장 가", "127.0", "37.5", "10001", "중앙차로")).id.value
-        }
+        val before = PublicApiStop("100000001", "정류장 가", BigDecimal("127.0"), BigDecimal("37.5"), "10001", StopType.CENTER_LANE)
+        val stopId = transaction(db) { StopEntity.createFromPublicApi(before).id.value }
         val history = transaction(db) {
             StopEntity.find { StopTable.stopId eq "100000001" }.single()
-                .applyUpdate(SeoulBusStopRow("100000001", "정류장 나", "127.0", "37.5", "10002", "중앙차로"), ChangeSource.SYSTEM)
+                .applyUpdate(before.copy(stopName = "정류장 나", arsNo = "10002"), ChangeSource.SYSTEM)
         }
 
         assertThat(history).isNotNull()

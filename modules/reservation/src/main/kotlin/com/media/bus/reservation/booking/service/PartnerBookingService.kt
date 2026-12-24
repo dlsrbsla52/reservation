@@ -5,7 +5,9 @@ import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.common.persistence.SQLSTATE_UNIQUE_VIOLATION
 import com.media.bus.common.persistence.flushTranslating
 import com.media.bus.common.result.type.CommonResult
+import com.media.bus.common.time.seoulNow
 import com.media.bus.common.web.wrapper.PageResult
+import com.media.bus.common.web.wrapper.PageWindow
 import com.media.bus.reservation.booking.dto.BookingConfirmationView
 import com.media.bus.reservation.booking.dto.BookingContactView
 import com.media.bus.reservation.booking.dto.BookingHistoryView
@@ -16,8 +18,6 @@ import com.media.bus.reservation.booking.dto.SlotState
 import com.media.bus.reservation.booking.entity.ReservationHistoryEntity
 import com.media.bus.reservation.booking.entity.enums.BookingAction
 import com.media.bus.reservation.booking.entity.enums.BookingActorType
-import com.media.bus.reservation.booking.lock.BookingLockKey
-import com.media.bus.reservation.booking.lock.BookingLockRepository
 import com.media.bus.reservation.booking.repository.BookingConfirmGroupRepository
 import com.media.bus.reservation.booking.repository.PartnerBookingRepository
 import com.media.bus.reservation.contract.service.ContractService
@@ -26,18 +26,20 @@ import com.media.bus.reservation.reservation.entity.ReservationEntity
 import com.media.bus.reservation.reservation.entity.enums.BookingChannel
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import com.media.bus.reservation.reservation.hold.HoldProperties
-import com.media.bus.reservation.reservation.hold.SlotRef
 import com.media.bus.reservation.reservation.repository.ReservationRepository
 import com.media.bus.reservation.reservation.result.ReservationResult
 import com.media.bus.reservation.reservation.service.HoldExpiry
 import com.media.bus.reservation.reservation.service.ReservationChange
+import com.media.bus.reservation.slot.BookingLockKey
+import com.media.bus.reservation.slot.BookingLockRepository
+import com.media.bus.reservation.slot.SlotRef
 import com.media.bus.reservation.support.ValueChange
+import com.media.bus.reservation.support.startOfDayKst
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
 import java.time.OffsetDateTime
-import java.time.ZoneId
 import java.util.*
 
 /** 파트너 부킹의 트랜잭션 경계. 함수는 구현하는 쪽이 정하고 테스트는 PartnerBookingFacade로만 한다 */
@@ -62,7 +64,7 @@ class PartnerBookingService(
         slotNo: Short,
         holdDays: Int?,
     ): ReservationEntity {
-        val now = now()
+        val now = seoulNow()
 
         if (!bookingLockRepository.tryLock(BookingLockKey.agency(command.agencyId))) {
             throw BusinessException(ReservationResult.RESERVATION_IN_PROGRESS)
@@ -78,17 +80,11 @@ class PartnerBookingService(
             throw BusinessException(ReservationResult.STOP_UNDER_CONTRACT)
         }
 
-        reservationRepository.findHolderForUpdate(stop.id, slotNo)?.let { holder ->
-            if (!holder.isHoldExpired(now)) {
-                throw BusinessException(
-                    if (holder.isBookedBy(command.agencyId)) ReservationResult.RESERVATION_ALREADY_EXISTS
-                    else ReservationResult.STOP_ALREADY_HELD,
-                )
-            }
-
-            HoldExpiry.expire(holder, now)
-            holder.flush()
-            log.info("[PartnerBookingService] 만료된 선점 정리: reservationId={}, stopId={}", holder.id.value, stop.id)
+        reservationRepository.findHolderForUpdate(stop.id, slotNo)?.let { HoldExpiry.clearIfExpired(it, now) }?.let { holder ->
+            throw BusinessException(
+                if (holder.isBookedBy(command.agencyId)) ReservationResult.RESERVATION_ALREADY_EXISTS
+                else ReservationResult.STOP_ALREADY_HELD,
+            )
         }
 
         val booking = ReservationEntity.create(
@@ -143,7 +139,7 @@ class PartnerBookingService(
         slotNo: Short,
         agencyId: UUID,
     ): ReservationResult? {
-        val holder = partnerBookingRepository.findActiveHolders(listOf(stopId), slotNo, now()).firstOrNull() ?: return null
+        val holder = partnerBookingRepository.findActiveHolders(listOf(stopId), slotNo, seoulNow()).firstOrNull() ?: return null
 
         return if (holder.isBookedBy(agencyId)) ReservationResult.RESERVATION_ALREADY_EXISTS else ReservationResult.STOP_ALREADY_BOOKED
     }
@@ -157,7 +153,7 @@ class PartnerBookingService(
         agencyId: UUID,
         contractMonths: Int?,
     ): Map<UUID, SlotState> {
-        val holders = partnerBookingRepository.findActiveHolders(stopIds, slotNo, now()).associateBy { it.stopId }
+        val holders = partnerBookingRepository.findActiveHolders(stopIds, slotNo, seoulNow()).associateBy { it.stopId }
         val contracted = contractedStops(stopIds, slotNo, startDate, contractMonths)
 
         return stopIds.associateWith { stopId ->
@@ -175,32 +171,24 @@ class PartnerBookingService(
 
     /** 현황판. 정류장 이름은 Facade가 채운다 */
     @Transactional(readOnly = true)
-    fun findBoard(
-        keyword: String?,
-        page: Int,
-        size: Int,
-    ): PageResult<ReservationEntity> {
-        val now = now()
+    fun findBoard(keyword: String?, window: PageWindow): PageResult<ReservationEntity> {
+        val now = seoulNow()
 
         return PageResult(
-            items = partnerBookingRepository.findBoard(keyword, now, page, size),
+            items = partnerBookingRepository.findBoard(keyword, now, window),
             totalCnt = partnerBookingRepository.countBoard(keyword, now),
-            pageRows = size,
-            pageNum = page,
+            pageRows = window.size,
+            pageNum = window.page,
         )
     }
 
     /** 파트너 부킹 목록. 마지막 승인·반려·가부킹 취소·확정 되돌리기의 사유와 확정의 확정 정보를 붙인다 */
     @Transactional(readOnly = true)
-    fun search(
-        filter: PartnerBookingRepository.Filter,
-        page: Int,
-        size: Int,
-    ): PageResult<PartnerBookingView> = PageResult(
-        items = toViews(partnerBookingRepository.search(filter, page, size)),
+    fun search(filter: PartnerBookingRepository.Filter, window: PageWindow): PageResult<PartnerBookingView> = PageResult(
+        items = toViews(partnerBookingRepository.search(filter, window)),
         totalCnt = partnerBookingRepository.count(filter),
-        pageRows = size,
-        pageNum = page,
+        pageRows = window.size,
+        pageNum = window.page,
     )
 
     @Transactional(readOnly = true)
@@ -228,7 +216,7 @@ class PartnerBookingService(
     }
 
     @Transactional(readOnly = true)
-    fun countActive(agencyId: UUID): Long = partnerBookingRepository.countActiveByAgency(agencyId, now())
+    fun countActive(agencyId: UUID): Long = partnerBookingRepository.countActiveByAgency(agencyId, seoulNow())
 
     /** 그 직원이 저장한 가장 최근 부킹의 담당자. 같은 회사의 다른 직원 것은 보지 않는다 */
     @Transactional(readOnly = true)
@@ -250,7 +238,7 @@ class PartnerBookingService(
         reason: String?,
         holdDays: Int?,
     ): ValueChange {
-        val now = now()
+        val now = seoulNow()
         val booking = lockBooking(bookingId)
         val before = statusValues(booking)
 
@@ -283,7 +271,7 @@ class PartnerBookingService(
             BookingAction.CONFIRM_REVERTED,
             BookingActorType.ADMIN,
             adminId,
-            now(),
+            seoulNow(),
             holdExpiresAt = null,
             reason = reason,
         )
@@ -308,7 +296,7 @@ class PartnerBookingService(
             action,
             BookingActorType.ADMIN,
             adminId,
-            now(),
+            seoulNow(),
             holdExpiresAt = booking.holdExpiresAt,
             reason = reason,
         )
@@ -324,7 +312,7 @@ class PartnerBookingService(
         bookingId: UUID,
         holdExpiresAt: OffsetDateTime?,
     ): ValueChange {
-        val now = now()
+        val now = seoulNow()
         val booking = lockBooking(bookingId)
         val previous = booking.holdExpiresAt
 
@@ -352,7 +340,14 @@ class PartnerBookingService(
         val booking = lockBooking(bookingId).takeIf { it.agencyId == agencyId }
             ?: throw BusinessException(ReservationResult.BOOKING_NOT_FOUND)
 
-        PartnerBookingTransition.apply(booking, BookingAction.CANCELLED, BookingActorType.PARTNER, requesterId, now(), booking.holdExpiresAt)
+        PartnerBookingTransition.apply(
+            booking,
+            BookingAction.CANCELLED,
+            BookingActorType.PARTNER,
+            requesterId,
+            seoulNow(),
+            booking.holdExpiresAt,
+        )
         log.info("[PartnerBookingService] 부킹 취소: bookingId={}, agencyId={}, requesterId={}", bookingId, agencyId, requesterId)
 
         return booking.slot
@@ -368,9 +363,14 @@ class PartnerBookingService(
         startDate: LocalDate,
         contractMonths: Int?,
     ): Set<UUID> = if (contractMonths == null) {
-        contractService.findStopsContractedAfter(stopIds, slotNo, startOf(startDate))
+        contractService.findStopsContractedAfter(stopIds, slotNo, startDate.startOfDayKst())
     } else {
-        contractService.findStopsContractedDuring(stopIds, slotNo, startOf(startDate), startOf(startDate.plusMonths(contractMonths.toLong())))
+        contractService.findStopsContractedDuring(
+            stopIds,
+            slotNo,
+            startDate.startOfDayKst(),
+            startDate.plusMonths(contractMonths.toLong()).startOfDayKst(),
+        )
     }
 
     private fun statusValues(booking: ReservationEntity): Map<String, String?> = mapOf(
@@ -425,14 +425,8 @@ class PartnerBookingService(
         )
     }
 
-    private fun now(): OffsetDateTime = OffsetDateTime.now(KST)
-
-    private fun startOf(date: LocalDate): OffsetDateTime = date.atStartOfDay(KST).toOffsetDateTime()
-
     private companion object {
 
         const val HOLD_EXPIRES_AT = "holdExpiresAt"
-
-        val KST: ZoneId = ZoneId.of("Asia/Seoul")
     }
 }

@@ -2,7 +2,7 @@ package com.media.bus.stop.dto.external
 
 import com.fasterxml.jackson.annotation.JsonProperty
 
-/** 서울 열린데이터광장 getBusStopInfo API 전체 응답 래퍼 */
+/** 서울 열린데이터광장 busStopLocationXyInfo API 전체 응답 래퍼 */
 data class SeoulBusStopApiResponse(
     @param:JsonProperty("busStopLocationXyInfo")
     val busStopInfo: Body?,

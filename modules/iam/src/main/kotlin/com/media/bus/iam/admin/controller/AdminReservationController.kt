@@ -83,7 +83,7 @@ class AdminReservationController(
     /** 예약 상태 변경 */
     @Operation(
         summary = "예약 상태 변경",
-        description = "예약의 상태를 변경하고 상담 로그(메모)를 누적 기록합니다.",
+        description = "예약의 상태를 변경하고 상담 로그(메모)를 누적 기록합니다. COMPLETED는 받지 않습니다(R0006). 완료는 계약 전환 API로만 합니다.",
     )
     @PutMapping("/reservations/{reservationId}/status")
     fun updateReservationStatus(

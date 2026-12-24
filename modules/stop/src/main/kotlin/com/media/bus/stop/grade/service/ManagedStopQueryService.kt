@@ -1,19 +1,17 @@
 package com.media.bus.stop.grade.service
 
-import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.stop.grade.dto.BookableStopView
 import com.media.bus.stop.grade.dto.GradeCandidate
 import com.media.bus.stop.grade.dto.ManagedStopInfo
 import com.media.bus.stop.grade.dto.ManagedStopView
-import com.media.bus.stop.grade.entity.enums.ManagedStopStatus
 import com.media.bus.stop.grade.entity.enums.SalesGrade
 import com.media.bus.stop.grade.repository.GradeTableRepository
+import com.media.bus.stop.grade.repository.GradedManagedStop
 import com.media.bus.stop.grade.repository.ManagedStopPage
 import com.media.bus.stop.grade.repository.ManagedStopRepository
-import com.media.bus.stop.region.entity.RegionEntity
-import com.media.bus.stop.region.repository.RegionRepository
-import com.media.bus.stop.result.StopResult
+import com.media.bus.stop.region.service.RegionService
+import com.media.bus.stop.support.StopPaging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.*
@@ -23,7 +21,7 @@ import java.util.*
 class ManagedStopQueryService(
     private val managedStopRepository: ManagedStopRepository,
     private val gradeTableRepository: GradeTableRepository,
-    private val regionRepository: RegionRepository,
+    private val regionService: RegionService,
 ) {
 
     @Transactional(readOnly = true)
@@ -33,9 +31,10 @@ class ManagedStopQueryService(
         page: Int,
         size: Int,
     ): PageResult<ManagedStopView> {
-        requireValidPage(keyword, page, size)
-        val result = managedStopRepository.findPage(gradeTableRepository.findCurrentId(), normalize(keyword), grade?.name, page, size)
-        val regionNames = regionNames(result.items.mapNotNull { it.regionCode })
+        StopPaging.requireValid(keyword, page, size)
+        val currentId = gradeTableRepository.findCurrentId()
+        val result = managedStopRepository.findPage(currentId, StopPaging.normalizeKeyword(keyword), grade?.name, page, size)
+        val regionNames = regionService.findFullNames(result.items.mapNotNull { it.regionCode })
 
         return page(result, page, size).map {
             ManagedStopView(
@@ -57,11 +56,10 @@ class ManagedStopQueryService(
         page: Int,
         size: Int,
     ): PageResult<BookableStopView> {
-        requireValidPage(keyword, page, size)
-        val currentId = gradeTableRepository.findCurrentId() ?: return PageResult(emptyList(), 0L, size, page)
+        StopPaging.requireValid(keyword, page, size)
 
-        return page(managedStopRepository.findBookablePage(currentId, normalize(keyword), page, size), page, size).map {
-            BookableStopView(it.stopPk, it.standardStopId, it.arsNo, it.stopName)
+        return page(managedStopRepository.findBookablePage(StopPaging.normalizeKeyword(keyword), page, size), page, size).map {
+            BookableStopView(it.id, it.stopId, it.arsNo, it.stopName)
         }
     }
 
@@ -70,19 +68,17 @@ class ManagedStopQueryService(
     fun findInfoByIds(ids: Collection<UUID>): Map<UUID, ManagedStopInfo> {
         if (ids.isEmpty()) return emptyMap()
 
+        return findGraded(ids).mapValues { (_, graded) -> ManagedStopInfo(graded.grade, graded.stop.isBookable(graded.grade)) }
+    }
+
+    /** 관리 대상 정류장에 현재 등급표의 등급을 붙인다. 관리 대상이 아닌 정류장은 맵에 없다. 부르는 쪽의 트랜잭션 안에서 쓴다 */
+    fun findGraded(ids: Collection<UUID>): Map<UUID, GradedManagedStop> {
         val managed = managedStopRepository.findByStopPks(ids)
-        val currentId = gradeTableRepository.findCurrentId()
-        val grades = if (currentId == null) {
-            emptyMap()
-        } else {
-            gradeTableRepository.findGradesByManagedStopIds(currentId, managed.values.map { it.id })
-        }
+        val grades = gradeTableRepository.findCurrentId()
+            ?.let { gradeTableRepository.findGradesByManagedStopIds(it, managed.values.map { stop -> stop.id }) }
+            .orEmpty()
 
-        return managed.mapValues { (_, record) ->
-            val grade = grades[record.id]?.let(SalesGrade::fromName)
-
-            ManagedStopInfo(grade = grade, bookable = grade != null && record.status == ManagedStopStatus.ACTIVE)
-        }
+        return managed.mapValues { (_, stop) -> GradedManagedStop(stop, grades[stop.id]?.let(SalesGrade::fromName)) }
     }
 
     /** 정류장 지역에서 상위로 올라간 코드 목록(아래 → 위). 지역이 없으면 맵에 없다 */
@@ -90,10 +86,10 @@ class ManagedStopQueryService(
     fun findRegionChains(ids: Collection<UUID>): Map<UUID, List<String>> {
         if (ids.isEmpty()) return emptyMap()
 
-        val codes = managedStopRepository.findByStopPks(ids).mapNotNull { (pk, record) -> record.regionCode?.let { pk to it } }.toMap()
-        val regions = loadRegions(codes.values.toSet())
+        val codes = regionCodes(ids)
+        val chains = regionService.findChains(codes.values)
 
-        return codes.mapValues { (_, code) -> chain(code, regions).map { it.code } }
+        return codes.mapValues { (_, code) -> chains[code].orEmpty() }
     }
 
     /** 정류장 지역 이름(목록의 regionName과 같은 글자). 지역이 없으면 맵에 없다 */
@@ -101,8 +97,8 @@ class ManagedStopQueryService(
     fun findRegionNames(ids: Collection<UUID>): Map<UUID, String> {
         if (ids.isEmpty()) return emptyMap()
 
-        val codes = managedStopRepository.findByStopPks(ids).mapNotNull { (pk, record) -> record.regionCode?.let { pk to it } }.toMap()
-        val names = regionNames(codes.values)
+        val codes = regionCodes(ids)
+        val names = regionService.findFullNames(codes.values)
 
         return codes.mapNotNull { (pk, code) -> names[code]?.let { pk to it } }.toMap()
     }
@@ -121,51 +117,12 @@ class ManagedStopQueryService(
         }
     }
 
-    private fun requireValidPage(
-        keyword: String?,
-        page: Int,
-        size: Int,
-    ) {
-        if (page < 0 || size !in 1..MAX_PAGE_SIZE || (keyword?.length ?: 0) > MAX_KEYWORD_LENGTH) {
-            throw BusinessException(StopResult.INVALID_PAGE_REQUEST)
-        }
-    }
+    private fun regionCodes(ids: Collection<UUID>): Map<UUID, String> =
+        managedStopRepository.findByStopPks(ids).mapNotNull { (pk, stop) -> stop.regionCode?.let { pk to it } }.toMap()
 
-    private fun page(
-        result: ManagedStopPage,
+    private fun <T> page(
+        result: ManagedStopPage<T>,
         page: Int,
         size: Int,
     ) = PageResult(result.items, result.total, size, page)
-
-    private fun normalize(keyword: String?): String? = keyword?.trim()?.takeIf { it.isNotEmpty() }
-
-    /** 지역 이름을 "경기도 수원시"처럼 상위부터 붙여 코드별로 돌려준다 */
-    private fun regionNames(codes: Collection<String>): Map<String, String> {
-        val regions = loadRegions(codes.toSet())
-
-        return codes.toSet().associateWith { code -> chain(code, regions).reversed().joinToString(" ") { it.name } }
-    }
-
-    private fun chain(code: String, regions: Map<String, RegionEntity>): List<RegionEntity> =
-        generateSequence(regions[code]) { it.parentCode?.let(regions::get) }.toList()
-
-    /** 코드와 그 상위 지역을 한 단계씩 묶음으로 읽는다 */
-    private fun loadRegions(codes: Set<String>): Map<String, RegionEntity> {
-        val loaded = mutableMapOf<String, RegionEntity>()
-        var pending = codes
-
-        while (pending.isNotEmpty()) {
-            val found = regionRepository.findByCodes(pending)
-            found.forEach { loaded[it.code] = it }
-            pending = found.mapNotNull { it.parentCode }.filter { it !in loaded }.toSet()
-        }
-
-        return loaded
-    }
-
-    private companion object {
-
-        const val MAX_PAGE_SIZE = 100
-        const val MAX_KEYWORD_LENGTH = 200
-    }
 }

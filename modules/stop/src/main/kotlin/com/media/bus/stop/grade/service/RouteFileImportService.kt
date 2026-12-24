@@ -62,10 +62,9 @@ class RouteFileImportService(
     private fun check(row: RouteFileStopRow): Checked {
         val stopId = row.stopId?.trim()?.takeIf { StopIdentity.isStandardStopId(it) }
             ?: return Checked.Rejected(RouteFileRejectReason.INVALID_STOP_ID)
-        val rawArsNo = row.arsNo
-        val arsNo = if (rawArsNo ==
-            null
-        ) null else StopIdentity.normalizeGradeArsNo(rawArsNo) ?: return Checked.Rejected(RouteFileRejectReason.INVALID_ARS_NO)
+        val arsNo = row.arsNo?.let(StopIdentity::normalizeGradeArsNo)
+        if (row.arsNo != null && arsNo == null) return Checked.Rejected(RouteFileRejectReason.INVALID_ARS_NO)
+
         val name = row.stopName?.let(StopName::normalize)?.takeIf { it.isNotEmpty() && it.length <= MAX_NAME_LENGTH }
             ?: return Checked.Rejected(RouteFileRejectReason.INVALID_NAME)
         val x = Coordinate.parseOrNullLongitude(row.xCrd)

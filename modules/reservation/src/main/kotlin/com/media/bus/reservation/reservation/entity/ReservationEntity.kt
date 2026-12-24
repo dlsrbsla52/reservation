@@ -4,7 +4,7 @@ import com.media.bus.common.entity.common.DateBaseEntity
 import com.media.bus.common.entity.common.UuidV7
 import com.media.bus.reservation.reservation.entity.enums.BookingChannel
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
-import com.media.bus.reservation.reservation.hold.SlotRef
+import com.media.bus.reservation.slot.SlotRef
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
 import java.time.LocalDate
@@ -60,8 +60,13 @@ class ReservationEntity(
     }
 
     var memberId by ReservationTable.memberId
+        private set
+
     var stopId by ReservationTable.stopId
+        private set
+
     var slotNo by ReservationTable.slotNo
+        private set
 
     var status by ReservationTable.status
         private set
@@ -70,8 +75,13 @@ class ReservationEntity(
         private set
 
     var consultationRequestedAt by ReservationTable.consultationRequestedAt
+        private set
+
     var desiredContractStartDate by ReservationTable.desiredContractStartDate
+        private set
+
     var assigneeId by ReservationTable.assigneeId
+        private set
 
     var channel by ReservationTable.channel
         private set
@@ -128,6 +138,11 @@ class ReservationEntity(
         this.status = target
         this.holdExpiresAt = if (target.holdsSlot) holdExpiresAt else null
         this.updatedAt = now
+    }
+
+    /** 담당 관리자를 정한다. */
+    fun assignTo(assigneeId: UUID) {
+        this.assigneeId = assigneeId
     }
 
     /** 지금 속한 확정 그룹을 바꾼다(확정, 확정 정보 수정). 되돌려도 옛 그룹은 남는다 */

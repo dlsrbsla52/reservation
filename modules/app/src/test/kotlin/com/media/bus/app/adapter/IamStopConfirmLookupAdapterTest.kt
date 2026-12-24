@@ -1,16 +1,13 @@
 package com.media.bus.app.adapter
 
+import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.iam.port.dto.stop.StopConfirmValueInfo
-import com.media.bus.stop.dto.response.BusStopResponse
-import com.media.bus.stop.grade.dto.ManagedStopInfo
-import com.media.bus.stop.grade.dto.StopUnitPrice
+import com.media.bus.stop.grade.dto.StopConfirmValue
 import com.media.bus.stop.grade.entity.enums.SalesGrade
 import com.media.bus.stop.grade.entity.enums.UnitPriceSource
-import com.media.bus.stop.grade.service.GradePriceService
-import com.media.bus.stop.grade.service.ManagedStopQueryService
-import com.media.bus.stop.service.StopService
+import com.media.bus.stop.grade.service.StopConfirmQueryService
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -20,17 +17,14 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.math.BigDecimal
 import java.time.LocalDate
-import java.time.OffsetDateTime
 import java.util.*
 
 /** iam 부킹 확정 → stop 정류장 값 어댑터 계약 테스트 */
 @DisplayName("IamStopConfirmLookupAdapter")
 class IamStopConfirmLookupAdapterTest {
 
-    private val stopService = mockk<StopService>()
-    private val managedStopQueryService = mockk<ManagedStopQueryService>()
-    private val gradePriceService = mockk<GradePriceService>()
-    private val adapter = IamStopConfirmLookupAdapter(stopService, managedStopQueryService, gradePriceService)
+    private val stopConfirmQueryService = mockk<StopConfirmQueryService>()
+    private val adapter = IamStopConfirmLookupAdapter(stopConfirmQueryService)
     private val date = LocalDate.of(2030, 3, 31)
     private val stopPriced = UUID.randomUUID()
     private val gradePriced = UUID.randomUUID()
@@ -38,23 +32,32 @@ class IamStopConfirmLookupAdapterTest {
     private val ids = setOf(stopPriced, gradePriced, unpriced)
 
     @Test
-    fun `정류장 예외 단가가 있으면 STOP이고 없으면 기준일의 등급별 단가 GRADE이며 둘 다 없으면 단가와 출처가 비고 나머지 칸을 옮긴다`() {
-        every { stopService.getBusStopsByIds(ids) } returns listOf(
-            stop(stopPriced, "900000001", "90001", BigDecimal("150000.00")),
-            stop(gradePriced, "900000002", null, null),
-            stop(unpriced, "900000003", "90003", null),
-        )
-        every { managedStopQueryService.findInfoByIds(ids) } returns mapOf(
-            stopPriced to ManagedStopInfo(SalesGrade.SA, true),
-            gradePriced to ManagedStopInfo(SalesGrade.B, true),
-        )
-        every { managedStopQueryService.findRegionNames(ids) } returns mapOf(stopPriced to "더미시 더미구")
-        every { gradePriceService.findUnitPrices(ids, date) } returns mapOf(
-            stopPriced to StopUnitPrice(stopPriced, BigDecimal("999000.00"), UnitPriceSource.STOP_PRICE),
-            gradePriced to StopUnitPrice(gradePriced, BigDecimal("140000.00"), UnitPriceSource.GRADE_PRICE),
+    fun `예외 단가는 STOP이고 등급별 단가는 GRADE이며 둘 다 없으면 단가와 출처가 비고 나머지 칸을 옮긴다`() {
+        every { stopConfirmQueryService.findConfirmValues(ids, date) } returns mapOf(
+            stopPriced to StopConfirmValue(
+                stopId = stopPriced,
+                standardStopId = "900000001",
+                arsNo = "90001",
+                stopName = "더미 정류장 900000001",
+                grade = SalesGrade.SA,
+                regionName = "더미시 더미구",
+                unitPrice = BigDecimal("150000.00"),
+                unitPriceSource = UnitPriceSource.STOP_PRICE,
+            ),
+            gradePriced to StopConfirmValue(
+                stopId = gradePriced,
+                standardStopId = "900000002",
+                arsNo = null,
+                stopName = "더미 정류장 900000002",
+                grade = SalesGrade.B,
+                regionName = null,
+                unitPrice = BigDecimal("140000.00"),
+                unitPriceSource = UnitPriceSource.GRADE_PRICE,
+            ),
+            unpriced to emptyValue(unpriced, "900000003", "90003"),
         )
 
-        val values = adapter.findConfirmValues(listOf(stopPriced, gradePriced, unpriced, stopPriced), date)
+        val values = adapter.findConfirmValues(ids, date)
 
         assertThat(values).isEqualTo(
             mapOf(
@@ -86,48 +89,47 @@ class IamStopConfirmLookupAdapterTest {
     @Test
     fun `stop에 없는 정류장은 맵에 없고 빈 입력이면 제공자를 부르지 않는다`() {
         val known = setOf(stopPriced, unpriced)
-        every { stopService.getBusStopsByIds(known) } returns listOf(stop(stopPriced, "900000001", "90001", null))
-        every { managedStopQueryService.findInfoByIds(known) } returns emptyMap()
-        every { managedStopQueryService.findRegionNames(known) } returns emptyMap()
-        every { gradePriceService.findUnitPrices(known, date) } returns emptyMap()
+        every { stopConfirmQueryService.findConfirmValues(known, date) } returns
+            mapOf(stopPriced to emptyValue(stopPriced, "900000001", "90001"))
 
         val values = adapter.findConfirmValues(known, date)
         val empty = adapter.findConfirmValues(emptyList(), date)
 
         assertThat(values.keys).containsExactly(stopPriced)
         assertThat(empty).isEmpty()
-        verify(exactly = 1) { stopService.getBusStopsByIds(any()) }
+        verify(exactly = 1) { stopConfirmQueryService.findConfirmValues(any(), any()) }
     }
 
     @Test
     fun `제공자의 5xx는 500 00100으로 바뀐다`() {
-        every { stopService.getBusStopsByIds(ids) } throws ServiceException(CommonResult.SERVICE_ERROR)
+        every { stopConfirmQueryService.findConfirmValues(ids, date) } throws ServiceException(CommonResult.SERVICE_ERROR)
 
         val failed = assertThrows<ServiceException> { adapter.findConfirmValues(ids, date) }
 
         assertThat(failed.result).isEqualTo(CommonResult.ERROR)
     }
 
-    private fun stop(
-        id: UUID,
-        stopId: String,
-        arsNo: String?,
-        unitPrice: BigDecimal?,
-    ) = BusStopResponse(
-        id = id,
-        stopId = stopId,
-        stopName = "더미 정류장 $stopId",
-        xCrd = "126.9000000",
-        yCrd = "37.5000000",
-        arsNo = arsNo,
-        stopsType = "MANUAL",
-        createdAt = CREATED_AT,
-        updatedAt = CREATED_AT,
-        unitPrice = unitPrice,
-    )
+    @Test
+    fun `제공자의 4xx는 그대로 넘긴다`() {
+        every { stopConfirmQueryService.findConfirmValues(ids, date) } throws BusinessException(CommonResult.VALIDATION_FAIL)
 
-    private companion object {
+        val failed = assertThrows<BusinessException> { adapter.findConfirmValues(ids, date) }
 
-        val CREATED_AT: OffsetDateTime = OffsetDateTime.parse("2030-03-01T10:00:00+09:00")
+        assertThat(failed.result).isEqualTo(CommonResult.VALIDATION_FAIL)
     }
+
+    private fun emptyValue(
+        id: UUID,
+        standardStopId: String,
+        arsNo: String?,
+    ) = StopConfirmValue(
+        stopId = id,
+        standardStopId = standardStopId,
+        arsNo = arsNo,
+        stopName = "더미 정류장 $standardStopId",
+        grade = null,
+        regionName = null,
+        unitPrice = null,
+        unitPriceSource = null,
+    )
 }

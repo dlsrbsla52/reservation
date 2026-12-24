@@ -2,13 +2,15 @@ package com.media.bus.reservation.reservation.service
 
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.result.type.CommonResult
-import com.media.bus.reservation.booking.lock.BookingLockPreparer
+import com.media.bus.common.web.wrapper.PageResult
+import com.media.bus.common.web.wrapper.PageWindow
 import com.media.bus.reservation.contract.entity.enums.PaymentCycle
 import com.media.bus.reservation.contract.entity.enums.PaymentMethod
+import com.media.bus.reservation.reservation.dto.request.AdminReservationSearchCondition
 import com.media.bus.reservation.reservation.dto.request.CompleteToContractRequest
-import com.media.bus.reservation.reservation.entity.ReservationEntity
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import com.media.bus.reservation.reservation.hold.StopHoldGate
+import com.media.bus.reservation.slot.BookingLockPreparer
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -24,7 +26,7 @@ import java.util.*
 @DisplayName("ReservationFacade 관리자 진입점 입력 검증")
 class ReservationFacadeAdminValidationTest {
 
-    private val stopResolutionService = mockk<StopResolutionService>()
+    private val stopResolutionService = StopResolutionService(mockk())
     private val reservationService = mockk<ReservationService>()
     private val stopHoldGate = mockk<StopHoldGate>(relaxUnitFun = true)
     private val facade =
@@ -48,15 +50,16 @@ class ReservationFacadeAdminValidationTest {
 
     @Test
     fun `예약 검색은 페이지와 크기를 허용 범위로 보정한다`() {
-        every { reservationService.searchAdminReservations(null, null, null, null, null, 0, 100) } returns
-            (emptyList<ReservationEntity>() to 0L)
-        every { stopResolutionService.resolveStops(emptySet()) } returns emptyMap()
+        val condition = AdminReservationSearchCondition()
+        val window = PageWindow(0, 100)
+        every { reservationService.searchAdminReservations(condition, window) } returns
+            PageResult(items = emptyList(), totalCnt = 0, pageRows = 100, pageNum = 0)
 
-        val page = facade.searchAdminReservations(null, null, null, null, null, -3, 500)
+        val page = facade.searchAdminReservations(condition, -3, 500)
 
         assertThat(page.pageNum).isEqualTo(0)
         assertThat(page.pageRows).isEqualTo(100)
-        verify(exactly = 1) { reservationService.searchAdminReservations(null, null, null, null, null, 0, 100) }
+        verify(exactly = 1) { reservationService.searchAdminReservations(condition, window) }
     }
 
     @Test
@@ -79,6 +82,7 @@ class ReservationFacadeAdminValidationTest {
             facade.completeReservationToContract(UUID.randomUUID(), completeRequest(note = "a".repeat(1001)))
         }
 
-        verify(exactly = 0) { reservationService.getReservationDetailForAdmin(any()) }
+        verify(exactly = 0) { reservationService.getMemberReservationSlot(any()) }
+        verify(exactly = 0) { reservationService.completeToContract(any(), any(), any(), any()) }
     }
 }

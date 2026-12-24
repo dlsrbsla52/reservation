@@ -2,7 +2,6 @@ package com.media.bus.reservation.reservation.service
 
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.result.Result
-import com.media.bus.reservation.booking.lock.BookingLockRepository
 import com.media.bus.reservation.contract.service.ContractService
 import com.media.bus.reservation.reservation.dto.request.CreateStopReservationRequest
 import com.media.bus.reservation.reservation.dto.response.StopInfo
@@ -12,10 +11,11 @@ import com.media.bus.reservation.reservation.entity.ReservationEntity
 import com.media.bus.reservation.reservation.entity.ReservationTable
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import com.media.bus.reservation.reservation.hold.HoldProperties
-import com.media.bus.reservation.reservation.hold.SlotRef
 import com.media.bus.reservation.reservation.repository.ReservationConsultationRepository
 import com.media.bus.reservation.reservation.repository.ReservationRepository
 import com.media.bus.reservation.reservation.result.ReservationResult
+import com.media.bus.reservation.slot.BookingLockRepository
+import com.media.bus.reservation.slot.SlotRef
 import com.media.bus.reservation.slot.StopSlot
 import io.mockk.every
 import io.mockk.mockk
@@ -104,7 +104,7 @@ class ReservationServiceTest {
 
     private fun stubCreatable(holding: Long = 0, occupied: Boolean = false) {
         every { reservationRepository.tryLockMember(memberId) } returns true
-        every { reservationRepository.countHoldingByMember(memberId) } returns holding
+        every { reservationRepository.countHoldingByMember(memberId, any()) } returns holding
         every { contractService.isSlotOccupiedAt(stop.id, StopSlot.DEFAULT_NO, any()) } returns occupied
     }
 

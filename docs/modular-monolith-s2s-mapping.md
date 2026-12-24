@@ -22,19 +22,20 @@
 
 "검증 위치"는 예전에 제공자 컨트롤러에서만 하던 검증이 지금 어디서 실행되는지다. "어댑터 할 일"은 3단계에서 어댑터가 직접 해야 하는 변환이다.
 
-### reservation → stop (3)
+### reservation → stop (2)
+
+예전 메서드 3개(`getStopByPk`, `getStopByStopId`, `getStopsByPks`)를 쓰임에 따라 둘로 합쳤다. 신청과 계약은 `findStopsForSale`, 목록과 상세의 이름 표시는 `findStopNames`를 쓴다.
 
 | 포트 메서드 | 제공자 매핑 | 제공자 진입점 | 검증 위치 | 어댑터 할 일 |
 |---|---|---|---|---|
-| `getStopByPk(Set<UUID>)` | `GET /api/v1/internal/stop?pk=` | `StopService.getBusStop(StopSearchCriteria.of(pk, null, null))` | `StopSearchCriteria.of` (stop 공개 함수) | `BusStopResponse` → reservation `StopInfo` |
-| `getStopByStopId(String)` | `GET /api/v1/internal/stop?stopId=` | `StopService.getBusStop(StopSearchCriteria.of(null, stopId, null))` | 같음 | 같음 |
-| `getStopsByPks(Collection<UUID>)` | `POST /api/v1/internal/stop/bulk` | `StopService.getBusStopsByIds` | **1단계 이관**: 빈 목록·200개 초과 → 400/`00260` | 빈 입력은 지금처럼 호출 없이 빈 리스트(이관한 검증이 빈 목록을 거절하므로 필수) |
+| `findStopNames(Collection<UUID>)` | `POST /api/v1/internal/stop/bulk` | `StopService.getBusStopsByIds` | **1단계 이관**: 빈 목록·200개 초과 → 400/`00260` | `BusStopResponse` → reservation `StopName`. 빈 입력은 호출 없이 빈 리스트(이관한 검증이 빈 목록을 거절하므로 필수) |
+| `findStopsForSale(Collection<UUID>)` | 같음 | `StopService.getBusStopsByIds` + `ManagedStopQueryService.findInfoByIds` | 같음 | reservation `StopInfo`(신청 가능 여부, 단가 포함). 빈 입력은 호출 없이 빈 리스트 |
 
 ### reservation → iam (1)
 
 | 포트 메서드 | 제공자 매핑 | 제공자 진입점 | 검증 위치 | 어댑터 할 일 |
 |---|---|---|---|---|
-| `findMemberById(UUID)` | `POST /api/v1/internal/iam/member/id` | `MemberService.findByMemberId(memberId.toString())` | `@NotBlank`는 UUID 타입이라 불필요 | `MemberResponse` → reservation `MemberInfo`. 회원 없음 4xx는 `BusinessException` 그대로 전파 |
+| `requireMember(UUID)` | `POST /api/v1/internal/iam/member/id` | `MemberService.findByMemberId(memberId.toString())` | `@NotBlank`는 UUID 타입이라 불필요 | 있는지만 확인하고 돌려주는 값은 없다. 회원 없음 4xx는 `BusinessException` 그대로 전파 |
 
 ### iam → stop (12)
 

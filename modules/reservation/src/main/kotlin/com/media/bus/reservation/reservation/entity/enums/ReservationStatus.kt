@@ -20,20 +20,8 @@ enum class ReservationStatus(
     val holdsSlot: Boolean
         get() = this == PENDING || this == CONSULTING || this == APPROVED || this == CONFIRMED
 
-    /** 현재 상태에서 `target` 상태로 전이 가능한지 검사한다. */
-    fun canTransitionTo(target: ReservationStatus, channel: BookingChannel = BookingChannel.MEMBER): Boolean = when (channel) {
-        BookingChannel.MEMBER -> canMemberTransitionTo(target)
-        BookingChannel.PARTNER -> canPartnerTransitionTo(target)
-    }
-
-    private fun canPartnerTransitionTo(target: ReservationStatus): Boolean = when (this) {
-        PENDING -> target == APPROVED || target == REJECTED || target == CANCELLED || target == EXPIRED
-        APPROVED -> target == CONFIRMED || target == REJECTED || target == EXPIRED
-        CONFIRMED -> target == APPROVED
-        CONSULTING, COMPLETED, CANCELLED, REJECTED, EXPIRED -> false
-    }
-
-    private fun canMemberTransitionTo(target: ReservationStatus): Boolean = when (this) {
+    /** 회원 예약이 현재 상태에서 `target` 상태로 바뀔 수 있는지. 파트너 부킹의 전이는 `BookingAction`이 정한다 */
+    fun canTransitionTo(target: ReservationStatus): Boolean = when (this) {
         PENDING -> target == CONSULTING || target == CANCELLED || target == REJECTED || target == EXPIRED
         CONSULTING -> target == COMPLETED || target == REJECTED || target == EXPIRED
         APPROVED, CONFIRMED, COMPLETED, CANCELLED, REJECTED, EXPIRED -> false

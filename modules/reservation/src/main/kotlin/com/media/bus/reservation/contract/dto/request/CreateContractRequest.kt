@@ -48,7 +48,7 @@ data class CreateContractRequest(
     @param:Schema(description = "계약 시작일", example = "2026-04-01T00:00:00+09:00")
     val contractStartDate: OffsetDateTime,
 
-    @param:Schema(description = "계약 종료일", example = "2027-03-31T23:59:59+09:00")
+    @param:Schema(description = "계약 종료 일시. 이 시각은 계약 기간에 들어가지 않는다", example = "2027-04-01T00:00:00+09:00")
     val contractEndDate: OffsetDateTime?,
 
     @field:Positive

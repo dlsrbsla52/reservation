@@ -12,6 +12,7 @@ import com.media.bus.content.entity.enums.NoticeSearchType
 import com.media.bus.content.repository.NoticeRepository
 import com.media.bus.content.result.ContentResult
 import com.media.bus.content.storage.ContentStorage
+import com.media.bus.content.support.isDuplicate
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -70,7 +71,11 @@ class NoticeService(
         return try {
             noticeWriter.insert(command, keys).also { log.info("[NoticeService] 공지사항 등록: id={}", it.id) }
         } catch (e: Exception) {
-            command.legacyIdx?.let { noticeWriter.findByLegacyIdx(it) } ?: throw e
+            if (!e.isDuplicate()) throw e
+
+            command.legacyIdx?.let { noticeWriter.findByLegacyIdx(it) }
+                ?.also { log.info("[NoticeService] 먼저 등록된 공지사항을 돌려줌: id={}", it.id) }
+                ?: throw e
         }
     }
 
@@ -79,18 +84,15 @@ class NoticeService(
         InputValidator.validate(command)
         val previous = noticeWriter.currentImageKeys(id)
         val keys = distinctKeys(command)
-        contentImageService.verifyUploaded(ImagePurpose.NOTICE, keys - previous)
+        val added = keys.toSet() - previous
+        contentImageService.verifyUploaded(ImagePurpose.NOTICE, added)
 
-        return noticeWriter.apply(id, command, keys).also { log.info("[NoticeService] 공지사항 수정: id={}", id) }
+        return noticeWriter.update(id, command, keys, verified = added)
+            .also { log.info("[NoticeService] 공지사항 수정: id={}", id) }
     }
 
-    @Transactional
     fun delete(id: UUID) {
-        val entity = find(id)
-        val keys = noticeRepository.findImages(id).map { it.imageKey }
-        noticeRepository.deleteImages(id)
-        entity.delete()
-        storage.deleteAfterCommit(keys)
+        noticeWriter.delete(id)
         log.info("[NoticeService] 공지사항 삭제: id={}", id)
     }
 
@@ -101,13 +103,14 @@ class NoticeService(
         page: Int,
         size: Int,
     ): PageResult<NoticeSummaryView> {
-        val kw = ContentPaging.normalize(page, size, keyword)
+        ContentPaging.requireValidPage(page, size)
+        val kw = ContentPaging.normalizeKeyword(keyword)
         val type = searchType?.takeIf { it.isNotBlank() }
             ?.let { value -> NoticeSearchType.fromName(value) ?: throw BusinessException(ContentResult.INVALID_SEARCH_TYPE) }
             ?: NoticeSearchType.TITLE
 
         return PageResult(
-            items = noticeRepository.findPage(kw, type, visibleOnly, page, size).map(::toSummary),
+            items = noticeRepository.findPage(kw, type, visibleOnly, page, size),
             totalCnt = noticeRepository.count(kw, type, visibleOnly),
             pageRows = size,
             pageNum = page,
@@ -124,16 +127,7 @@ class NoticeService(
     private fun find(id: UUID): NoticeEntity =
         noticeRepository.findById(id) ?: throw BusinessException(ContentResult.NOTICE_NOT_FOUND)
 
-    private fun toSummary(entity: NoticeEntity) = NoticeSummaryView(
-        id = entity.id.value,
-        title = entity.title,
-        pinned = entity.pinned,
-        visible = entity.visible,
-        viewCount = entity.viewCount,
-        publishedAt = entity.publishedAt,
-    )
-
-    private fun toView(entity: NoticeEntity) = entity.toView(noticeRepository.findImages(entity.id.value), storage)
+    private fun toView(entity: NoticeEntity) = noticeRepository.viewOf(entity, storage)
 
     companion object {
 

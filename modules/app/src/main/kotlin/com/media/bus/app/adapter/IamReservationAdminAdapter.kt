@@ -7,6 +7,7 @@ import com.media.bus.iam.port.dto.reservation.AdminReservationView
 import com.media.bus.iam.port.dto.reservation.AdminValueChange
 import com.media.bus.reservation.contract.entity.enums.PaymentCycle
 import com.media.bus.reservation.contract.entity.enums.PaymentMethod
+import com.media.bus.reservation.reservation.dto.request.AdminReservationSearchCondition
 import com.media.bus.reservation.reservation.dto.response.AdminReservationListResponse
 import com.media.bus.reservation.reservation.dto.response.ReservationDetailResponse
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
@@ -33,11 +34,13 @@ class IamReservationAdminAdapter(
         size: Int,
     ): PageResult<AdminReservationView> = callProvider {
         reservationFacade.searchAdminReservations(
-            parseOptionalCode(status, ReservationStatus::fromName),
-            assigneeId,
-            stopId,
-            createdFrom,
-            createdTo,
+            AdminReservationSearchCondition(
+                status = parseOptionalCode(status, ReservationStatus::fromName),
+                assigneeId = assigneeId,
+                stopId = stopId,
+                createdFrom = createdFrom,
+                createdTo = createdTo,
+            ),
             page,
             size,
         ).map(::toAdminReservationView)

@@ -10,6 +10,7 @@ import io.mockk.impl.annotations.InjectMockKs
 import io.mockk.impl.annotations.MockK
 import io.mockk.junit5.MockKExtension
 import io.mockk.mockk
+import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -70,17 +71,17 @@ class StopPriceCommandGuardTest {
     fun `validateExists_등록된_단가_있으면_엔티티_반환`() {
         val stopId = UUID.randomUUID()
         val entity = mockk<StopPriceEntity>()
-        every { stopPriceRepository.findByStopId(stopId) } returns entity
+        every { stopPriceRepository.findByStopIdForUpdate(stopId) } returns entity
 
         val result = stopPriceCommandGuard.validateExists(stopId)
 
-        assertThatCode { result }.doesNotThrowAnyException()
+        assertThat(result).isSameAs(entity)
     }
 
     @Test
     fun `validateExists_등록된_단가_없으면_BusinessException_발생`() {
         val stopId = UUID.randomUUID()
-        every { stopPriceRepository.findByStopId(stopId) } returns null
+        every { stopPriceRepository.findByStopIdForUpdate(stopId) } returns null
 
         assertThatThrownBy { stopPriceCommandGuard.validateExists(stopId) }
             .isInstanceOf(BusinessException::class.java)

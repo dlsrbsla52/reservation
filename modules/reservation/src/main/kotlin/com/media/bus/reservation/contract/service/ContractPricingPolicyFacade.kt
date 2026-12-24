@@ -1,6 +1,7 @@
 package com.media.bus.reservation.contract.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.time.SEOUL_ZONE
 import com.media.bus.reservation.contract.dto.request.CreatePricingPolicyRequest
 import com.media.bus.reservation.contract.dto.response.ContractPricingPolicyView
 import com.media.bus.reservation.contract.pricing.PlanTerms
@@ -9,7 +10,6 @@ import com.media.bus.reservation.contract.result.ContractResult
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.LocalDate
-import java.time.ZoneId
 import java.util.*
 
 /** 관리자 판매 조건 진입점. 입력을 `PricingRule`로 검증하고 오늘 날짜(KST)를 정해 서비스에 넘긴다 */
@@ -51,10 +51,5 @@ class ContractPricingPolicyFacade(
         ).normalized()
     }
 
-    private fun today(): LocalDate = LocalDate.ofInstant(clock.instant(), KST)
-
-    companion object {
-
-        private val KST: ZoneId = ZoneId.of("Asia/Seoul")
-    }
+    private fun today(): LocalDate = LocalDate.ofInstant(clock.instant(), SEOUL_ZONE)
 }

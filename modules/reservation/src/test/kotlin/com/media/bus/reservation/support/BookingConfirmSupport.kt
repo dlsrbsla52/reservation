@@ -7,6 +7,7 @@ import com.media.bus.reservation.booking.dto.ConfirmItemCommand
 import com.media.bus.reservation.booking.dto.ConfirmNotes
 import com.media.bus.reservation.booking.dto.ConfirmOverrideCommand
 import com.media.bus.reservation.booking.dto.ConfirmResult
+import com.media.bus.reservation.booking.dto.ConfirmTerms
 import com.media.bus.reservation.booking.dto.ConfirmUpdateResult
 import com.media.bus.reservation.booking.dto.UpdateConfirmCommand
 import com.media.bus.reservation.booking.entity.BookingConfirmGroupTable
@@ -26,7 +27,7 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.deleteAll
-import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.insertAndGetId
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import java.math.BigDecimal
@@ -126,7 +127,8 @@ fun BookingTestEnv.confirmOf(
     bookingDate: LocalDate = today(),
     paymentType: PaymentPlan = PaymentPlan.MONTHLY,
     items: List<ConfirmItemCommand> = bookingIds.map { itemOf(it) },
-): ConfirmBookingsCommand = ConfirmBookingsCommand(bookingIds.toList(), targetId, bookingDate, start, end, paymentType, items)
+): ConfirmBookingsCommand =
+    ConfirmBookingsCommand(bookingIds.toList(), ConfirmTerms(targetId, bookingDate, start, end, paymentType), items)
 
 /** 확정 정보 수정의 입력. items를 주지 않으면 단가와 지역을 덮지 않는다 */
 fun updateOf(
@@ -137,7 +139,8 @@ fun updateOf(
     bookingDate: LocalDate = today(),
     paymentType: PaymentPlan = PaymentPlan.MONTHLY,
     items: List<ConfirmOverrideCommand> = emptyList(),
-): UpdateConfirmCommand = UpdateConfirmCommand(bookingIds.toList(), targetId, bookingDate, start, end, paymentType, items)
+): UpdateConfirmCommand =
+    UpdateConfirmCommand(bookingIds.toList(), ConfirmTerms(targetId, bookingDate, start, end, paymentType), items)
 
 /** 성공해야 하는 확정. 모두 한 그룹으로 확정하고 그룹 ID를 돌려준다 */
 fun BookingTestEnv.confirmAll(
@@ -296,21 +299,16 @@ fun BookingTestEnv.insertContractRow(
     status: ContractStatus = ContractStatus.ACTIVE,
     memberId: UUID? = null,
     name: String = "테스트 계약",
-): UUID {
-    val contractId = UUID.randomUUID()
-    tx {
-        ContractTable.insert {
-            it[id] = contractId
-            it[stopId] = stop.id
-            it[this.memberId] = memberId
-            it[contractName] = name
-            it[this.status] = status
-            it[contractStartDate] = start
-            it[contractEndDate] = end
-        }
-    }
-
-    return contractId
+): UUID = tx {
+    ContractTable.insertAndGetId {
+        it[id] = UUID.randomUUID()
+        it[stopId] = stop.id
+        it[this.memberId] = memberId
+        it[contractName] = name
+        it[this.status] = status
+        it[contractStartDate] = start
+        it[contractEndDate] = end
+    }.value
 }
 
 /** [block] 앞뒤로 부킹, 이력, 확정 그룹, 확정 줄이 그대로인지 확인하고 결과를 돌려준다 */

@@ -64,9 +64,9 @@ class StopBookablePortSpecTest {
         val ids = saveAll()
         val expected = mapOf(ids[0] to true, ids[1] to false, ids[2] to false, ids[3] to false)
 
-        assertThat(stopLookupPort.getStopsByPks(ids).associate { it.id to it.bookable }).containsExactlyInAnyOrderEntriesOf(expected)
-        assertThat(stopLookupPort.getStopByPk(ids.toSet()).associate { it.id to it.bookable }).containsExactlyInAnyOrderEntriesOf(expected)
-        assertThat(ids.associateWith { stopLookupPort.getStopByPk(setOf(it)).single().bookable }).containsExactlyInAnyOrderEntriesOf(expected)
+        assertThat(stopLookupPort.findStopsForSale(ids).associate { it.id to it.bookable }).containsExactlyInAnyOrderEntriesOf(expected)
+        assertThat(ids.associateWith { stopLookupPort.findStopsForSale(listOf(it)).single().bookable })
+            .containsExactlyInAnyOrderEntriesOf(expected)
     }
 
     @Test
@@ -78,8 +78,7 @@ class StopBookablePortSpecTest {
             id
         }
 
-        assertThat(stopLookupPort.getStopsByPks(listOf(id)).map { it.bookable }).containsExactly(false)
-        assertThat(stopLookupPort.getStopByPk(setOf(id)).map { it.bookable }).containsExactly(false)
+        assertThat(stopLookupPort.findStopsForSale(listOf(id)).map { it.bookable }).containsExactly(false)
     }
 
     @Test
@@ -87,8 +86,19 @@ class StopBookablePortSpecTest {
         val ids = saveAll()
 
         val expected = mapOf(ids[0] to graded.arsNo, ids[1] to ungraded.arsNo, ids[2] to stopped.arsNo, ids[3] to null)
-        assertThat(stopLookupPort.getStopsByPks(ids).associate { it.id to it.arsNo }).containsExactlyInAnyOrderEntriesOf(expected)
-        assertThat(stopLookupPort.getStopByPk(ids.toSet()).associate { it.id to it.arsNo }).containsExactlyInAnyOrderEntriesOf(expected)
+        assertThat(stopLookupPort.findStopsForSale(ids).associate { it.id to it.arsNo }).containsExactlyInAnyOrderEntriesOf(expected)
+        assertThat(stopLookupPort.findStopNames(ids).associate { it.id to it.arsNo }).containsExactlyInAnyOrderEntriesOf(expected)
+    }
+
+    @Test
+    fun `화면용 조회는 번호와 이름을 주고 없는 정류장은 빼며 빈 입력이면 비어 있다`() {
+        val id = saveAll().first()
+
+        val names = stopLookupPort.findStopNames(listOf(id, UUID.randomUUID()))
+
+        assertThat(names.map { it.id to it.stopName }).containsExactly(id to graded.name)
+        assertThat(stopLookupPort.findStopNames(emptyList())).isEmpty()
+        assertThat(stopLookupPort.findStopsForSale(emptyList())).isEmpty()
     }
 
     @Test

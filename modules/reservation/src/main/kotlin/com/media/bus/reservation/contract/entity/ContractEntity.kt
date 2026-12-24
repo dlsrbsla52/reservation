@@ -2,9 +2,11 @@ package com.media.bus.reservation.contract.entity
 
 import com.media.bus.common.entity.common.DateBaseEntity
 import com.media.bus.common.entity.common.UuidV7
+import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.reservation.contract.dto.request.CreateContractRequest
 import com.media.bus.reservation.contract.entity.enums.ContractOrigin
 import com.media.bus.reservation.contract.entity.enums.ContractStatus
+import com.media.bus.reservation.contract.result.ContractResult
 import com.media.bus.reservation.reservation.dto.response.StopInfo
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
@@ -35,6 +37,7 @@ class ContractEntity(
                 autoRenewal = false
                 contractStartDate = request.contractStartDate
                 contractEndDate = endDate
+                note = request.note
             }
 
         /** 기존 판매분 계약. 회원과 담당자 없이 바로 ACTIVE로 만든다 */
@@ -60,37 +63,65 @@ class ContractEntity(
     }
 
     var stopId by ContractTable.stopId
+        private set
 
     var slotNo by ContractTable.slotNo
+        private set
 
     var previousContractId by ContractTable.previousContractId
+        private set
 
     var memberId by ContractTable.memberId
+        private set
 
     var managerId by ContractTable.managerId
+        private set
 
     var contractName by ContractTable.contractName
+        private set
 
     var status by ContractTable.status
+        private set
 
     var autoRenewal by ContractTable.autoRenewal
+        private set
 
     var contractStartDate by ContractTable.contractStartDate
+        private set
 
     var contractEndDate by ContractTable.contractEndDate
+        private set
 
     var renewalNotifiedAt by ContractTable.renewalNotifiedAt
+        private set
 
     var cancelledAt by ContractTable.cancelledAt
+        private set
 
     var cancelReason by ContractTable.cancelReason
+        private set
 
     var origin by ContractTable.origin
+        private set
 
-    /** 계약을 취소 상태로 변경하는 도메인 행위 메서드. */
-    fun cancel(cancelledAt: OffsetDateTime, reason: String? = null) {
-        this.status = ContractStatus.CANCELLED
-        this.cancelledAt = cancelledAt
-        this.cancelReason = reason
+    var note by ContractTable.note
+        private set
+
+    /** 상태를 바꾼다. 바꿀 수 없는 상태면 C0010이고, 취소로 바꿀 때만 취소 일시와 사유를 남긴다 */
+    fun changeStatus(
+        target: ContractStatus,
+        now: OffsetDateTime,
+        cancelReason: String?,
+    ) {
+        if (!status.canTransitionTo(target)) {
+            throw BusinessException(ContractResult.CONTRACT_INVALID_STATE_TRANSITION)
+        }
+
+        this.status = target
+
+        if (target == ContractStatus.CANCELLED) {
+            this.cancelledAt = now
+            this.cancelReason = cancelReason
+        }
     }
 }
