@@ -5,6 +5,7 @@ import com.media.bus.common.result.type.CommonResult
 import com.media.bus.stop.dto.request.SimpleStopCreateRequest
 import com.media.bus.stop.entity.StopEntity
 import com.media.bus.stop.entity.enums.StopType
+import com.media.bus.stop.grade.GradeTestDatabase
 import com.media.bus.stop.guard.StopCommandGuard
 import com.media.bus.stop.guard.StopPriceCommandGuard
 import com.media.bus.stop.repository.StopPriceRepository
@@ -90,13 +91,14 @@ class StopEntryValidationTest {
     fun `단건 등록의 arsNo 가 비었거나 공백뿐이면 null 로 등록하고 앞뒤 공백은 빼서 등록한다`() {
         val expected = mapOf(null to null, "" to null, "   " to null, "11833" to "11833", " 11833 " to "11833")
         val saved = slot<SimpleStopCreateRequest>()
+        val db = GradeTestDatabase()
         justRun { stopCommandGuard.validateNotDuplicate("100000012") }
 
         mockkObject(StopEntity.Companion) {
             every { StopEntity.createFromRequest(capture(saved), any()) } returns mockk()
 
             expected.forEach { (input, stored) ->
-                stopService.createOneStop(UUID.randomUUID(), createRequest(arsNo = input))
+                db.tx { stopService.createOneStop(UUID.randomUUID(), createRequest(arsNo = input)) }
 
                 assertThat(saved.captured.arsNo).describedAs("입력 [%s]", input).isEqualTo(stored)
             }

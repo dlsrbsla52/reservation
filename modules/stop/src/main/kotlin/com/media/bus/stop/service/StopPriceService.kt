@@ -1,6 +1,8 @@
 package com.media.bus.stop.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.persistence.SQLSTATE_UNIQUE_VIOLATION
+import com.media.bus.common.persistence.flushTranslating
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.stop.dto.response.StopPriceResponse
 import com.media.bus.stop.entity.StopPriceEntity
@@ -8,6 +10,8 @@ import com.media.bus.stop.entity.StopPriceHistoryEntity
 import com.media.bus.stop.entity.enums.StopPriceChangeType
 import com.media.bus.stop.guard.StopPriceCommandGuard
 import com.media.bus.stop.repository.StopPriceRepository
+import com.media.bus.stop.result.StopResult
+import com.media.bus.stop.support.WholeWon
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -39,6 +43,7 @@ class StopPriceService(
         stopPriceCommandGuard.validateNotDuplicate(stopId)
 
         val entity = StopPriceEntity.create(stopId, unitPrice, registeredById)
+        flushTranslating(SQLSTATE_UNIQUE_VIOLATION) { BusinessException(StopResult.STOP_PRICE_ALREADY_EXISTS) }
         StopPriceHistoryEntity.create(stopId, null, unitPrice, StopPriceChangeType.CREATE, registeredById)
         log.info("[StopPriceService] 정류소 단가 등록: stopId={}, registeredById={}", stopId, registeredById)
 
@@ -74,8 +79,8 @@ class StopPriceService(
         log.info("[StopPriceService] 정류소 단가 삭제: stopId={}, changedById={}", stopId, changedById)
     }
 
-    /** 단가는 0보다 큰 정수 원이어야 한다. 소수 자리의 0(1200000.00)은 된다. */
+    /** 금액 규칙([WholeWon])에 맞지 않는 단가를 400으로 거절한다. */
     private fun requireWholeWon(unitPrice: BigDecimal) {
-        if (unitPrice.signum() <= 0 || unitPrice.stripTrailingZeros().scale() > 0) throw BusinessException(CommonResult.VALIDATION_FAIL)
+        if (!WholeWon.isValid(unitPrice)) throw BusinessException(CommonResult.VALIDATION_FAIL)
     }
 }

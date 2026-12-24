@@ -6,6 +6,7 @@ import com.media.bus.stop.dto.request.StopSearchCriteria
 import com.media.bus.stop.entity.StopEntity
 import com.media.bus.stop.entity.StopTable
 import com.media.bus.stop.entity.enums.StopType
+import com.media.bus.stop.grade.GradeTestDatabase
 import com.media.bus.stop.guard.StopCommandGuard
 import com.media.bus.stop.repository.StopPriceRepository
 import com.media.bus.stop.repository.StopRepository
@@ -40,34 +41,26 @@ class StopServiceTest {
     lateinit var stopService: StopService
 
     @Test
-    fun `createOneStop_Guard_호출_후_엔티티_생성_확인`() {
+    fun `수기 등록은 중복 검사를 먼저 하고 받은 값으로 엔티티를 만든다`() {
         val memberId = UUID.randomUUID()
-        val request = SimpleStopCreateRequest("100000123", "테스트정류소", "127.0", "37.0", "10123", StopType.CENTER_LANE)
+        val requests = listOf(
+            SimpleStopCreateRequest("100000123", "테스트정류소", "127.0", "37.0", "10123", StopType.CENTER_LANE),
+            SimpleStopCreateRequest("100000999", "마스터정류소", "128.0", "36.0", null, StopType.VILLAGE_BUS),
+        )
+        val db = GradeTestDatabase()
 
-        justRun { stopCommandGuard.validateNotDuplicate("100000123") }
+        justRun { stopCommandGuard.validateNotDuplicate(any()) }
         mockkObject(StopEntity.Companion) {
-            every { StopEntity.createFromRequest(request, memberId) } returns mockk()
+            every { StopEntity.createFromRequest(any(), memberId) } returns mockk()
 
-            stopService.createOneStop(memberId, request)
+            requests.forEach { request -> db.tx { stopService.createOneStop(memberId, request) } }
 
-            verify { stopCommandGuard.validateNotDuplicate("100000123") }
-            verify { StopEntity.createFromRequest(request, memberId) }
-        }
-    }
-
-    @Test
-    fun `createOneStop_Guard와_Repository_호출_순서_확인`() {
-        val memberId = UUID.randomUUID()
-        val request = SimpleStopCreateRequest("100000999", "마스터정류소", "128.0", "36.0", null, StopType.VILLAGE_BUS)
-
-        justRun { stopCommandGuard.validateNotDuplicate("100000999") }
-        mockkObject(StopEntity.Companion) {
-            every { StopEntity.createFromRequest(request, memberId) } returns mockk()
-
-            stopService.createOneStop(memberId, request)
-
-            verify { stopCommandGuard.validateNotDuplicate("100000999") }
-            verify { StopEntity.createFromRequest(request, memberId) }
+            requests.forEach { request ->
+                verifyOrder {
+                    stopCommandGuard.validateNotDuplicate(request.stopId)
+                    StopEntity.createFromRequest(request, memberId)
+                }
+            }
         }
     }
 
@@ -128,7 +121,8 @@ class StopServiceTest {
         every { stopPriceRepository.findUnitPriceMapByStopIds(listOf(pk)) } returns
             mapOf(pk to BigDecimal("2000.00"))
 
-        val result = stopService.getBusStop(StopSearchCriteria.of(pk = null, stopId = "110000669", arsNo = null, stopName = null))
+        val criteria = checkNotNull(StopSearchCriteria.of(pk = null, stopId = "110000669", arsNo = null, stopName = null))
+        val result = stopService.getBusStop(criteria)
 
         assertThat(result).hasSize(1)
         assertThat(result[0].unitPrice).isEqualByComparingTo(BigDecimal("2000.00"))
@@ -141,7 +135,8 @@ class StopServiceTest {
         every { stopRepository.findByArsNo("10195") } returns listOf(seoul, gyeonggi)
         every { stopPriceRepository.findUnitPriceMapByStopIds(any()) } returns emptyMap()
 
-        val result = stopService.getBusStop(StopSearchCriteria.of(pk = null, stopId = null, arsNo = "10195", stopName = null))
+        val criteria = checkNotNull(StopSearchCriteria.of(pk = null, stopId = null, arsNo = "10195", stopName = null))
+        val result = stopService.getBusStop(criteria)
 
         assertThat(result.map { it.stopId }).containsExactly("109000110", "209000202")
         assertThat(result.map { it.arsNo }).containsOnly("10195")
@@ -159,6 +154,11 @@ class StopServiceTest {
         assertThat(
             StopSearchCriteria.of(pk = null, stopId = null, arsNo = null, stopName = "중계역"),
         ).isEqualTo(StopSearchCriteria.ByStopName("중계역"))
+    }
+
+    @Test
+    fun `검색 기준 값이 모두 없으면 null이다`() {
+        assertThat(StopSearchCriteria.of(pk = null, stopId = null, arsNo = null, stopName = null)).isNull()
     }
 
     @Test
