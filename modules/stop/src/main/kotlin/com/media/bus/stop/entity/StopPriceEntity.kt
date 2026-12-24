@@ -2,11 +2,10 @@ package com.media.bus.stop.entity
 
 import com.media.bus.common.entity.common.DateBaseEntity
 import com.media.bus.common.entity.common.UuidV7
+import com.media.bus.common.time.seoulNow
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
 import java.math.BigDecimal
-import java.time.OffsetDateTime
-import java.time.ZoneId
 import java.util.*
 
 class StopPriceEntity(
@@ -35,6 +34,6 @@ class StopPriceEntity(
     /** 단가를 변경하고 수정일시를 갱신한다. */
     fun updatePrice(newPrice: BigDecimal) {
         unitPrice = newPrice
-        updatedAt = OffsetDateTime.now(ZoneId.of("Asia/Seoul"))
+        updatedAt = seoulNow()
     }
 }

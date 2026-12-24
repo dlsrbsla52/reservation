@@ -28,8 +28,8 @@ class StopPriceCommandGuard(
         }
     }
 
-    /** 수정/삭제 대상 단가가 존재하는지 검증하고 엔티티를 반환한다. */
+    /** 수정/삭제 대상 단가가 존재하는지 검증하고, 행을 잠근 뒤 읽은 엔티티를 반환한다. */
     fun validateExists(stopId: UUID): StopPriceEntity =
-        stopPriceRepository.findByStopId(stopId)
+        stopPriceRepository.findByStopIdForUpdate(stopId)
             ?: throw BusinessException(StopResult.STOP_PRICE_NOT_FOUND)
 }

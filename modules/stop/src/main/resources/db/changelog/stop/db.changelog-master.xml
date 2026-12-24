@@ -47,4 +47,7 @@
   <!-- V010: 등급별 월 단가(grade_price) -->
   <include file="/db/changelog/stop/V010_grade_price.xml"/>
 
+  <!-- V011: 쓰지 않는 stop.version 의 NOT NULL 해제(칸 삭제는 다음 배포) -->
+  <include file="/db/changelog/stop/V011_stop_version_nullable.xml"/>
+
 </databaseChangeLog>

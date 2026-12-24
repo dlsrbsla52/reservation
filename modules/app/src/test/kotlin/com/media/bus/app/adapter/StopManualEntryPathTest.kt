@@ -16,6 +16,10 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.slot
 import org.assertj.core.api.Assertions.assertThat
+import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import java.util.*
@@ -24,9 +28,15 @@ import java.util.*
 @DisplayName("정류소 수기 등록 경로 일치")
 class StopManualEntryPathTest {
 
+    private val database = Database.connect("jdbc:h2:mem:stop_manual_entry_path;MODE=PostgreSQL", driver = "org.h2.Driver")
     private val stopCommandGuard = mockk<StopCommandGuard>().also { justRun { it.validateNotDuplicate(any()) } }
     private val stopService = StopService(mockk(), mockk(), stopCommandGuard)
     private val facade = AdminStopPriceFacade(IamStopAdminAdapter(stopService, mockk(), mockk(), mockk(), mockk(), mockk()))
+
+    @AfterEach
+    fun unregisterDatabase() {
+        TransactionManager.closeAndUnregister(database)
+    }
 
     @Test
     fun `arsNo 는 두 경로 모두 비었거나 공백뿐이면 null 로 앞뒤 공백은 빼서 저장하고 형식이 다르면 S0019 다`() {
@@ -75,7 +85,7 @@ class StopManualEntryPathTest {
     private fun outcome(saved: CapturingSlot<SimpleStopCreateRequest>, call: () -> Unit): String {
         saved.clear()
 
-        return runCatching(call).fold(
+        return runCatching { transaction(database) { call() } }.fold(
             onSuccess = { "saved:${saved.captured.arsNo}" },
             onFailure = { ex -> (ex as? BusinessException)?.result?.code ?: throw ex },
         )

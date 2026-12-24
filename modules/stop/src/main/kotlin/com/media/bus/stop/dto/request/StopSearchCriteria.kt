@@ -47,18 +47,18 @@ sealed interface StopSearchCriteria {
 
     companion object {
 
-        /** query param 네 값으로부터 검색 기준을 생성한다. pk → stopId → arsNo → stopName 순으로 먼저 있는 값을 쓴다. */
+        /** query param 네 값으로부터 검색 기준을 생성한다. pk → stopId → arsNo → stopName 순으로 먼저 있는 값을 쓰고, 모두 없으면 null이다. */
         fun of(
             pk: Set<UUID>?,
             stopId: String?,
             arsNo: String?,
             stopName: String?,
-        ): StopSearchCriteria = when {
+        ): StopSearchCriteria? = when {
             pk != null -> ByPk(pk)
             stopId != null -> ByStopId(stopId)
             arsNo != null -> ByArsNo(arsNo)
             stopName != null -> ByStopName(stopName)
-            else -> throw BusinessException(StopResult.SEARCH_KEY_REQUIRED)
+            else -> null
         }
     }
 }

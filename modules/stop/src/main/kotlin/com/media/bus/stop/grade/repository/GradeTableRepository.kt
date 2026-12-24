@@ -1,27 +1,30 @@
 package com.media.bus.stop.grade.repository
 
 import com.media.bus.common.entity.common.UuidV7
+import com.media.bus.common.time.SEOUL_ZONE
 import com.media.bus.stop.grade.dto.GradeTableView
 import com.media.bus.stop.grade.entity.GradeTableTable
 import com.media.bus.stop.grade.entity.StopGradeTable
 import com.media.bus.stop.grade.entity.enums.GradeTableStatus
+import com.media.bus.stop.repository.LOOKUP_CHUNK
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.count
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.statements.BatchUpdateStatement
 import org.jetbrains.exposed.v1.jdbc.batchInsert
-import org.jetbrains.exposed.v1.jdbc.batchUpsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.statements.toExecutable
+import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
 import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Repository
 import java.time.LocalDate
 import java.time.OffsetDateTime
-import java.time.ZoneId
 import java.util.*
 
 /** 등급표와 등급표 줄 저장소 */
@@ -35,7 +38,7 @@ class GradeTableRepository {
         memo: String?,
         adminId: UUID,
     ): GradeTableView {
-        val now = OffsetDateTime.now(SEOUL)
+        val now = OffsetDateTime.now(SEOUL_ZONE)
         val id = UuidV7.generate()
         GradeTableTable.insert {
             it[GradeTableTable.id] = id
@@ -50,6 +53,14 @@ class GradeTableRepository {
 
         return GradeTableView(id, baseDate, GradeTableStatus.DRAFT, declaredCount, 0, memo, now, null)
     }
+
+    /** 등급표 행을 잠그고 상태만 읽는다. 없으면 null이다 */
+    fun lockStatus(id: UUID): GradeTableStatus? =
+        GradeTableTable.select(GradeTableTable.status)
+            .where { GradeTableTable.id eq id }
+            .forUpdate()
+            .map { it[GradeTableTable.status] }
+            .firstOrNull()
 
     /** 등급표를 찾는다. lock이면 행을 잠가 적용·삭제·줄 올리기가 겹치지 않게 한다 */
     fun findView(id: UUID, lock: Boolean = false): GradeTableView? {
@@ -87,12 +98,12 @@ class GradeTableRepository {
     fun retireCurrent() {
         GradeTableTable.update({ GradeTableTable.status eq GradeTableStatus.CURRENT }) {
             it[status] = GradeTableStatus.RETIRED
-            it[updatedAt] = OffsetDateTime.now(SEOUL)
+            it[updatedAt] = OffsetDateTime.now(SEOUL_ZONE)
         }
     }
 
     fun markCurrent(id: UUID, adminId: UUID) {
-        val now = OffsetDateTime.now(SEOUL)
+        val now = OffsetDateTime.now(SEOUL_ZONE)
         GradeTableTable.update({ GradeTableTable.id eq id }) {
             it[status] = GradeTableStatus.CURRENT
             it[activatedBy] = adminId
@@ -143,17 +154,17 @@ class GradeTableRepository {
         StopGradeTable.update({ StopGradeTable.gradeTableId eq tableId }) { it[managedStopId] = null }
         if (managedStopIdByLineNo.isEmpty()) return
 
-        StopGradeTable.batchUpsert(
-            managedStopIdByLineNo.entries.toList(),
-            StopGradeTable.gradeTableId,
-            StopGradeTable.lineNo,
-            onUpdate = { it[StopGradeTable.managedStopId] = insertValue(StopGradeTable.managedStopId) },
-            shouldReturnGeneratedValues = false,
-        ) { entry ->
-            this[StopGradeTable.gradeTableId] = tableId
-            this[StopGradeTable.lineNo] = entry.key
-            this[StopGradeTable.managedStopId] = entry.value
+        val managedStopIdByLineId = StopGradeTable.select(StopGradeTable.id, StopGradeTable.lineNo)
+            .where { StopGradeTable.gradeTableId eq tableId }
+            .mapNotNull { row -> managedStopIdByLineNo[row[StopGradeTable.lineNo]]?.let { row[StopGradeTable.id] to it } }
+        if (managedStopIdByLineId.isEmpty()) return
+
+        val statement = BatchUpdateStatement(StopGradeTable)
+        managedStopIdByLineId.forEach { (lineId, managedId) ->
+            statement.addBatch(lineId)
+            statement[StopGradeTable.managedStopId] = managedId
         }
+        statement.toExecutable().execute(TransactionManager.current())
     }
 
     /** 등급표에서 관리 대상 정류장에 이은 줄의 등급 */
@@ -194,12 +205,6 @@ class GradeTableRepository {
         createdAt = row[GradeTableTable.createdAt],
         activatedAt = row[GradeTableTable.activatedAt],
     )
-
-    private companion object {
-
-        const val LOOKUP_CHUNK = 1_000
-        val SEOUL: ZoneId = ZoneId.of("Asia/Seoul")
-    }
 }
 
 /** 저장된 등급표 줄. 값은 파일의 글자 그대로다 */

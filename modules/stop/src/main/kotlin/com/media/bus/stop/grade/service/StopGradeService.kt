@@ -6,20 +6,17 @@ import com.media.bus.common.persistence.translating
 import com.media.bus.common.validation.InputValidator
 import com.media.bus.stop.grade.dto.GradeActivateResult
 import com.media.bus.stop.grade.dto.GradeAppendResult
-import com.media.bus.stop.grade.dto.GradeBlockingError
 import com.media.bus.stop.grade.dto.GradeReport
-import com.media.bus.stop.grade.dto.GradeStopIssue
 import com.media.bus.stop.grade.dto.GradeTableCreateInput
 import com.media.bus.stop.grade.dto.GradeTableRow
 import com.media.bus.stop.grade.dto.GradeTableView
-import com.media.bus.stop.grade.entity.enums.GradeErrorType
 import com.media.bus.stop.grade.entity.enums.GradeTableStatus
 import com.media.bus.stop.grade.entity.enums.ManagedStopStatus
 import com.media.bus.stop.grade.entity.enums.SalesGrade
 import com.media.bus.stop.grade.repository.GradeLine
 import com.media.bus.stop.grade.repository.GradeTableRepository
 import com.media.bus.stop.grade.repository.ManagedStopRepository
-import com.media.bus.stop.repository.StopKey
+import com.media.bus.stop.grade.support.GradeTableCheck
 import com.media.bus.stop.repository.StopRepository
 import com.media.bus.stop.result.StopResult
 import com.media.bus.stop.support.StopIdentity
@@ -58,8 +55,8 @@ class StopGradeService(
     /** 줄을 저장한다. 같은 줄 번호는 덮어쓴다 */
     @Transactional
     fun appendRows(tableId: UUID, rows: List<GradeTableRow>): GradeAppendResult {
-        val table = findLocked(tableId)
-        if (table.status != GradeTableStatus.DRAFT) throw BusinessException(StopResult.GRADE_TABLE_NOT_DRAFT)
+        val status = gradeTableRepository.lockStatus(tableId) ?: throw BusinessException(StopResult.GRADE_TABLE_NOT_FOUND)
+        if (!status.editable) throw BusinessException(StopResult.GRADE_TABLE_NOT_DRAFT)
         if (rows.isEmpty() || rows.size > MAX_APPEND_ROWS) throw BusinessException(StopResult.INVALID_IMPORT_ROW_COUNT)
 
         val lines = rows.associateBy { it.lineNo }.values.map(::toLine)
@@ -72,8 +69,9 @@ class StopGradeService(
     fun report(tableId: UUID): GradeReport {
         val table = gradeTableRepository.findView(tableId) ?: throw BusinessException(StopResult.GRADE_TABLE_NOT_FOUND)
         val lines = gradeTableRepository.findLines(tableId)
-        val errors = blockingErrors(table, lines)
-        val issues = stopIssues(lines)
+        val errors = GradeTableCheck.blockingErrors(table.declaredCount, lines)
+        val comparable = GradeTableCheck.comparableLines(lines)
+        val issues = GradeTableCheck.compare(comparable, stopRepository.findKeysByStopIds(comparable.mapNotNull { it.standardStopId }))
         val countsByGrade = SalesGrade.entries.associateWith { grade -> lines.count { it.grade == grade.name } }
 
         return GradeReport(
@@ -87,7 +85,7 @@ class StopGradeService(
             codeMismatches = issues.codeMismatches.take(REPORT_LIMIT),
             nameDifferenceCount = issues.nameDifferences.size,
             nameDifferences = issues.nameDifferences.take(REPORT_LIMIT),
-            canActivate = errors.isEmpty() && table.status != GradeTableStatus.RETIRED,
+            canActivate = errors.isEmpty() && table.status.activatable,
         )
     }
 
@@ -97,7 +95,7 @@ class StopGradeService(
         val table = findLocked(tableId)
         val lines = gradeTableRepository.findLines(tableId)
 
-        if (table.status == GradeTableStatus.RETIRED || blockingErrors(table, lines).isNotEmpty()) {
+        if (!table.status.activatable || GradeTableCheck.blockingErrors(table.declaredCount, lines).isNotEmpty()) {
             throw BusinessException(StopResult.GRADE_TABLE_NOT_ACTIVATABLE)
         }
 
@@ -120,7 +118,7 @@ class StopGradeService(
     @Transactional
     fun delete(tableId: UUID): GradeTableView {
         val table = findLocked(tableId)
-        if (table.status != GradeTableStatus.DRAFT) throw BusinessException(StopResult.GRADE_TABLE_NOT_DRAFT)
+        if (!table.status.editable) throw BusinessException(StopResult.GRADE_TABLE_NOT_DRAFT)
 
         gradeTableRepository.delete(tableId)
         log.info("[StopGradeService] 등급표 삭제: tableId={}, rowCount={}", tableId, table.rowCount)
@@ -151,7 +149,9 @@ class StopGradeService(
         adminId: UUID,
     ): GradeActivateResult {
         val stops = stopRepository.findKeysByStopIds(lines.mapNotNull { it.standardStopId })
-        val matched = lines.mapNotNull { line -> stops[line.standardStopId]?.takeIf { it.arsNo == line.arsNo }?.let { line to it } }
+        val matched = lines.mapNotNull { line ->
+            stops[line.standardStopId]?.takeIf { GradeTableCheck.isSameStop(line, it) }?.let { line to it }
+        }
         val matchedPks = matched.map { it.second.id }
 
         val before = managedStopRepository.findByStopPks(matchedPks)
@@ -171,72 +171,6 @@ class StopGradeService(
         )
     }
 
-    private fun blockingErrors(table: GradeTableView, lines: List<GradeLine>): List<GradeBlockingError> {
-        val errors = mutableListOf<GradeBlockingError>()
-
-        if (lines.size != table.declaredCount) {
-            errors += GradeBlockingError(
-                type = GradeErrorType.ROW_COUNT_MISMATCH,
-                lineNo = null,
-                stopId = null,
-                arsNo = null,
-                stopName = null,
-                message = GradeErrorType.ROW_COUNT_MISMATCH.displayName,
-            )
-        }
-
-        val duplicated = lines.mapNotNull { it.standardStopId?.takeIf(StopIdentity::isStandardStopId) }
-            .groupingBy { it }.eachCount().filterValues { it > 1 }.keys
-        lines.forEach { line ->
-            if (!isValidStopId(line.standardStopId)) errors += error(GradeErrorType.INVALID_STOP_ID, line)
-            if (line.arsNo == null || !StopIdentity.isArsNo(line.arsNo)) errors += error(GradeErrorType.INVALID_ARS_NO, line)
-            if (SalesGrade.fromName(line.grade.orEmpty()) == null) errors += error(GradeErrorType.UNKNOWN_GRADE, line)
-            if (line.standardStopId in duplicated) errors += error(GradeErrorType.DUPLICATED_STOP_ID, line)
-        }
-
-        return errors
-    }
-
-    private fun error(type: GradeErrorType, line: GradeLine) = GradeBlockingError(
-        type = type,
-        lineNo = line.lineNo,
-        stopId = line.standardStopId,
-        arsNo = line.arsNo,
-        stopName = line.stopName,
-        message = type.displayName,
-    )
-
-    /** ID와 코드 형식이 맞는 줄을 DB 정류장과 견줘 없는 것, 코드가 다른 것, 이름만 다른 것으로 나눈다 */
-    private fun stopIssues(lines: List<GradeLine>): StopIssues {
-        val checkable = lines.filter { isValidStopId(it.standardStopId) && it.arsNo != null && StopIdentity.isArsNo(it.arsNo) }
-        val stops = stopRepository.findKeysByStopIds(checkable.mapNotNull { it.standardStopId })
-        val missing = mutableListOf<GradeStopIssue>()
-        val codeMismatches = mutableListOf<GradeStopIssue>()
-        val nameDifferences = mutableListOf<GradeStopIssue>()
-        checkable.forEach { line ->
-            val stop = stops[line.standardStopId]
-            val issue = issue(line, stop)
-
-            when {
-                stop == null -> missing += issue
-                stop.arsNo != line.arsNo -> codeMismatches += issue
-                StopName.normalize(stop.stopName) != StopName.normalize(line.stopName.orEmpty()) -> nameDifferences += issue
-            }
-        }
-
-        return StopIssues(missing, codeMismatches, nameDifferences)
-    }
-
-    private fun issue(line: GradeLine, stop: StopKey?) = GradeStopIssue(
-        stopId = line.standardStopId.orEmpty(),
-        arsNo = line.arsNo.orEmpty(),
-        stopName = line.stopName.orEmpty(),
-        currentArsNo = stop?.arsNo,
-        currentStopName = stop?.stopName,
-    )
-
-    private fun isValidStopId(value: String?): Boolean = value != null && StopIdentity.isStandardStopId(value)
-
     /** 저장 칸보다 긴 값은 잘라 받는다. 잘린 값은 어차피 형식 오류로 보고된다 */
     private fun toLine(row: GradeTableRow) = GradeLine(
         lineNo = row.lineNo,
@@ -244,12 +178,6 @@ class StopGradeService(
         arsNo = row.arsNo?.trim()?.let { StopIdentity.normalizeGradeArsNo(it) ?: it }?.take(MAX_ID_LENGTH),
         stopName = row.stopName?.let(StopName::normalize)?.take(MAX_NAME_LENGTH),
         grade = row.grade?.trim()?.take(MAX_GRADE_LENGTH),
-    )
-
-    private class StopIssues(
-        val missing: List<GradeStopIssue>,
-        val codeMismatches: List<GradeStopIssue>,
-        val nameDifferences: List<GradeStopIssue>,
     )
 
     private companion object {

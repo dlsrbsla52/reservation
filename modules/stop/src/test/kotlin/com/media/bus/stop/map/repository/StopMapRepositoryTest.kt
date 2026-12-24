@@ -1,11 +1,12 @@
 package com.media.bus.stop.map.repository
 
-import com.media.bus.stop.dto.external.SeoulBusStopRow
+import com.media.bus.stop.dto.external.PublicApiStop
 import com.media.bus.stop.entity.StopEntity
 import com.media.bus.stop.entity.StopTable
 import com.media.bus.stop.entity.StopUpdateHistoryTable
 import com.media.bus.stop.entity.enums.StopType
 import com.media.bus.stop.map.dto.StopBoundsCriteria
+import com.media.bus.stop.support.Coordinate
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.SchemaUtils
@@ -115,8 +116,8 @@ class StopMapRepositoryTest {
     @Test
     fun `유형_필터가_있으면_해당_유형만_반환한다`() {
         transaction {
-            createStop("마을버스정류장", "127.0", "37.5", "마을버스")
-            createStop("중앙차로정류장", "127.0", "37.5", "중앙차로")
+            createStop("마을버스정류장", "127.0", "37.5", StopType.VILLAGE_BUS)
+            createStop("중앙차로정류장", "127.0", "37.5", StopType.CENTER_LANE)
 
             val result = stopMapRepository.findMarkersInBounds(
                 StopBoundsCriteria.of("37.0", "126.0", "38.0", "128.0", null, "VILLAGE_BUS"),
@@ -130,8 +131,8 @@ class StopMapRepositoryTest {
     @Test
     fun `유형_필터가_없으면_모든_유형을_반환한다`() {
         transaction {
-            createStop("마을버스정류장", "127.0", "37.5", "마을버스")
-            createStop("중앙차로정류장", "127.0", "37.5", "중앙차로")
+            createStop("마을버스정류장", "127.0", "37.5", StopType.VILLAGE_BUS)
+            createStop("중앙차로정류장", "127.0", "37.5", StopType.CENTER_LANE)
 
             val result = stopMapRepository.findMarkersInBounds(
                 StopBoundsCriteria.of("37.0", "126.0", "38.0", "128.0", null),
@@ -145,7 +146,7 @@ class StopMapRepositoryTest {
     @Test
     fun `마커에_정류소_유형이_실린다`() {
         transaction {
-            createStop("중계역", "127.0627647", "37.6472686", "가로변시간")
+            createStop("중계역", "127.0627647", "37.6472686", StopType.ROADSIDE_TIMED)
 
             val marker = stopMapRepository.findMarkersInBounds(
                 StopBoundsCriteria.of("37.0", "126.0", "38.0", "128.0", null),
@@ -159,12 +160,12 @@ class StopMapRepositoryTest {
         name: String,
         xCrd: String,
         yCrd: String,
-        stopsType: String = "중앙차로",
+        stopsType: StopType = StopType.CENTER_LANE,
     ): StopEntity {
         val stopId = UUID.randomUUID().toString().take(8)
 
         return StopEntity.createFromPublicApi(
-            SeoulBusStopRow(stopId, name, xCrd, yCrd, "NODE-$stopId", stopsType),
+            PublicApiStop(stopId, name, Coordinate.parseLongitude(xCrd), Coordinate.parseLatitude(yCrd), null, stopsType),
         )
     }
 }

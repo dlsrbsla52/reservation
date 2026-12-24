@@ -2,106 +2,110 @@ package com.media.bus.stop.service
 
 import com.media.bus.stop.dto.external.SeoulBusStopRow
 import com.media.bus.stop.entity.StopEntity
-import com.media.bus.stop.entity.StopTable
 import com.media.bus.stop.entity.enums.ChangeSource
-import com.media.bus.stop.support.Coordinate
-import com.media.bus.stop.support.StopIdentity
-import org.jetbrains.exposed.v1.core.inList
+import com.media.bus.stop.repository.StopRepository
+import com.media.bus.stop.support.ClassifiedRow
+import com.media.bus.stop.support.PublicApiRejectReason
+import com.media.bus.stop.support.PublicApiStopClassifier
+import com.media.bus.stop.support.toLogLine
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /** 페이지 단위 정류소 배치 저장 전담 서비스 */
 @Service
-class StopBulkPersistService {
+class StopBulkPersistService(
+    private val stopRepository: StopRepository,
+) {
 
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** 페이지 단위 행(row) 목록을 조회·저장·갱신한다. 부르는 쪽이 트랜잭션 없이 페이지를 돌므로 페이지마다 따로 커밋된다. */
     @Transactional
     fun persistPage(rows: List<SeoulBusStopRow>): StopPagePersistResult {
-        val stopIds = rows.map { it.stopsNo }
-        val existingMap = StopEntity.find { StopTable.stopId inList stopIds }
-            .associateBy { it.stopId }
+        val classified = PublicApiStopClassifier.classifyPage(rows)
+        val accepted = classified.filterIsInstance<ClassifiedRow.Accepted>()
+        val rejected = classified.filterIsInstance<ClassifiedRow.Rejected>()
+        val existingByStopId = stopRepository.findByStopIdIn(accepted.map { it.stop.stopId }).associateBy { it.stopId }
 
         var savedCount = 0
         var updatedCount = 0
         var skippedCount = 0
-        var failedCount = 0
 
-        for (row in rows) {
-            if (!hasStandardStopId(row) || !hasValidCoordinate(row)) {
-                failedCount++
-                continue
-            }
-
+        for (row in accepted) {
             warnIfArsNoDropped(row)
 
-            val existing = existingMap[row.stopsNo]
+            val existing = existingByStopId[row.stop.stopId]
 
             if (existing == null) {
-                StopEntity.createFromPublicApi(row)
+                StopEntity.createFromPublicApi(row.stop)
                 savedCount++
+            } else if (existing.applyUpdate(row.stop, ChangeSource.SYSTEM) != null) {
+                updatedCount++
             } else {
-                if (existing.applyUpdate(row, ChangeSource.SYSTEM) != null) {
-                    updatedCount++
-                } else {
-                    skippedCount++
-                }
+                skippedCount++
             }
         }
 
-        return StopPagePersistResult(savedCount, updatedCount, skippedCount, failedCount)
-    }
+        warnRejectedSummary(rejected)
 
-    /** `STOPS_NO`가 9자리 표준 정류소 ID가 아니면 사유를 로그로 남기고 false를 반환한다. */
-    private fun hasStandardStopId(row: SeoulBusStopRow): Boolean {
-        if (StopIdentity.isStandardStopId(row.stopsNo)) return true
-
-        log.warn(
-            "표준 정류소 ID 형식이 아니어서 정류소 등록을 건너뜁니다 — stopsNo={}, nodeId={}, stopName={}",
-            row.stopsNo,
-            row.nodeId,
-            row.stopsName,
-        )
-
-        return false
+        return StopPagePersistResult(savedCount, updatedCount, skippedCount, rejected.size, firstStopsNoByUnknownType(rejected))
     }
 
     /** `NODE_ID`가 비어 있지 않은데 5자리 정류장 번호가 아니면 정류장 번호를 비우고 등록한다는 경고를 남긴다. */
-    private fun warnIfArsNoDropped(row: SeoulBusStopRow) {
-        if (row.nodeId.isBlank() || row.arsNoOrNull() != null) return
+    private fun warnIfArsNoDropped(row: ClassifiedRow.Accepted) {
+        if (row.droppedNodeId == null) return
 
         log.warn(
             "정류장 번호(ARS) 형식이 아니어서 정류장 번호를 비우고 등록합니다 — stopsNo={}, nodeId={}, stopName={}",
-            row.stopsNo,
-            row.nodeId,
-            row.stopsName,
+            row.stop.stopId,
+            row.droppedNodeId,
+            row.stop.stopName,
         )
     }
 
-    /** 좌표가 유효하지 않으면 사유를 로그로 남기고 false를 반환한다. */
-    private fun hasValidCoordinate(row: SeoulBusStopRow): Boolean {
-        val validX = Coordinate.parseOrNullLongitude(row.xCrd) != null
-        val validY = Coordinate.parseOrNullLatitude(row.yCrd) != null
-        if (validX && validY) return true
+    /** 거부한 행을 이유마다 건수와 앞쪽 정류소 ID로 한 줄씩 남긴다. 모르는 유형은 적재 전체에서 유형마다 한 번만 남기므로 뺀다. */
+    private fun warnRejectedSummary(rejected: List<ClassifiedRow.Rejected>) {
+        rejected.filter { it.reason != PublicApiRejectReason.UNKNOWN_STOP_TYPE }.groupBy { it.reason }.forEach { (reason, rows) ->
+            log.warn(
+                "공공 API 정류소 행을 거부했습니다 — 이유: {}, {}건, stopsNo(앞 {}건까지)={}",
+                reason.displayName,
+                rows.size,
+                MAX_LOGGED_STOPS,
+                rows.take(MAX_LOGGED_STOPS).map { toLogLine(it.stopsNo) },
+            )
+        }
+    }
 
-        log.warn(
-            "좌표 불량으로 정류소 등록을 건너뜁니다 — stopId={}, stopName={}, xCrd={}, yCrd={}",
-            row.stopsNo,
-            row.stopsName,
-            row.xCrd,
-            row.yCrd,
-        )
+    /** 모르는 유형마다 그 유형으로 온 첫 정류소 ID를 모은다. */
+    private fun firstStopsNoByUnknownType(rejected: List<ClassifiedRow.Rejected>): Map<String, String> = buildMap {
+        rejected.forEach { row -> row.unknownType?.let { putIfAbsent(it, row.stopsNo) } }
+    }
 
-        return false
+    private companion object {
+
+        const val MAX_LOGGED_STOPS = 20
     }
 }
 
-/** 페이지 단위 적재 결과 */
+/** 페이지 단위 적재 결과. unknownTypes는 모르는 유형 값과 그 유형으로 온 첫 정류소 ID다 */
 data class StopPagePersistResult(
     val saved: Int,
     val updated: Int,
     val skipped: Int,
     val failed: Int,
-)
+    val unknownTypes: Map<String, String> = emptyMap(),
+) {
+
+    /** 건수를 더하고, 같은 모르는 유형은 먼저 나온 정류소 ID를 남긴다. */
+    operator fun plus(other: StopPagePersistResult): StopPagePersistResult = StopPagePersistResult(
+        saved = saved + other.saved,
+        updated = updated + other.updated,
+        skipped = skipped + other.skipped,
+        failed = failed + other.failed,
+        unknownTypes = other.unknownTypes + unknownTypes,
+    )
+
+    /** 처리한 행 수. 네 건수의 합이다. */
+    fun total(): Int = saved + updated + skipped + failed
+}
