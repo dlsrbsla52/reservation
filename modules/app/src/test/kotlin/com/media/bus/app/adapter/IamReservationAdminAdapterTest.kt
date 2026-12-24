@@ -1,7 +1,6 @@
 package com.media.bus.app.adapter
 
 import com.media.bus.common.exceptions.BusinessException
-import com.media.bus.common.exceptions.StorageException
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.iam.port.dto.reservation.AdminValueChange
@@ -28,6 +27,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.springframework.http.HttpStatus
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -92,27 +92,29 @@ class IamReservationAdminAdapterTest {
     }
 
     @Test
-    fun `제공자의 404(StorageException)는 500 으로 바꾸지 않고 그대로 전달한다`() {
-        val notFound = StorageException(ReservationResult.STOP_NOT_FOUND)
+    fun `제공자의 404는 500 으로 바꾸지 않고 그대로 전달한다`() {
+        val notFound = BusinessException(ReservationResult.STOP_NOT_FOUND)
         every { contractFacade.createContract(any()) } throws notFound
         val request = CreateContractRequest(
             UUID.randomUUID(), "계약", BigDecimal.TEN, null, "MONTHLY", "CARD", null, null, now, now.plusMonths(1), null, null,
         )
 
-        val ex = assertThrows<StorageException> { adapter.createContract(request) }
+        val ex = assertThrows<BusinessException> { adapter.createContract(request) }
 
         assertThat(ex).isSameAs(notFound)
+        assertThat(ex.httpStatus).isEqualTo(HttpStatus.NOT_FOUND)
     }
 
     @Test
-    fun `계약 전환에서 제공자의 404(StorageException)도 그대로 전달한다`() {
-        val notFound = StorageException(ReservationResult.STOP_NOT_FOUND)
+    fun `계약 전환에서 제공자의 404도 그대로 전달한다`() {
+        val notFound = BusinessException(ReservationResult.STOP_NOT_FOUND)
         every { reservationFacade.completeReservationToContract(any(), any()) } throws notFound
         val request = CompleteToContractRequest("계약", BigDecimal.TEN, null, "MONTHLY", "CASH", now, now, null)
 
-        val ex = assertThrows<StorageException> { adapter.completeReservationToContract(UUID.randomUUID(), request) }
+        val ex = assertThrows<BusinessException> { adapter.completeReservationToContract(UUID.randomUUID(), request) }
 
         assertThat(ex).isSameAs(notFound)
+        assertThat(ex.httpStatus).isEqualTo(HttpStatus.NOT_FOUND)
     }
 
     @Test

@@ -133,7 +133,7 @@ class LogPrivacyTest {
             assertThat(response.statusCode()).isEqualTo(401)
         }
 
-        assertThat(logs).contains("noAuthenticationHandler").doesNotContain(*personalData())
+        assertThat(logs).contains("baseExceptionHandler", "result=00221").doesNotContain(*personalData())
         assertThat(logs).doesNotContain("ERROR", "\tat com.media.bus")
     }
 
