@@ -10,7 +10,7 @@ data class ExistingSaleSlotRow(
     val endDate: LocalDate,
 )
 
-/** 기존 판매분 한 줄의 결과 (`ExistingSaleAdminPort` 응답). outcome은 READY | CREATED | ALREADY_SOLD | ENDED다 */
+/** 기존 판매분 한 줄의 결과 (`ExistingSaleAdminPort` 응답). outcome은 READY | CREATED | ALREADY_SOLD | ENDED | FAILED다 */
 data class ExistingSaleSlotResult(
     val stopId: UUID,
     val outcome: String,

@@ -80,6 +80,7 @@ class AdminExistingSaleFacadeTest {
                 null,
                 "rowCount" to 5,
                 "createdCount" to 1,
+                "failedCount" to 0,
             )
         }
     }
