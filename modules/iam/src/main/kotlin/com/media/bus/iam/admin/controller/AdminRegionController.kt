@@ -1,11 +1,9 @@
 package com.media.bus.iam.admin.controller
 
 import com.media.bus.common.web.response.ApiResponse
-import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.contract.entity.member.Permission
-import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.iam.admin.dto.AdminRegionResponse
 import com.media.bus.iam.admin.facade.AdminRegionFacade
+import com.media.bus.iam.support.ManagersOnly
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.web.bind.annotation.GetMapping
@@ -19,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController
     description = "행정안전부 법정동코드 기준 시도(2자리)·시군구(5자리, 일반구 제외). ADMIN_MASTER/ADMIN_DEVELOPER + MANAGE 권한 필요.",
 )
 @RestController
-@Authorize(types = [MemberType.ADMIN_MASTER, MemberType.ADMIN_DEVELOPER], permissions = [Permission.MANAGE])
+@ManagersOnly
 @RequestMapping("/api/v1/admin/regions")
 class AdminRegionController(
     private val adminRegionFacade: AdminRegionFacade,

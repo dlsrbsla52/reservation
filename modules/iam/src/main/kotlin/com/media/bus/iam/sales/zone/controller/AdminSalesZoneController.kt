@@ -1,16 +1,14 @@
 package com.media.bus.iam.sales.zone.controller
 
 import com.media.bus.common.web.response.ApiResponse
-import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.sales.zone.dto.AddSalesZoneDistrictsRequest
 import com.media.bus.iam.sales.zone.dto.CreateSalesZoneRequest
 import com.media.bus.iam.sales.zone.dto.RenameSalesZoneRequest
 import com.media.bus.iam.sales.zone.dto.SalesZone
 import com.media.bus.iam.sales.zone.facade.AdminSalesZoneFacade
+import com.media.bus.iam.support.ManagersOnly
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -26,7 +24,7 @@ import java.util.*
     description = "파트너가 잡을 수 있는 정류장의 구역과 구역별 시도·시군구를 적용 기간으로 관리한다. ADMIN_MASTER/ADMIN_DEVELOPER + MANAGE.",
 )
 @RestController
-@Authorize(types = [MemberType.ADMIN_MASTER, MemberType.ADMIN_DEVELOPER], permissions = [Permission.MANAGE])
+@ManagersOnly
 @RequestMapping("/api/v1/admin/sales/zone")
 class AdminSalesZoneController(
     private val adminSalesZoneFacade: AdminSalesZoneFacade,

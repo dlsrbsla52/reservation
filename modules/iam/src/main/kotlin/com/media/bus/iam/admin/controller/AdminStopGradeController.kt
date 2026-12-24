@@ -2,10 +2,7 @@ package com.media.bus.iam.admin.controller
 
 import com.media.bus.common.web.response.ApiResponse
 import com.media.bus.common.web.wrapper.PageResult
-import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.admin.dto.AppendGradeRowsRequest
 import com.media.bus.iam.admin.dto.CreateGradeTableRequest
@@ -17,6 +14,7 @@ import com.media.bus.iam.port.dto.stop.GradeTable
 import com.media.bus.iam.port.dto.stop.GradeTableRowsResponse
 import com.media.bus.iam.port.dto.stop.ManagedStop
 import com.media.bus.iam.port.dto.stop.RouteFileImportResponse
+import com.media.bus.iam.support.ManagersOnly
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -36,7 +34,7 @@ import java.util.*
     description = "관리자 사이트 전용. ADMIN_MASTER/ADMIN_DEVELOPER + MANAGE 권한 필요. 파일은 브라우저에서 읽어 줄 단위로 올린다.",
 )
 @RestController
-@Authorize(types = [MemberType.ADMIN_MASTER, MemberType.ADMIN_DEVELOPER], permissions = [Permission.MANAGE])
+@ManagersOnly
 @RequestMapping("/api/v1/admin/stop")
 class AdminStopGradeController(
     private val facade: AdminStopGradeFacade,

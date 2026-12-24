@@ -1,14 +1,12 @@
 package com.media.bus.iam.admin.controller
 
 import com.media.bus.common.web.response.ApiResponse
-import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.admin.dto.*
 import com.media.bus.iam.admin.facade.AdminAuthorizationFacade
 import com.media.bus.iam.admin.service.AdminAuthorizationService
+import com.media.bus.iam.support.MasterOnly
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -20,7 +18,7 @@ import java.util.*
 @Tag(name = "어드민 권한 관리 API", description = "역할/권한 조회 및 관리 API. ADMIN_MASTER + MANAGE 권한 필요.")
 @RestController
 @RequestMapping("/api/v1/admin/authorization")
-@Authorize(types = [MemberType.ADMIN_MASTER], permissions = [Permission.MANAGE])
+@MasterOnly
 class AdminAuthorizationController(
     private val adminAuthorizationService: AdminAuthorizationService,
     private val adminAuthorizationFacade: AdminAuthorizationFacade,

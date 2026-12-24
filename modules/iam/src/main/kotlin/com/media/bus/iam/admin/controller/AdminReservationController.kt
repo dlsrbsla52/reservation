@@ -2,10 +2,7 @@ package com.media.bus.iam.admin.controller
 
 import com.media.bus.common.web.response.ApiResponse
 import com.media.bus.common.web.wrapper.PageResult
-import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.admin.dto.AssignReservationRequest
 import com.media.bus.iam.admin.dto.ExtendHoldRequest
@@ -14,6 +11,7 @@ import com.media.bus.iam.admin.facade.AdminReservationFacade
 import com.media.bus.iam.port.dto.reservation.AdminReservationDetail
 import com.media.bus.iam.port.dto.reservation.AdminReservationView
 import com.media.bus.iam.port.dto.reservation.CompleteToContractRequest
+import com.media.bus.iam.support.ManagersOnly
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.tags.Tag
@@ -27,7 +25,7 @@ import java.util.*
     description = "어드민 사이트 전용 예약 관리 API. ADMIN_MASTER/ADMIN_DEVELOPER + MANAGE 권한 필요.",
 )
 @RestController
-@Authorize(types = [MemberType.ADMIN_MASTER, MemberType.ADMIN_DEVELOPER], permissions = [Permission.MANAGE])
+@ManagersOnly
 @RequestMapping("/api/v1/admin/reservation")
 class AdminReservationController(
     private val adminReservationFacade: AdminReservationFacade,

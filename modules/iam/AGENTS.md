@@ -27,7 +27,7 @@ Base package: `com.media.bus.iam`
 - 관리자 계정은 일반 로그인(`/api/v1/auth/login`)과 재활성화를 쓸 수 없다(403 `A0019`). 관리자 로그인은 관리자 계정만 받는다(403 `A0020`).
 - 최고 관리자가 만든 계정과 비밀번호를 초기화한 회원(`POST /api/v1/admin/members/{memberId}/temporary-password`, 일반 회원 포함)은 비밀번호를 바꾸기 전까지 비밀번호 변경·로그아웃·내 정보 말고는 403 `A0034`다(`auth.member.password_change_required`, `ApiPathPolicy.isAllowedBeforePasswordChange`).
 - 로그인이 필요하거나 끝났으면 401 `A0031`이다. 프런트는 **이 코드일 때만** 로그아웃한다. 비밀번호 불일치 같은 다른 401에 이 코드를 쓰지 않는다.
-- `/api/v1/admin` 하위 컨트롤러는 `@Authorize`가 필수다. `AdminControllerAuthorizeCoverageTest`가 누락을 막는다.
+- `/api/v1/admin` 하위 컨트롤러는 `@Authorize`가 필수다. `AdminControllerAuthorizeCoverageTest`가 누락을 막는다. 최고 관리자·개발자 관리자 + MANAGE는 `@ManagersOnly`, 최고 관리자 + MANAGE는 `@MasterOnly`(`iam.support`)를 쓰고, 같은 대상에 `@Authorize`와 함께 달지 않는다.
 
 ## 판매자·수수료 요율
 

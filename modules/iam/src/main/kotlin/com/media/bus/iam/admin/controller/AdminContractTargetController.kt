@@ -2,15 +2,13 @@ package com.media.bus.iam.admin.controller
 
 import com.media.bus.common.web.response.ApiResponse
 import com.media.bus.common.web.wrapper.PageResult
-import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.admin.dto.ContractTarget
 import com.media.bus.iam.admin.dto.CreateContractTargetRequest
 import com.media.bus.iam.admin.dto.UpdateContractTargetRequest
 import com.media.bus.iam.admin.facade.AdminContractTargetFacade
+import com.media.bus.iam.support.ManagersOnly
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -24,7 +22,7 @@ import java.util.*
     description = "가부킹을 승인할 때 고르는 계약 대상. 지우지 않고 사용 중지한다. ADMIN_MASTER/ADMIN_DEVELOPER + MANAGE.",
 )
 @RestController
-@Authorize(types = [MemberType.ADMIN_MASTER, MemberType.ADMIN_DEVELOPER], permissions = [Permission.MANAGE])
+@ManagersOnly
 @RequestMapping("/api/v1/admin/reservation/contract-targets")
 class AdminContractTargetController(
     private val adminContractTargetFacade: AdminContractTargetFacade,
