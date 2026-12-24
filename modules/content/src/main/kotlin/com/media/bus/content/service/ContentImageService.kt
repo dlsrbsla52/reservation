@@ -40,12 +40,11 @@ class ContentImageService(
         )
     }
 
-    /** 이 서비스가 발급한 형식의 키이고 실제로 업로드된 객체인지 확인한다. */
+    /** 모든 키가 이 서비스가 발급한 형식인지 먼저 보고, 실제로 업로드된 객체인지 확인한다. */
     fun verifyUploaded(purpose: ImagePurpose, keys: Collection<String>) {
-        keys.forEach { key ->
-            if (!keyPattern(purpose).matches(key)) throw BusinessException(ContentResult.INVALID_IMAGE_KEY)
-            if (!storage.exists(key)) throw BusinessException(ContentResult.IMAGE_NOT_UPLOADED)
-        }
+        val pattern = keyPattern(purpose)
+        if (!keys.all(pattern::matches)) throw BusinessException(ContentResult.INVALID_IMAGE_KEY)
+        if (!keys.all(storage::exists)) throw BusinessException(ContentResult.IMAGE_NOT_UPLOADED)
     }
 
     companion object {
@@ -55,7 +54,8 @@ class ContentImageService(
         private fun ImagePurpose.prefix() = name.lowercase(Locale.ROOT)
 
         internal fun keyPattern(purpose: ImagePurpose) = Regex(
-            "^${purpose.prefix()}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(_thumb)?\\.(webp|jpg|png)$",
+            "^${purpose.prefix()}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(_thumb)?" +
+                "\\.(${EXTENSIONS.values.joinToString("|")})$",
         )
     }
 }

@@ -2,12 +2,11 @@ package com.media.bus.content.entity
 
 import com.media.bus.common.entity.common.DateBaseEntity
 import com.media.bus.common.entity.common.UuidV7
+import com.media.bus.common.time.seoulNow
 import com.media.bus.content.dto.InquiryCreateRequest
 import com.media.bus.content.entity.enums.InquiryStatus
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
-import java.time.OffsetDateTime
-import java.time.ZoneId
 import java.util.*
 
 class InquiryEntity(
@@ -40,17 +39,23 @@ class InquiryEntity(
     var handledById by InquiryTable.handledById
     var handledAt by InquiryTable.handledAt
 
-    /** 처리 상태를 바꾸고 처리자를 기록한다. 메모는 null이면 유지하고 빈 문자열이면 지운다. */
+    /** 상태가 바뀔 때만 처리 정보를 완료면 채우고 접수면 비운다. 메모는 null이면 유지하고 빈 문자열이면 지운다. */
     fun changeStatus(
         status: InquiryStatus,
         memo: String?,
         adminId: UUID,
     ) {
-        val now = OffsetDateTime.now(ZoneId.of("Asia/Seoul"))
-        this.status = status
+        val now = seoulNow()
+
+        if (this.status != status) {
+            val done = status == InquiryStatus.DONE
+            this.status = status
+            handledById = if (done) adminId else null
+            handledAt = if (done) now else null
+        }
+
         if (memo != null) adminMemo = memo.trim().takeIf { it.isNotEmpty() }
-        handledById = adminId
-        handledAt = now
+
         updatedAt = now
     }
 }

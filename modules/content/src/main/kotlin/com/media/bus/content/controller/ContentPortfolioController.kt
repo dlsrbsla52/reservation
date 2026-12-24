@@ -29,11 +29,8 @@ class ContentPortfolioController(
         @RequestParam(required = false) keyword: String?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "12") size: Int,
-    ): ApiResponse<PageResult<PortfolioResponse>> {
-        val result = portfolioService.getPublicPage(category, keyword, page, size)
-
-        return ApiResponse.success(PageResult(result.items.map(PortfolioResponse::of), result.totalCnt, result.pageRows, result.pageNum))
-    }
+    ): ApiResponse<PageResult<PortfolioResponse>> =
+        ApiResponse.success(portfolioService.getPublicPage(category, keyword, page, size).map(PortfolioResponse::of))
 
     @Operation(summary = "포트폴리오 상세")
     @GetMapping("/detail")

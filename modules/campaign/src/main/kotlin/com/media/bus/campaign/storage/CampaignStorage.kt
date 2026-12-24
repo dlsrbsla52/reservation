@@ -28,7 +28,19 @@ class CampaignStorage(
         failed = CampaignResult.STORAGE_ERROR,
     )
 
-    /** 정해진 형식·크기로만 올릴 수 있는 PUT URL을 발급한다. 키는 업로드 접두사 아래만, 크기는 1바이트~`max-upload-bytes`만 받는다. */
+    init {
+        val effective = downloadExpiry()
+
+        if (properties.downloadExpiry != effective) {
+            log.warn(
+                "[CampaignStorage] download-expiry가 허용 범위(0 초과 5분 이하)를 벗어나 바꿔 씀: configured={}, effective={}",
+                properties.downloadExpiry,
+                effective,
+            )
+        }
+    }
+
+    /** 새 키에 정해진 형식·크기로만 올릴 수 있는 PUT URL을 발급한다. 키는 업로드 접두사 아래만, 크기는 1바이트~`max-upload-bytes`만 받는다. */
     fun presignUpload(
         key: String,
         contentType: String,
@@ -42,7 +54,7 @@ class CampaignStorage(
         }
 
         if (contentLength !in 1..properties.maxUploadBytes) throw BusinessException(CampaignResult.UPLOAD_SIZE_OUT_OF_RANGE)
-        val presigned = objects.presignPut(key, contentType, contentLength, properties.uploadExpiry)
+        val presigned = objects.presignPut(key, contentType, contentLength, properties.uploadExpiry, onlyIfAbsent = true)
 
         return PresignedUrl(url = presigned.url, headers = presigned.headers, expiresAt = presigned.expiresAt)
     }
@@ -58,7 +70,7 @@ class CampaignStorage(
         return PresignedUrl(url = presigned.url, headers = presigned.headers, expiresAt = presigned.expiresAt)
     }
 
-    /** 객체 크기와 형식을 확인한다. 없으면 null */
+    /** 객체 크기와 형식을 확인한다. 없으면 null(버킷 이름이 틀려도 404라 구분하지 못한다) */
     fun head(key: String): StoredObject? =
         objects.head(key)?.let { StoredObject(contentLength = it.contentLength(), contentType = it.contentType()) }
 
@@ -74,22 +86,17 @@ class CampaignStorage(
         return objects.readRange(key, offset, length)
     }
 
-    /** 트랜잭션이 커밋된 뒤 객체를 지운다. 롤백이면 지우지 않고, 삭제 실패는 로그만 남긴다. */
+    /** 트랜잭션이 커밋된 뒤 객체를 지운다. 롤백이면 지우지 않고, 삭제 실패는 로그만 남긴다. 다른 `afterCommit` 콜백 안에서는 부르지 않는다. */
     fun deleteAfterCommit(keys: Collection<String>) = objects.deleteAfterCommit(keys)
 
     private fun isUploadKey(key: String): Boolean =
         UPLOAD_KEY_PREFIXES.any { key.startsWith(it) && key.length > it.length } && ".." !in key && "//" !in key
 
     /** 실제로 쓰는 GET URL 만료 시간 */
-    internal fun downloadExpiry(): Duration {
-        val configured = properties.downloadExpiry.takeIf { it.isPositive } ?: MAX_DOWNLOAD_EXPIRY
-
-        return minOf(configured, MAX_DOWNLOAD_EXPIRY)
-    }
+    internal fun downloadExpiry(): Duration = properties.effectiveDownloadExpiry()
 
     companion object {
 
-        val MAX_DOWNLOAD_EXPIRY: Duration = Duration.ofMinutes(5)
         const val MAX_RANGE_BYTES: Int = 1024 * 1024
         val UPLOAD_KEY_PREFIXES: List<String> = listOf("creative/")
     }

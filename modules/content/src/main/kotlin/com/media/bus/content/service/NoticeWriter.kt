@@ -10,6 +10,7 @@ import com.media.bus.content.repository.ContentImageRepository
 import com.media.bus.content.repository.NoticeRepository
 import com.media.bus.content.result.ContentResult
 import com.media.bus.content.storage.ContentStorage
+import com.media.bus.content.support.flushImageKeys
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.util.*
@@ -24,14 +25,14 @@ class NoticeWriter(
 
     @Transactional(readOnly = true)
     fun findByLegacyIdx(legacyIdx: Int): NoticeView? =
-        noticeRepository.findByLegacyIdx(legacyIdx)?.let { it.toView(noticeRepository.findImages(it.id.value), storage) }
+        noticeRepository.findByLegacyIdx(legacyIdx)?.let { noticeRepository.viewOf(it, storage) }
 
     /** 지금 연결된 이미지 키. 공지가 없으면 404. */
     @Transactional(readOnly = true)
     fun currentImageKeys(id: UUID): Set<String> {
-        find(id)
+        if (noticeRepository.findById(id) == null) throw BusinessException(ContentResult.NOTICE_NOT_FOUND)
 
-        return noticeRepository.findImages(id).map { it.imageKey }.toSet()
+        return imageKeys(id).toSet()
     }
 
     @Transactional
@@ -39,47 +40,69 @@ class NoticeWriter(
         requireKeysFree(keys, null)
         val entity = NoticeEntity.create(command)
         entity.flush()
-        keys.forEachIndexed { index, key -> NoticeImageEntity.create(entity.id.value, key, index) }
+        saveImages(entity.id.value, keys)
 
-        return entity.toView(noticeRepository.findImages(entity.id.value), storage)
+        return noticeRepository.viewOf(entity, storage)
     }
 
-    /** 내용과 이미지 목록을 바꾸고 빠진 이미지는 커밋 후 삭제 대상으로 넘긴다. */
+    /** 내용과 이미지 목록을 바꾸고 빠진 이미지는 커밋 후 지운다. 새 키는 지금 이 공지가 쓰거나 [verified](업로드를 확인한 키)에 있어야 한다. */
     @Transactional
-    fun apply(
+    fun update(
         id: UUID,
         command: NoticeCommand,
         keys: List<String>,
+        verified: Set<String>,
     ): NoticeView {
-        val entity = find(id)
+        val entity = lock(id)
+        val previous = imageKeys(id)
+        if (!(verified + previous).containsAll(keys)) throw BusinessException(ContentResult.CONTENT_CHANGED)
+
         requireKeysFree(keys, id)
-        val previous = noticeRepository.findImages(id).map { it.imageKey }
         entity.update(command)
         noticeRepository.deleteImages(id)
-        keys.forEachIndexed { index, key -> NoticeImageEntity.create(id, key, index) }
+        saveImages(id, keys)
         storage.deleteAfterCommit(previous - keys.toSet())
 
-        return entity.toView(noticeRepository.findImages(id), storage)
+        return noticeRepository.viewOf(entity, storage)
+    }
+
+    /** 공지와 이미지 행을 지우고 이미지를 커밋 후 삭제 대상으로 넘긴다. */
+    @Transactional
+    fun delete(id: UUID) {
+        val entity = lock(id)
+        val keys = imageKeys(id)
+        noticeRepository.deleteImages(id)
+        entity.delete()
+        storage.deleteAfterCommit(keys)
+    }
+
+    /** 받은 순서를 정렬 순서로 저장한다. 같은 이미지를 동시에 저장하는 요청끼리 교착이 나지 않게 행은 키 순서로 넣는다. */
+    private fun saveImages(noticeId: UUID, keys: List<String>) {
+        keys.withIndex().sortedBy { it.value }.forEach { (index, key) -> NoticeImageEntity.create(noticeId, key, index) }
+        flushImageKeys()
     }
 
     private fun requireKeysFree(keys: List<String>, exceptId: UUID?) {
         if (contentImageRepository.isInUse(keys, exceptNoticeId = exceptId)) throw BusinessException(ContentResult.IMAGE_KEY_IN_USE)
     }
 
-    private fun find(id: UUID): NoticeEntity =
-        noticeRepository.findById(id) ?: throw BusinessException(ContentResult.NOTICE_NOT_FOUND)
+    private fun imageKeys(id: UUID): List<String> = noticeRepository.findImages(id).map { it.imageKey }
+
+    private fun lock(id: UUID): NoticeEntity =
+        noticeRepository.lockById(id) ?: throw BusinessException(ContentResult.NOTICE_NOT_FOUND)
 }
 
-internal fun NoticeEntity.toView(images: List<NoticeImageEntity>, storage: ContentStorage) = NoticeView(
-    id = id.value,
-    title = title,
-    body = body,
-    pinned = pinned,
-    visible = visible,
-    viewCount = viewCount,
-    publishedAt = publishedAt,
-    images = images.map { ContentImageView(it.imageKey, storage.publicUrl(it.imageKey)) },
-    legacyIdx = legacyIdx,
-    createdAt = createdAt,
-    updatedAt = updatedAt,
+/** 공지의 이미지를 순서대로 읽어 상세 조회 모델로 만든다. */
+internal fun NoticeRepository.viewOf(entity: NoticeEntity, storage: ContentStorage) = NoticeView(
+    id = entity.id.value,
+    title = entity.title,
+    body = entity.body,
+    pinned = entity.pinned,
+    visible = entity.visible,
+    viewCount = entity.viewCount,
+    publishedAt = entity.publishedAt,
+    images = findImages(entity.id.value).map { ContentImageView(it.imageKey, storage.publicUrl(it.imageKey)) },
+    legacyIdx = entity.legacyIdx,
+    createdAt = entity.createdAt,
+    updatedAt = entity.updatedAt,
 )

@@ -2,11 +2,10 @@ package com.media.bus.content.entity
 
 import com.media.bus.common.entity.common.DateBaseEntity
 import com.media.bus.common.entity.common.UuidV7
+import com.media.bus.common.time.seoulNow
 import com.media.bus.content.dto.NoticeCommand
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
-import java.time.OffsetDateTime
-import java.time.ZoneId
 import java.util.*
 
 class NoticeEntity(
@@ -23,7 +22,7 @@ class NoticeEntity(
                 this.pinned = command.pinned
                 this.visible = command.visible
                 this.viewCount = command.legacyViewCount ?: 0
-                this.publishedAt = command.publishedAt ?: OffsetDateTime.now(ZoneId.of("Asia/Seoul"))
+                this.publishedAt = command.publishedAt ?: seoulNow()
                 this.legacyIdx = command.legacyIdx
             }
     }
@@ -43,6 +42,6 @@ class NoticeEntity(
         pinned = command.pinned
         visible = command.visible
         command.publishedAt?.let { publishedAt = it }
-        updatedAt = OffsetDateTime.now(ZoneId.of("Asia/Seoul"))
+        updatedAt = seoulNow()
     }
 }
