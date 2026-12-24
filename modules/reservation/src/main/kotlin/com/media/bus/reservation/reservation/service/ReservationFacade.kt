@@ -5,6 +5,7 @@ import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.common.result.Result
 import com.media.bus.common.result.type.CommonResult
+import com.media.bus.common.time.SEOUL_ZONE
 import com.media.bus.common.validation.InputValidator
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.common.web.wrapper.PageWindow
@@ -28,6 +29,7 @@ import com.media.bus.reservation.support.ValueChange
 import io.github.resilience4j.bulkhead.BulkheadFullException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.*
 
@@ -42,8 +44,10 @@ class ReservationFacade(
 
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 요청한 정류소마다 선착순 선점을 시도하고 정류소별 결과를 돌려준다. 정류소는 게이트를 처음 얻었을 때 한 번에 조회해, 모두 게이트에서 거절된 요청은 DB에 가지 않는다 */
+    /** 요청한 정류소마다 선착순 선점을 시도하고 정류소별 결과를 돌려준다. 희망 시작일이 오늘(KST)보다 앞이면 전체를 거절한다. 정류소는 게이트를 처음 얻었을 때 한 번에 조회해, 모두 게이트에서 거절된 요청은 DB에 가지 않는다 */
     fun createReservation(principal: MemberPrincipal, request: CreateStopReservationRequest): CreateReservationResponse {
+        if (request.desiredContractStartDate.isBefore(LocalDate.now(SEOUL_ZONE))) throw BusinessException(CommonResult.VALIDATION_FAIL)
+
         val lookup by lazy(LazyThreadSafetyMode.NONE) { stopResolutionService.lookUpForSale(request.stopId) }
 
         return CreateReservationResponse.of(

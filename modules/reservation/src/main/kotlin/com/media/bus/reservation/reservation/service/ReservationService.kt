@@ -178,7 +178,7 @@ class ReservationService(
         )
     }
 
-    /** 예약 상태 변경 및 상담 이력(메모) 기록. */
+    /** 예약 상태 변경 및 상담 이력(메모) 기록. 만료는 정리 작업이, 완료는 계약 전환([completeToContract])이 맡으므로 R0006으로 거절한다 */
     @Transactional
     fun updateReservationStatus(
         reservationId: UUID,
@@ -188,7 +188,7 @@ class ReservationService(
         val reservation = findMemberReservationForUpdate(reservationId)
         val fromStatus = reservation.status
 
-        if (targetStatus == ReservationStatus.EXPIRED || !fromStatus.canTransitionTo(targetStatus)) {
+        if (targetStatus in NOT_CHANGED_BY_ADMIN || !fromStatus.canTransitionTo(targetStatus)) {
             throw BusinessException(ReservationResult.RESERVATION_INVALID_STATE_TRANSITION)
         }
 
@@ -333,5 +333,10 @@ class ReservationService(
     ) {
         reservation.changeStatus(target, holdExpiresAt = now.plus(holdProperties.duration), now = now)
         ReservationConsultationEntity.create(reservation, target, note)
+    }
+
+    private companion object {
+
+        val NOT_CHANGED_BY_ADMIN = setOf(ReservationStatus.EXPIRED, ReservationStatus.COMPLETED)
     }
 }
