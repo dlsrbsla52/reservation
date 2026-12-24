@@ -53,7 +53,7 @@ class AdminAuthorizationFacade(
         memberId: UUID,
         request: ChangeMemberRoleRequest,
     ) {
-        val previousRoleName = adminAuthorizationService.changeMemberRole(memberId, request)
+        val previousRoleName = adminAuthorizationService.changeMemberRole(requesterId, memberId, request)
         auditLogService.adminAction(
             requesterId,
             AuditAction.ROLE_CHANGE,

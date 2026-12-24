@@ -55,7 +55,10 @@ class AdminAuthorizationController(
         adminAuthorizationFacade.assignPermissionToRole(requester.id, roleId, request)
     }
 
-    @Operation(summary = "역할에서 권한 해제", description = "지정된 역할에서 권한을 해제합니다.")
+    @Operation(
+        summary = "역할에서 권한 해제",
+        description = "지정된 역할에서 권한을 해제합니다. 최고 관리자 역할의 MANAGE는 해제할 수 없습니다(400 A0066).",
+    )
     @DeleteMapping("/roles/{roleId}/permissions/{permissionName}")
     fun revokePermission(
         @CurrentMember requester: MemberPrincipal,
@@ -70,7 +73,10 @@ class AdminAuthorizationController(
     fun getMemberRole(@PathVariable memberId: UUID): ApiResponse<MemberRoleResponse> =
         ApiResponse.success(adminAuthorizationService.findMemberRole(memberId))
 
-    @Operation(summary = "회원 역할 변경", description = "지정된 회원의 역할을 변경합니다.")
+    @Operation(
+        summary = "회원 역할 변경",
+        description = "지정된 회원의 역할을 변경합니다. 본인의 역할(400 A0065)과 마지막 활성 최고 관리자의 역할(409 A0067)은 바꿀 수 없습니다.",
+    )
     @PutMapping("/members/{memberId}/role")
     fun changeMemberRole(
         @CurrentMember requester: MemberPrincipal,

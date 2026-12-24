@@ -9,6 +9,8 @@ spring:
         static: ap-northeast-2
       secretsmanager:
         enabled: true
+  datasource:
+    username: ${DB_USERNAME} # 기본값(postgres)으로 접속하지 않게 한다. 값이 없으면 RequiredDatabaseUsernameCheck 가 시작을 멈춘다
   liquibase: # 테이블을 만드는 계정. 앱이 평소에 쓰는 계정(DB_USERNAME)은 데이터만 읽고 쓴다(docs/infra/create-db-accounts.sql)
     user: ${DB_OWNER_USERNAME}
     password: ${DB_OWNER_PASSWORD}

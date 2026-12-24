@@ -9,6 +9,7 @@ import com.media.bus.iam.admin.entity.MemberStatusHistoryEntity
 import com.media.bus.iam.admin.guard.AdminRegisterRequestValidator
 import com.media.bus.iam.admin.repository.MemberStatusHistoryRepository
 import com.media.bus.iam.auth.entity.MemberRoleEntity
+import com.media.bus.iam.auth.guard.ActiveMasterGuard
 import com.media.bus.iam.auth.repository.MemberRoleRepository
 import com.media.bus.iam.auth.repository.RolePermissionRepository
 import com.media.bus.iam.auth.repository.RoleRepository
@@ -36,6 +37,7 @@ class AdminMemberService(
     private val memberRoleRepository: MemberRoleRepository,
     private val rolePermissionRepository: RolePermissionRepository,
     private val memberStatusHistoryRepository: MemberStatusHistoryRepository,
+    private val activeMasterGuard: ActiveMasterGuard,
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -154,6 +156,8 @@ class AdminMemberService(
 
         val requester = memberRepository.findById(requesterId)
             ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
+
+        activeMasterGuard.requireAnotherActiveMaster(targetMemberId)
 
         val previousStatus = member.status
         member.suspend()

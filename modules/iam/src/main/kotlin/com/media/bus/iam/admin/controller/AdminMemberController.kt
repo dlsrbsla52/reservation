@@ -96,7 +96,10 @@ class AdminMemberController(
         ApiResponse.success(adminMemberFacade.findMemberDetail(requester.id, memberId))
 
     /** 회원 계정을 정지한다. 사유를 필수로 입력받는다. */
-    @Operation(summary = "회원 정지", description = "대상 회원의 계정을 정지합니다. 정지 사유를 필수로 입력해야 합니다.")
+    @Operation(
+        summary = "회원 정지",
+        description = "대상 회원의 계정을 정지합니다. 정지 사유를 필수로 입력해야 합니다. 마지막 활성 최고 관리자는 정지할 수 없습니다(409 A0067).",
+    )
     @PutMapping("/members/{memberId}/suspend")
     fun suspendMember(
         @CurrentMember requester: MemberPrincipal,

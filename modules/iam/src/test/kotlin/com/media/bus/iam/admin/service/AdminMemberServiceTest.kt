@@ -10,6 +10,7 @@ import com.media.bus.iam.auth.entity.MemberRoleEntity
 import com.media.bus.iam.auth.entity.PermissionEntity
 import com.media.bus.iam.auth.entity.RoleEntity
 import com.media.bus.iam.auth.entity.RolePermissionEntity
+import com.media.bus.iam.auth.guard.ActiveMasterGuard
 import com.media.bus.iam.auth.repository.MemberRoleRepository
 import com.media.bus.iam.auth.repository.RolePermissionRepository
 import com.media.bus.iam.auth.repository.RoleRepository
@@ -56,6 +57,8 @@ class AdminMemberServiceTest {
     @MockK private lateinit var rolePermissionRepository: RolePermissionRepository
 
     @MockK private lateinit var memberStatusHistoryRepository: MemberStatusHistoryRepository
+
+    @MockK private lateinit var activeMasterGuard: ActiveMasterGuard
 
     @InjectMockKs private lateinit var adminMemberService: AdminMemberService
 
@@ -177,6 +180,7 @@ class AdminMemberServiceTest {
             val requester = mockMember(id = requesterId)
             every { memberRepository.findById(targetMemberId) } returns member
             every { memberRepository.findById(requesterId) } returns requester
+            every { activeMasterGuard.requireAnotherActiveMaster(targetMemberId) } just Runs
             every { loginSessionService.endAll(targetMemberId) } just Runs
 
             mockkObject(MemberStatusHistoryEntity.Companion)

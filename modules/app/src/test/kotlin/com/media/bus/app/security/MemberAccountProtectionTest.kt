@@ -7,6 +7,8 @@ import com.media.bus.app.web.logIn
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
+import com.media.bus.iam.auth.entity.MemberRoleTable
+import com.media.bus.iam.auth.entity.RoleTable
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.MemberTable
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
@@ -75,7 +77,7 @@ class MemberAccountProtectionTest {
         email = "$loginId@example.com"
         memberId = inTransaction {
             TransactionManager.current().exec("CREATE SCHEMA IF NOT EXISTS auth")
-            SchemaUtils.create(MemberTable)
+            SchemaUtils.create(MemberTable, RoleTable, MemberRoleTable)
             MemberEntity.create(loginId, "encoded", email, OLD_PHONE, null, "홍길동").id.value
         }
         every { valueOps.get("member-verify:$memberId") } returns "verified"

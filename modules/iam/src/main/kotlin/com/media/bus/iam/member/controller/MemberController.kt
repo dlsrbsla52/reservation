@@ -52,14 +52,20 @@ class MemberController(
 
     /** 회원 탈퇴. */
     @Authorize
-    @Operation(summary = "회원 탈퇴", description = "2차 본인 인증 완료 후 회원 탈퇴를 처리합니다.")
+    @Operation(
+        summary = "회원 탈퇴",
+        description = "2차 본인 인증 완료 후 회원 탈퇴를 처리합니다. 마지막 활성 최고 관리자는 탈퇴할 수 없습니다(409 A0067).",
+    )
     @DeleteMapping("/withdraw")
     fun withdraw(@CurrentMember member: MemberPrincipal): ApiResponse<Unit?> =
         ApiResponse.successWith { memberFacade.withdraw(member.id.toString()) }
 
     /** 계정 일시 비활성화. */
     @Authorize
-    @Operation(summary = "계정 비활성화", description = "2차 본인 인증 완료 후 계정을 일시 비활성화 상태(INACTIVE)로 전환합니다.")
+    @Operation(
+        summary = "계정 비활성화",
+        description = "2차 본인 인증 완료 후 계정을 일시 비활성화 상태(INACTIVE)로 전환합니다. 마지막 활성 최고 관리자는 비활성화할 수 없습니다(409 A0067).",
+    )
     @PostMapping("/deactivate")
     fun deactivate(
         @CurrentMember member: MemberPrincipal,

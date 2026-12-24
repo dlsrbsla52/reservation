@@ -40,6 +40,7 @@ Base package: `com.media.bus.stop`
 `(y_crd, x_crd)` 복합 인덱스 `idx_stop_coord`로 bbox 범위 조회를 지원한다.
 
 - 문자열 ↔ `BigDecimal` 변환은 **반드시 `Coordinate`를 경유**한다 (범위 검증 + scale 7 정규화)
+- 소수 자릿수(`scale`)가 50을 넘는 입력은 범위 비교·반올림 전에 거절한다. `1E-50000000` 같은 값은 범위를 통과한 뒤 `setScale`이 CPU를 10초 이상 쓴다
 - 좌표 비교는 `Coordinate.isSame`을 쓴다. `BigDecimal.equals`는 scale까지 비교하므로
   (`37.0 != 37.0000000`) 그냥 쓰면 공공 API 재동기화마다 변경 없는 정류소를 변경으로 오탐지한다
 - `parseXxx`는 실패 시 400 예외(수기 등록 경로), `parseOrNullXxx`는 null 반환(일괄 적재 경로)

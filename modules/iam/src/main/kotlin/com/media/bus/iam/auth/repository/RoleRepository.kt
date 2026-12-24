@@ -16,4 +16,8 @@ class RoleRepository {
 
     fun findByName(name: String): RoleEntity? =
         RoleEntity.find { RoleTable.name eq name }.firstOrNull()
+
+    /** 역할 행을 잠그고 읽는다 */
+    fun findByNameForUpdate(name: String): RoleEntity? =
+        RoleEntity.find { RoleTable.name eq name }.forUpdate().firstOrNull()
 }

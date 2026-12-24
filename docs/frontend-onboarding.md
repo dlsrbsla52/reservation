@@ -254,8 +254,8 @@ api.interceptors.response.use(
 | GET  | `/me` | 내 정보 조회 (로그인 필요) |
 | POST | `/find/me` | 아이디 찾기 (로그인 불필요). 본문에 `memberName` + `phoneNumber` 또는 `email`. 응답은 `loginId`만 |
 | POST | `/modify` | 내 정보 수정 |
-| DELETE | `/withdraw` | 회원 탈퇴 |
-| POST | `/deactivate` | 계정 비활성화 |
+| DELETE | `/withdraw` | 회원 탈퇴. 마지막 활성 최고 관리자는 `409 / A0067` |
+| POST | `/deactivate` | 계정 비활성화. 마지막 활성 최고 관리자는 `409 / A0067` |
 
 아이디 찾기는 `POST /api/v1/member/find/me`에 JSON 본문을 보낸다. 이전 GET 호출은 지원하지 않는다.
 IP당 1분 5회, 전화번호·이메일 각각 10분 5회를 초과하면 `429 / A0022`를 반환한다.
@@ -278,11 +278,11 @@ ACTIVE·INACTIVE 회원만 조회하며, SUSPENDED·WITHDRAWN 회원은 회원 �
 | GET  | `/members` | 회원 목록 |
 | GET  | `/members/search` | 회원 검색 |
 | GET  | `/members/{memberId}` | 회원 상세 |
-| PUT  | `/members/{memberId}/suspend` | 회원 정지. 최고 관리자도 다른 최고 관리자가 정지할 수 있다(본인 제외) |
+| PUT  | `/members/{memberId}/suspend` | 회원 정지. 최고 관리자도 다른 최고 관리자가 정지할 수 있다(본인 제외). 마지막 활성 최고 관리자는 `409 / A0067` |
 | POST | `/members/{memberId}/logout` | 회원을 모든 기기에서 로그아웃 |
 | PUT  | `/members/{memberId}/unsuspend` | 정지 해제 |
 | GET  | `/members/{memberId}/status-history` | 상태 변경 이력 |
-| GET/POST/PUT/DELETE | `/authorization/...` | 역할/권한 관리 |
+| GET/POST/PUT/DELETE | `/authorization/...` | 역할/권한 관리. 본인 역할 변경 `400 / A0065`, 최고 관리자 역할의 `MANAGE` 해제 `400 / A0066`, 마지막 활성 최고 관리자의 역할 변경 `409 / A0067` |
 | POST | `/stop/simple` | 정류소 단건 등록 (수동, ADMIN + WRITE) |
 | POST | `/stop/register/bulk` | 서울 열린데이터광장 일괄 동기화 |
 
