@@ -4,9 +4,8 @@ import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.reservation.booking.entity.BookingConfirmGroupTable
 import com.media.bus.reservation.booking.entity.BookingConfirmItemTable
 import com.media.bus.reservation.booking.entity.ReservationHistoryTable
+import com.media.bus.reservation.contracttarget.dto.ContractTargetProfile
 import com.media.bus.reservation.contracttarget.dto.ContractTargetSearchCondition
-import com.media.bus.reservation.contracttarget.dto.CreateContractTargetCommand
-import com.media.bus.reservation.contracttarget.dto.UpdateContractTargetCommand
 import com.media.bus.reservation.contracttarget.entity.ContractTargetTable
 import com.media.bus.reservation.contracttarget.entity.enums.ContractTargetStatus
 import com.media.bus.reservation.contracttarget.repository.ContractTargetRepository
@@ -76,8 +75,8 @@ class ContractTargetPostgresIT {
 
     @Test
     fun `저장한 대상을 그대로 읽고 하이픈을 넣은 번호와 번호의 일부로 찾는다`() {
-        val created = transaction(db) { facade.create(adminId, CreateContractTargetCommand("더미 병원", "123-45-67890", "더미 주소", "더미 메모")) }
-        val other = transaction(db) { facade.create(adminId, CreateContractTargetCommand("다른 대상", "9876543210", null, null)) }
+        val created = transaction(db) { facade.create(adminId, ContractTargetProfile("더미 병원", "123-45-67890", "더미 주소", "더미 메모")) }
+        val other = transaction(db) { facade.create(adminId, ContractTargetProfile("다른 대상", "9876543210", null, null)) }
 
         val found = transaction(db) { facade.find(created.id) }
         val byHyphen = search("123-45-67890")
@@ -92,9 +91,9 @@ class ContractTargetPostgresIT {
 
     @Test
     fun `검색어의 퍼센트와 밑줄은 글자 그대로 찾고 결과는 최근 등록순이다`() {
-        val first = transaction(db) { facade.create(adminId, CreateContractTargetCommand("할인_100%", null, null, null)) }
-        val second = transaction(db) { facade.create(adminId, CreateContractTargetCommand("할인A100X", null, null, null)) }
-        val third = transaction(db) { facade.create(adminId, CreateContractTargetCommand("할인_100% 분원", null, null, null)) }
+        val first = transaction(db) { facade.create(adminId, ContractTargetProfile("할인_100%", null, null, null)) }
+        val second = transaction(db) { facade.create(adminId, ContractTargetProfile("할인A100X", null, null, null)) }
+        val third = transaction(db) { facade.create(adminId, ContractTargetProfile("할인_100% 분원", null, null, null)) }
 
         assertThat(search("_100%")).containsExactly(third.id, first.id)
         assertThat(search("할인")).containsExactly(third.id, second.id, first.id)
@@ -103,9 +102,9 @@ class ContractTargetPostgresIT {
     @Test
     fun `이름과 주소는 줄바꿈과 앞뒤 공백을 빼고 저장하고 공백과 영문 대소문자를 무시하고 찾는다`() {
         val spaced = transaction(db) {
-            facade.create(adminId, CreateContractTargetCommand("$FULL_WIDTH 더미\r\n 병원$NBSP", null, "\n가상시 나동 1층 ", " 더미 메모\n"))
+            facade.create(adminId, ContractTargetProfile("$FULL_WIDTH 더미\r\n 병원$NBSP", null, "\n가상시 나동 1층 ", " 더미 메모\n"))
         }
-        val english = transaction(db) { facade.create(adminId, CreateContractTargetCommand("Mixed Case Clinic", null, "Sample Tower B1", null)) }
+        val english = transaction(db) { facade.create(adminId, ContractTargetProfile("Mixed Case Clinic", null, "Sample Tower B1", null)) }
 
         assertThat(listOf(spaced.name, spaced.address, spaced.memo)).containsExactly("더미 병원", "가상시 나동 1층", "더미 메모")
         assertThat(search("더미병원")).containsExactly(spaced.id)
@@ -126,13 +125,13 @@ class ContractTargetPostgresIT {
 
     @Test
     fun `수정은 행을 잠그고 바뀐 칸만 돌려주며 사용 중지된 대상은 requireActive가 R0019다`() {
-        val created = transaction(db) { facade.create(adminId, CreateContractTargetCommand("더미 병원", "1234567890", null, null)) }
+        val created = transaction(db) { facade.create(adminId, ContractTargetProfile("더미 병원", "1234567890", null, null)) }
 
         val sameNumber = transaction(db) {
-            facade.update(adminId, created.id, UpdateContractTargetCommand("더미 병원", "12-3456-7890", null, null, ContractTargetStatus.ACTIVE))
+            facade.update(adminId, created.id, ContractTargetProfile("더미 병원", "12-3456-7890", null, null), ContractTargetStatus.ACTIVE)
         }
         val stopped = transaction(db) {
-            facade.update(adminId, created.id, UpdateContractTargetCommand("더미 병원", null, null, null, ContractTargetStatus.INACTIVE))
+            facade.update(adminId, created.id, ContractTargetProfile("더미 병원", null, null, null), ContractTargetStatus.INACTIVE)
         }
         val inactive = assertThrows<BusinessException> { transaction(db) { service.requireActive(created.id) } }
         val missing = assertThrows<BusinessException> { transaction(db) { service.requireActive(UUID.randomUUID()) } }
