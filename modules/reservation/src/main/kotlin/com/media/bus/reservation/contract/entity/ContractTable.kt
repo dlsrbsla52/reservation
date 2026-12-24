@@ -25,4 +25,5 @@ object ContractTable : DateBaseTable("reservation.contract") {
     val cancelledAt = timestampWithTimeZone("cancelled_at").nullable()
     val cancelReason = varchar("cancel_reason", 500).nullable()
     val origin = enumerationByName<ContractOrigin>("origin", 20).default(ContractOrigin.NORMAL)
+    val note = text("note").nullable()
 }

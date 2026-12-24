@@ -37,6 +37,7 @@ class ContractEntity(
                 autoRenewal = false
                 contractStartDate = request.contractStartDate
                 contractEndDate = endDate
+                note = request.note
             }
 
         /** 기존 판매분 계약. 회원과 담당자 없이 바로 ACTIVE로 만든다 */
@@ -101,6 +102,9 @@ class ContractEntity(
         private set
 
     var origin by ContractTable.origin
+        private set
+
+    var note by ContractTable.note
         private set
 
     /** 상태를 바꾼다. 바꿀 수 없는 상태면 C0010이고, 취소로 바꿀 때만 취소 일시와 사유를 남긴다 */

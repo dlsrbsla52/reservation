@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog logicalFilePath="db/changelog/reservation/V010__contract_note.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- ========================
+       V010. 계약 메모
+       - 관리자가 계약을 만들 때 적는 메모(note)를 저장한다. 전에는 받기만 하고 버렸다
+       - null을 허용하는 칸 추가라 직전 버전 앱의 조회와 INSERT가 그대로 동작한다
+       ======================== -->
+
+  <changeSet id="V010-1" author="hig">
+    <comment>계약 메모 칸. 이미 있는 계약은 메모가 없다</comment>
+
+    <addColumn tableName="contract" schemaName="reservation">
+      <column name="note" type="TEXT" remarks="관리자가 계약을 만들 때 적은 메모"/>
+    </addColumn>
+
+    <rollback>
+      <dropColumn tableName="contract" schemaName="reservation" columnName="note"/>
+    </rollback>
+  </changeSet>
+
+</databaseChangeLog>
