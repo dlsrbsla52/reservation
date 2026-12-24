@@ -1,15 +1,12 @@
 package com.media.bus.iam.partner
 
+import com.media.bus.common.test.PostgresTestDatabase
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.iam.auth.repository.RolePermissionRepository
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.partner.entity.SalesAgencyMemberEntity
 import com.media.bus.iam.partner.entity.SalesAgencyMemberTable
 import com.media.bus.iam.sales.entity.SalesAgencyEntity
-import liquibase.Liquibase
-import liquibase.database.DatabaseFactory
-import liquibase.database.jvm.JdbcConnection
-import liquibase.resource.ClassLoaderResourceAccessor
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.catchThrowableOfType
 import org.jetbrains.exposed.v1.core.DatabaseConfig
@@ -22,7 +19,6 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
-import java.sql.DriverManager
 import java.util.*
 
 /** 파트너 역할·권한과 회사 연결 테이블(V015)을 실제 PostgreSQL에 changelog를 적용해 확인한다(기본 비활성) */
@@ -36,18 +32,12 @@ class PartnerAccountPostgresIT {
 
     @BeforeAll
     fun setUp() {
-        val url = System.getenv("IAM_IT_JDBC_URL")
-        val user = System.getenv("IAM_IT_DB_USER") ?: "postgres"
-        val password = System.getenv("IAM_IT_DB_PASSWORD") ?: "it"
-        DriverManager.getConnection(url, user, password).use { connection ->
-            val database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
-            Liquibase("db/changelog/iam/db.changelog-master.xml", ClassLoaderResourceAccessor(), database).update("")
-        }
+        val database = PostgresTestDatabase.create("IAM", "iam_it_partner_account", "db/changelog/iam/db.changelog-master.xml")
         db = Database.connect(
-            url = url,
+            url = database.url,
             driver = "org.postgresql.Driver",
-            user = user,
-            password = password,
+            user = database.user,
+            password = database.password,
             databaseConfig = DatabaseConfig { defaultMaxAttempts = 1 },
         )
     }

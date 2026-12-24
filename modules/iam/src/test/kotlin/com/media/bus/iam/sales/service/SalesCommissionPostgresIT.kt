@@ -1,6 +1,7 @@
 package com.media.bus.iam.sales.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.test.PostgresTestDatabase
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.iam.auth.entity.MemberRoleEntity
 import com.media.bus.iam.auth.entity.RoleEntity
@@ -17,10 +18,6 @@ import com.media.bus.iam.sales.entity.enums.SellerType
 import com.media.bus.iam.sales.regionPortOf
 import com.media.bus.iam.sales.repository.*
 import com.media.bus.iam.sales.sellerTypeService
-import liquibase.Liquibase
-import liquibase.database.DatabaseFactory
-import liquibase.database.jvm.JdbcConnection
-import liquibase.resource.ClassLoaderResourceAccessor
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.jetbrains.exposed.v1.core.DatabaseConfig
@@ -38,6 +35,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import java.math.BigDecimal
+import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.SQLException
 import java.time.Duration
@@ -56,9 +54,7 @@ import kotlin.random.Random
 class SalesCommissionPostgresIT {
 
     private lateinit var db: Database
-    private lateinit var url: String
-    private val user = System.getenv("IAM_IT_DB_USER") ?: "postgres"
-    private val password = System.getenv("IAM_IT_DB_PASSWORD") ?: "it"
+    private lateinit var database: PostgresTestDatabase
     private val adminId = UUID.randomUUID()
     private val calendar = SalesCalendar()
     private val today = calendar.today()
@@ -70,16 +66,12 @@ class SalesCommissionPostgresIT {
 
     @BeforeAll
     fun setUp() {
-        url = System.getenv("IAM_IT_JDBC_URL")
-        DriverManager.getConnection(url, user, password).use { connection ->
-            val database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
-            Liquibase("db/changelog/iam/db.changelog-master.xml", ClassLoaderResourceAccessor(), database).update("")
-        }
+        database = PostgresTestDatabase.create("IAM", "iam_it_sales_commission", "db/changelog/iam/db.changelog-master.xml")
         db = Database.connect(
-            url = url,
+            url = database.url,
             driver = "org.postgresql.Driver",
-            user = user,
-            password = password,
+            user = database.user,
+            password = database.password,
             databaseConfig = DatabaseConfig { defaultMaxAttempts = 1 },
         )
     }
@@ -376,13 +368,15 @@ class SalesCommissionPostgresIT {
         member.id.value
     }
 
-    private fun query(sql: String): List<String> = DriverManager.getConnection(url, user, password).use { connection ->
+    private fun connect(): Connection = DriverManager.getConnection(database.url, database.user, database.password)
+
+    private fun query(sql: String): List<String> = connect().use { connection ->
         connection.createStatement().use { statement ->
             statement.executeQuery(sql).use { rows -> generateSequence { if (rows.next()) rows.getString(1) else null }.toList() }
         }
     }
 
-    private fun execute(sql: String) = DriverManager.getConnection(url, user, password).use { connection ->
+    private fun execute(sql: String) = connect().use { connection ->
         connection.createStatement().use { it.execute(sql) }
     }
 }
