@@ -34,11 +34,24 @@ class ExistingSaleImportFacade(
         return rows.map { row -> if (row.endDate.isBefore(today)) ended(row) else checked.next() }
     }
 
-    /** 넣을 수 있는 줄만 넣는다. 결과는 요청 순서다 */
+    /** 넣을 수 있는 줄만 넣는다. 예상 밖의 예외가 나면 거기서 멈추고 그 줄부터 끝까지 FAILED로 돌려준다. 앞 줄은 이미 저장돼 있다. 결과는 요청 순서다 */
     fun importAll(rows: List<ExistingSaleRow>): List<ExistingSaleRowResult> {
         val today = LocalDate.now(SEOUL_ZONE)
+        val results = mutableListOf<ExistingSaleRowResult>()
 
-        return rows.map { row -> if (row.endDate.isBefore(today)) ended(row) else importOne(row, today) }
+        try {
+            rows.forEach { row -> results += if (row.endDate.isBefore(today)) ended(row) else importOne(row, today) }
+        } catch (e: Exception) {
+            log.error(
+                "[ExistingSaleImportFacade] 기존 판매분 넣기를 멈춤: rowCount={}, done={}, stopId={}",
+                rows.size,
+                results.size,
+                rows[results.size].stopId,
+                e,
+            )
+        }
+
+        return results + rows.drop(results.size).map { ExistingSaleRowResult(it.stopId, ExistingSaleOutcome.FAILED, null, false) }
     }
 
     private fun importOne(row: ExistingSaleRow, today: LocalDate): ExistingSaleRowResult {

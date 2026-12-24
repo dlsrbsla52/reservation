@@ -10,6 +10,7 @@ enum class ExistingSaleOutcome(
     CREATED("넣음"),
     ALREADY_SOLD("겹치는 계약이 있음"),
     ENDED("종료일이 지남"),
+    FAILED("넣지 못함"),
     ;
 
     companion object {
