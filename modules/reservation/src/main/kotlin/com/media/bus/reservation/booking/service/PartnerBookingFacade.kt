@@ -177,9 +177,14 @@ class PartnerBookingFacade(
         bookingId: UUID,
         reason: String,
     ): ValueChange {
-        if (reason.isBlank() || reason.length > MAX_REASON_LENGTH) throw BusinessException(CommonResult.VALIDATION_FAIL)
+        validateReason(reason)
 
         return partnerBookingService.revertConfirm(adminId, bookingId, reason)
+    }
+
+    /** 되돌리기·반려·가부킹 취소의 사유는 필수이고 500자까지다 */
+    private fun validateReason(reason: String) {
+        if (reason.isBlank() || reason.length > MAX_REASON_LENGTH) throw BusinessException(CommonResult.VALIDATION_FAIL)
     }
 
     /** 확정 줄의 글자 칸 넷을 보낸 값으로 바꾸고(null이면 비운다) 고친 뒤의 확정 정보를 함께 돌려준다. 이력은 남기지 않는다. 확정이 아니면 R0006, 각 500자를 넘으면 400 */
@@ -258,6 +263,7 @@ class PartnerBookingFacade(
         action: BookingAction,
         reason: String,
     ): ValueChange {
+        validateReason(reason)
         val change = partnerBookingService.decline(adminId, bookingId, action, reason)
         change.released?.let(stopHoldGate::evict)
 
