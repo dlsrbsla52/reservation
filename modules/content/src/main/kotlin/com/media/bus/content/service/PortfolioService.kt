@@ -11,6 +11,7 @@ import com.media.bus.content.entity.enums.PortfolioCategory
 import com.media.bus.content.repository.PortfolioRepository
 import com.media.bus.content.result.ContentResult
 import com.media.bus.content.storage.ContentStorage
+import com.media.bus.content.support.isDuplicate
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -69,7 +70,11 @@ class PortfolioService(
         return try {
             portfolioWriter.insert(command, category).also { log.info("[PortfolioService] 포트폴리오 등록: id={}", it.id) }
         } catch (e: Exception) {
-            command.legacyIdx?.let { portfolioWriter.findByLegacyIdx(it) } ?: throw e
+            if (!e.isDuplicate()) throw e
+
+            command.legacyIdx?.let { portfolioWriter.findByLegacyIdx(it) }
+                ?.also { log.info("[PortfolioService] 먼저 등록된 포트폴리오를 돌려줌: id={}", it.id) }
+                ?: throw e
         }
     }
 
@@ -78,26 +83,21 @@ class PortfolioService(
         InputValidator.validate(command)
         val current = portfolioWriter.currentKeys(id)
         val category = parseCategory(command.category)
-        contentImageService.verifyUploaded(ImagePurpose.PORTFOLIO, setOf(command.imageKey, command.thumbnailKey) - current)
+        val added = setOf(command.imageKey, command.thumbnailKey) - current
+        contentImageService.verifyUploaded(ImagePurpose.PORTFOLIO, added)
 
-        return portfolioWriter.apply(id, command, category).also { log.info("[PortfolioService] 포트폴리오 수정: id={}", id) }
+        return portfolioWriter.update(id, command, category, verified = added)
+            .also { log.info("[PortfolioService] 포트폴리오 수정: id={}", id) }
     }
 
-    @Transactional
     fun delete(id: UUID) {
-        val entity = find(id)
-        val keys = listOf(entity.imageKey, entity.thumbnailKey)
-        entity.delete()
-        storage.deleteAfterCommit(keys)
+        portfolioWriter.delete(id)
         log.info("[PortfolioService] 포트폴리오 삭제: id={}", id)
     }
 
     /** 화면에 보일 순서(앞쪽이 먼저)대로 받은 전체 ID로 정렬 순서를 다시 매긴다. */
-    @Transactional
     fun reorder(ids: List<UUID>) {
-        val all = portfolioRepository.findAll().associateBy { it.id.value }
-        ContentPaging.requireSameSet(ids, all.keys)
-        ids.forEachIndexed { index, id -> all.getValue(id).sortOrder = ids.size - index }
+        portfolioWriter.reorder(ids)
         log.info("[PortfolioService] 포트폴리오 정렬 변경: count={}", ids.size)
     }
 
@@ -108,7 +108,8 @@ class PortfolioService(
         page: Int,
         size: Int,
     ): PageResult<PortfolioView> {
-        val kw = ContentPaging.normalize(page, size, keyword)
+        ContentPaging.requireValidPage(page, size)
+        val kw = ContentPaging.normalizeKeyword(keyword)
         val parsed = category?.takeIf { it.isNotBlank() }?.let(::parseCategory)
 
         return PageResult(

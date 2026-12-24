@@ -56,8 +56,8 @@ class FaqService(
     /** 화면에 보일 순서대로 받은 전체 ID로 정렬 순서를 다시 매긴다. */
     @Transactional
     fun reorder(ids: List<UUID>) {
-        val all = faqRepository.findAll(visibleOnly = false).associateBy { it.id.value }
-        ContentPaging.requireSameSet(ids, all.keys)
+        val all = faqRepository.lockAll().associateBy { it.id.value }
+        ContentPaging.requireSameIds(ids, all.keys)
         ids.forEachIndexed { index, id -> all.getValue(id).sortOrder = index + 1 }
         log.info("[FaqService] FAQ 정렬 변경: count={}", ids.size)
     }

@@ -1,5 +1,7 @@
 package com.media.bus.content.repository
 
+import com.media.bus.common.persistence.containsPattern
+import com.media.bus.content.dto.NoticeSummaryView
 import com.media.bus.content.entity.NoticeEntity
 import com.media.bus.content.entity.NoticeImageEntity
 import com.media.bus.content.entity.NoticeImageTable
@@ -12,6 +14,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.like
 import org.jetbrains.exposed.v1.core.plus
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Repository
@@ -21,6 +24,7 @@ import java.util.*
 @Repository
 class NoticeRepository {
 
+    /** 목록 한 쪽을 본문 없이 요약에 쓰는 칸만 읽는다. */
     @Transactional(readOnly = true)
     fun findPage(
         keyword: String?,
@@ -28,8 +32,16 @@ class NoticeRepository {
         visibleOnly: Boolean,
         page: Int,
         size: Int,
-    ): List<NoticeEntity> =
-        NoticeTable.selectAll()
+    ): List<NoticeSummaryView> =
+        NoticeTable
+            .select(
+                NoticeTable.id,
+                NoticeTable.title,
+                NoticeTable.pinned,
+                NoticeTable.visible,
+                NoticeTable.viewCount,
+                NoticeTable.publishedAt,
+            )
             .where { predicate(keyword, searchType, visibleOnly) }
             .orderBy(
                 NoticeTable.pinned to SortOrder.DESC,
@@ -38,7 +50,16 @@ class NoticeRepository {
             )
             .limit(size)
             .offset(page.toLong() * size)
-            .map { NoticeEntity.wrapRow(it) }
+            .map {
+                NoticeSummaryView(
+                    id = it[NoticeTable.id].value,
+                    title = it[NoticeTable.title],
+                    pinned = it[NoticeTable.pinned],
+                    visible = it[NoticeTable.visible],
+                    viewCount = it[NoticeTable.viewCount],
+                    publishedAt = it[NoticeTable.publishedAt],
+                )
+            }
 
     @Transactional(readOnly = true)
     fun count(
@@ -50,6 +71,10 @@ class NoticeRepository {
 
     @Transactional(readOnly = true)
     fun findById(id: UUID): NoticeEntity? = NoticeEntity.findById(id)
+
+    /** 행을 잠그고 읽는다. 겹친 수정·삭제를 한 건씩 처리한다. */
+    @Transactional
+    fun lockById(id: UUID): NoticeEntity? = NoticeEntity.find { NoticeTable.id eq id }.forUpdate().firstOrNull()
 
     @Transactional(readOnly = true)
     fun findByLegacyIdx(legacyIdx: Int): NoticeEntity? =
@@ -78,7 +103,7 @@ class NoticeRepository {
     ): Op<Boolean> {
         val conditions = mutableListOf<Op<Boolean>>()
         keyword?.let {
-            val pattern = "%${ContentQueries.escapeLike(it)}%"
+            val pattern = containsPattern(it)
             conditions += when (searchType) {
                 NoticeSearchType.TITLE -> NoticeTable.title like pattern
                 NoticeSearchType.BODY -> NoticeTable.body like pattern

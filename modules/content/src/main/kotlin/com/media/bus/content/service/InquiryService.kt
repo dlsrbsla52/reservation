@@ -41,7 +41,7 @@ class InquiryService(
         page: Int,
         size: Int,
     ): PageResult<InquiryView> {
-        ContentPaging.normalize(page, size, null)
+        ContentPaging.requireValidPage(page, size)
         val parsed = status?.takeIf { it.isNotBlank() }?.let(::parseStatus)
 
         return PageResult(
@@ -55,7 +55,7 @@ class InquiryService(
     @Transactional(readOnly = true)
     fun get(id: UUID): InquiryView = toView(find(id))
 
-    /** 처리 상태를 바꾸고 처리한 관리자를 기록한다. 메모는 null이면 유지하고 빈 문자열이면 지운다. */
+    /** 처리 상태와 메모를 바꾼다. 처리자와 처리 시각은 상태가 바뀔 때만 달라진다. 메모는 null이면 유지하고 빈 문자열이면 지운다. */
     @Transactional
     fun changeStatus(
         id: UUID,

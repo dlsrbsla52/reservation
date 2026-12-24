@@ -9,4 +9,7 @@
   <!-- V001: 홈페이지 콘텐츠 스키마와 포트폴리오·공지·FAQ·온라인 문의 테이블 -->
   <include file="/db/changelog/content/V001__content_tables.xml"/>
 
+  <!-- V002: 포트폴리오 원본·썸네일과 공지 이미지 키에 유니크 인덱스(중복이 있으면 멈춘다) -->
+  <include file="/db/changelog/content/V002__image_key_unique.xml"/>
+
 </databaseChangeLog>
