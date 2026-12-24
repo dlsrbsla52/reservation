@@ -3,6 +3,8 @@ package com.media.bus.campaign.storage
 import com.media.bus.campaign.result.CampaignResult
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.ServiceException
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -10,6 +12,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.URI
 import java.net.URLDecoder
 import java.time.Duration
@@ -20,20 +24,33 @@ import java.util.concurrent.TimeUnit
 
 class CampaignStorageTest {
 
+    private val deleted = CopyOnWriteArrayList<List<String>>()
+    private val deletedSignal = CountDownLatch(1)
+    private val s3 = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
+        createContext("/") { recordDeletion(it) }
+        start()
+    }
     private val properties = CampaignStorageProperties(
-        endpoint = "http://localhost:9000",
+        endpoint = "http://127.0.0.1:${s3.address.port}",
         bucket = "test-campaign",
         accessKey = "test-access-key",
         secretKey = "test-secret-key",
         region = "us-east-1",
         pathStyle = true,
+        apiCallTimeout = Duration.ofSeconds(10),
+        apiCallAttemptTimeout = Duration.ofSeconds(5),
     )
-    private val deleted = CopyOnWriteArrayList<List<String>>()
-    private val deletedSignal = CountDownLatch(1)
 
-    private fun storage(properties: CampaignStorageProperties) = object : CampaignStorage(properties) {
-        override fun deleteNow(keys: List<String>) {
-            deleted.add(keys)
+    private fun storage(properties: CampaignStorageProperties) = CampaignStorage(properties)
+
+    /** 삭제 요청 하나에 담긴 키를 요청 단위로 모은다 */
+    private fun recordDeletion(exchange: HttpExchange) {
+        exchange.use {
+            val body = it.requestBody.readAllBytes().decodeToString()
+            deleted.add(KEY_ELEMENT.findAll(body).map { key -> key.groupValues[1] }.toList())
+            val response = "<DeleteResult></DeleteResult>".toByteArray()
+            it.sendResponseHeaders(200, response.size.toLong())
+            it.responseBody.write(response)
             deletedSignal.countDown()
         }
     }
@@ -50,6 +67,7 @@ class CampaignStorageTest {
     @AfterEach
     fun clearSynchronization() {
         TransactionSynchronizationManager.clearSynchronization()
+        s3.stop(0)
     }
 
     @Test
@@ -136,7 +154,7 @@ class CampaignStorageTest {
         assertThat(deleted).isEmpty()
         TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
 
-        assertThat(deletedSignal.await(2, TimeUnit.SECONDS)).isTrue()
+        assertThat(deletedSignal.await(10, TimeUnit.SECONDS)).isTrue()
         assertThat(deleted).containsExactly(listOf("a.png"))
     }
 
@@ -148,5 +166,10 @@ class CampaignStorageTest {
 
         assertThat(deletedSignal.await(300, TimeUnit.MILLISECONDS)).isFalse()
         assertThat(deleted).isEmpty()
+    }
+
+    private companion object {
+
+        val KEY_ELEMENT = Regex("<Key>(.*?)</Key>")
     }
 }
