@@ -1,7 +1,7 @@
-package com.media.bus.iam.admin.repository
+package com.media.bus.iam.member.repository
 
-import com.media.bus.iam.admin.entity.MemberStatusHistoryEntity
-import com.media.bus.iam.admin.entity.MemberStatusHistoryTable
+import com.media.bus.iam.member.entity.MemberStatusHistoryEntity
+import com.media.bus.iam.member.entity.MemberStatusHistoryTable
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.eq
 import org.springframework.stereotype.Repository

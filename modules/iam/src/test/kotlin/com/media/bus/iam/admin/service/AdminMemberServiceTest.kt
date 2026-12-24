@@ -3,13 +3,10 @@ package com.media.bus.iam.admin.service
 import com.media.bus.common.exceptions.BaseException
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.iam.admin.entity.MemberStatusHistoryEntity
 import com.media.bus.iam.admin.guard.AdminRegisterRequestValidator
-import com.media.bus.iam.admin.repository.MemberStatusHistoryRepository
 import com.media.bus.iam.auth.entity.MemberRoleEntity
 import com.media.bus.iam.auth.entity.PermissionEntity
 import com.media.bus.iam.auth.entity.RoleEntity
-import com.media.bus.iam.auth.entity.RolePermissionEntity
 import com.media.bus.iam.auth.guard.ActiveMasterGuard
 import com.media.bus.iam.auth.repository.MemberRoleRepository
 import com.media.bus.iam.auth.repository.RolePermissionRepository
@@ -20,7 +17,9 @@ import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.dto.MemberWithRole
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
+import com.media.bus.iam.member.entity.enumerated.MemberStatusAction
 import com.media.bus.iam.member.repository.MemberRepository
+import com.media.bus.iam.member.repository.MemberStatusHistoryRepository
 import io.mockk.*
 import io.mockk.impl.annotations.InjectMockKs
 import io.mockk.impl.annotations.MockK
@@ -79,6 +78,7 @@ class AdminMemberServiceTest {
         every { member.businessNumber } returns null
         every { member.createdAt } returns OffsetDateTime.now()
         every { member.updatedAt } returns OffsetDateTime.now()
+        every { member.transition(any(), any(), any()) } answers { firstArg<MemberStatusAction>().requireAllowed(status) }
 
         return member
     }
@@ -103,13 +103,6 @@ class AdminMemberServiceTest {
         every { perm.displayName } returns "조회"
 
         return perm
-    }
-
-    private fun mockRolePermission(permission: PermissionEntity): RolePermissionEntity {
-        val rp = mockk<RolePermissionEntity>(relaxUnitFun = true)
-        every { rp.permission } returns permission
-
-        return rp
     }
 
     @Nested
@@ -147,7 +140,7 @@ class AdminMemberServiceTest {
 
             every { memberRepository.findById(targetMemberId) } returns member
             every { memberRoleRepository.findByMemberId(targetMemberId) } returns memberRole
-            every { rolePermissionRepository.findByRoleId(any()) } returns listOf(mockRolePermission(permission))
+            every { rolePermissionRepository.findPermissionsByRoleId(any()) } returns listOf(permission)
 
             val result = adminMemberService.findMemberDetail(targetMemberId)
 
@@ -178,20 +171,15 @@ class AdminMemberServiceTest {
         fun `정상 정지`() {
             val member = mockMember()
             val requester = mockMember(id = requesterId)
-            every { memberRepository.findById(targetMemberId) } returns member
-            every { memberRepository.findById(requesterId) } returns requester
+            every { memberRepository.findAllByIdsForUpdate(setOf(targetMemberId, requesterId)) } returns listOf(requester, member)
             every { activeMasterGuard.requireAnotherActiveMaster(targetMemberId) } just Runs
-            every { loginSessionService.endAll(targetMemberId) } just Runs
-
-            mockkObject(MemberStatusHistoryEntity.Companion)
-            every { MemberStatusHistoryEntity.create(any(), any(), any(), any(), any()) } returns mockk(relaxUnitFun = true)
 
             adminMemberService.suspendMember(requesterId, targetMemberId, "이용약관 위반")
 
-            verify { member.suspend() }
-            verify { loginSessionService.endAll(targetMemberId) }
-
-            unmockkObject(MemberStatusHistoryEntity.Companion)
+            verifyOrder {
+                activeMasterGuard.requireAnotherActiveMaster(targetMemberId)
+                member.transition(MemberStatusAction.SUSPEND, "이용약관 위반", requester)
+            }
         }
 
         @Test
@@ -208,7 +196,8 @@ class AdminMemberServiceTest {
         @Test
         fun `비ACTIVE 회원`() {
             val member = mockMember(status = MemberStatus.SUSPENDED)
-            every { memberRepository.findById(targetMemberId) } returns member
+            val requester = mockMember(id = requesterId)
+            every { memberRepository.findAllByIdsForUpdate(setOf(targetMemberId, requesterId)) } returns listOf(member, requester)
 
             assertThatThrownBy { adminMemberService.suspendMember(requesterId, targetMemberId, "사유") }
                 .isInstanceOf(BusinessException::class.java)
@@ -228,23 +217,27 @@ class AdminMemberServiceTest {
         fun `정상 해제`() {
             val member = mockMember(status = MemberStatus.SUSPENDED)
             val requester = mockMember(id = requesterId)
-            every { memberRepository.findById(targetMemberId) } returns member
-            every { memberRepository.findById(requesterId) } returns requester
-
-            mockkObject(MemberStatusHistoryEntity.Companion)
-            every { MemberStatusHistoryEntity.create(any(), any(), any(), any(), any()) } returns mockk(relaxUnitFun = true)
+            every { memberRepository.findAllByIdsForUpdate(setOf(targetMemberId, requesterId)) } returns listOf(member, requester)
 
             adminMemberService.unsuspendMember(requesterId, targetMemberId, "경고 조치 완료")
 
-            verify { member.unsuspend() }
+            verify { member.transition(MemberStatusAction.UNSUSPEND, "경고 조치 완료", requester) }
+        }
 
-            unmockkObject(MemberStatusHistoryEntity.Companion)
+        @Test
+        fun `회원 없음`() {
+            val requester = mockMember(id = requesterId)
+            every { memberRepository.findAllByIdsForUpdate(setOf(targetMemberId, requesterId)) } returns listOf(requester)
+
+            assertThatThrownBy { adminMemberService.unsuspendMember(requesterId, targetMemberId, "사유") }
+                .extracting("result").isEqualTo(AuthResult.MEMBER_NOT_FOUND)
         }
 
         @Test
         fun `비SUSPENDED 회원`() {
             val member = mockMember(status = MemberStatus.ACTIVE)
-            every { memberRepository.findById(targetMemberId) } returns member
+            val requester = mockMember(id = requesterId)
+            every { memberRepository.findAllByIdsForUpdate(setOf(targetMemberId, requesterId)) } returns listOf(member, requester)
 
             assertThatThrownBy { adminMemberService.unsuspendMember(requesterId, targetMemberId, "사유") }
                 .isInstanceOf(BusinessException::class.java)

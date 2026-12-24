@@ -23,9 +23,4 @@ class ManagerCommissionEntity(
 
     var memberId by ManagerCommissionTable.memberId
     var commissionRate by ManagerCommissionTable.commissionRate
-
-    /** 정산 비율을 변경한다 */
-    fun updateRate(newRate: BigDecimal) {
-        commissionRate = newRate
-    }
 }

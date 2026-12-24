@@ -1,6 +1,6 @@
 package com.media.bus.iam.admin.dto
 
-import com.media.bus.iam.admin.entity.MemberStatusHistoryEntity
+import com.media.bus.iam.member.entity.MemberStatusHistoryEntity
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.OffsetDateTime
@@ -37,7 +37,7 @@ data class MemberStatusHistoryResponse(
                 previousStatus = entity.previousStatus,
                 newStatus = entity.newStatus,
                 reason = entity.reason,
-                changedBy = entity.changedBy.id.value,
+                changedBy = entity.changedById.value,
                 createdAt = entity.createdAt,
             )
     }

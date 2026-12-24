@@ -13,7 +13,6 @@ import com.media.bus.iam.auth.repository.PermissionRepository
 import com.media.bus.iam.auth.repository.RolePermissionRepository
 import com.media.bus.iam.auth.repository.RoleRepository
 import com.media.bus.iam.auth.result.AuthResult
-import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.repository.MemberRepository
 import io.mockk.Runs
@@ -48,7 +47,7 @@ class AdminAuthorizationServiceTest {
 
     @MockK private lateinit var memberRepository: MemberRepository
 
-    @MockK private lateinit var loginSessionService: LoginSessionService
+    @MockK private lateinit var commissionService: AdminCommissionService
 
     @MockK private lateinit var activeMasterGuard: ActiveMasterGuard
 
@@ -283,37 +282,55 @@ class AdminAuthorizationServiceTest {
     inner class ChangeMemberRole {
 
         @Test
-        fun `역할을 바꾸면 그 회원을 로그아웃시키고 바꾸기 전 역할을 돌려준다`() {
+        fun `관리자 역할로 바꾸면 요청자 이름으로 기본 정산 비율을 챙기고 바꾸기 전 역할을 돌려준다`() {
             val newRole = mockRole("ADMIN_USER")
             val previousRole = mockRole("MEMBER")
             val memberRole = mockk<MemberRoleEntity>(relaxUnitFun = true)
             every { memberRole.role } returns previousRole
-            every { memberRepository.findById(testMemberId) } returns mockk<MemberEntity>(relaxUnitFun = true)
+            every { memberRepository.findByIdForUpdate(testMemberId) } returns mockk<MemberEntity>(relaxUnitFun = true)
             every { roleRepository.findByName("ADMIN_USER") } returns newRole
             every { memberRoleRepository.findByMemberId(testMemberId) } returns memberRole
             every { activeMasterGuard.requireAnotherActiveMaster(testMemberId) } just Runs
-            every { loginSessionService.endAll(testMemberId) } just Runs
+            every { commissionService.ensureManagerCommission(testMemberId, requesterId) } just Runs
 
             val previousRoleName = service.changeMemberRole(requesterId, testMemberId, ChangeMemberRoleRequest("ADMIN_USER"))
 
             assertThat(previousRoleName).isEqualTo("MEMBER")
             verify { memberRole.role = newRole }
-            verify { loginSessionService.endAll(testMemberId) }
+            verify(exactly = 1) { commissionService.ensureManagerCommission(testMemberId, requesterId) }
+        }
+
+        @Test
+        fun `일반 회원 역할로 바꾸면 정산 비율을 만들지 않는다`() {
+            val newRole = mockRole("MEMBER")
+            val previousRole = mockRole("ADMIN_USER")
+            val memberRole = mockk<MemberRoleEntity>(relaxUnitFun = true)
+            every { memberRole.role } returns previousRole
+            every { memberRepository.findByIdForUpdate(testMemberId) } returns mockk<MemberEntity>()
+            every { roleRepository.findByName("MEMBER") } returns newRole
+            every { memberRoleRepository.findByMemberId(testMemberId) } returns memberRole
+            every { activeMasterGuard.requireAnotherActiveMaster(testMemberId) } just Runs
+
+            service.changeMemberRole(requesterId, testMemberId, ChangeMemberRoleRequest("MEMBER"))
+
+            verify { memberRole.role = newRole }
+            verify(exactly = 0) { commissionService.ensureManagerCommission(any(), any()) }
         }
 
         @Test
         fun `회원 없음`() {
-            every { memberRepository.findById(testMemberId) } returns null
+            every { memberRepository.findByIdForUpdate(testMemberId) } returns null
 
             assertThatThrownBy {
                 service.changeMemberRole(requesterId, testMemberId, ChangeMemberRoleRequest("ADMIN_USER"))
             }.isInstanceOf(BaseException::class.java)
+                .extracting("result").isEqualTo(AuthResult.MEMBER_NOT_FOUND)
         }
 
         @Test
         fun `역할 없음`() {
             val member = mockk<MemberEntity>(relaxUnitFun = true)
-            every { memberRepository.findById(testMemberId) } returns member
+            every { memberRepository.findByIdForUpdate(testMemberId) } returns member
             every { roleRepository.findByName("UNKNOWN") } returns null
 
             assertThatThrownBy {

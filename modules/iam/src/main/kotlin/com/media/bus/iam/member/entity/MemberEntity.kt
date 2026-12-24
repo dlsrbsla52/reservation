@@ -3,6 +3,8 @@ package com.media.bus.iam.member.entity
 import com.media.bus.common.entity.common.DateBaseEntity
 import com.media.bus.common.entity.common.UuidV7
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
+import com.media.bus.iam.member.entity.enumerated.MemberStatusAction
+import com.media.bus.iam.support.normalizeEmail
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
 import java.util.*
@@ -14,7 +16,7 @@ class MemberEntity(
 
     companion object : UUIDEntityClass<MemberEntity>(MemberTable) {
 
-        /** 일반 회원 생성 팩토리 — 이메일 미인증 상태로 시작 */
+        /** 일반 회원 생성 팩토리 — 이메일 미인증 상태로 시작하고, 이메일은 정리한 값으로 저장한다 */
         fun create(
             loginId: String,
             encodedPassword: String,
@@ -25,7 +27,7 @@ class MemberEntity(
         ): MemberEntity = new(UuidV7.generate()) {
             this.loginId = loginId
             this.password = encodedPassword
-            this.email = email
+            this.email = normalizeEmail(email)
             this.phoneNumber = phoneNumber
             this.emailVerified = false
             this.status = MemberStatus.ACTIVE
@@ -43,7 +45,7 @@ class MemberEntity(
         ): MemberEntity = new(UuidV7.generate()) {
             this.loginId = loginId
             this.password = encodedPassword
-            this.email = email
+            this.email = normalizeEmail(email)
             this.phoneNumber = phoneNumber
             this.emailVerified = true
             this.status = MemberStatus.ACTIVE
@@ -69,12 +71,16 @@ class MemberEntity(
         emailVerified = true
     }
 
-    fun withdraw() {
-        status = MemberStatus.WITHDRAWN
-    }
-
-    fun suspend() {
-        status = MemberStatus.SUSPENDED
+    /** 허용한 상태에서만 상태를 바꾸고 이력을 남긴다. 회원 행을 잠그고 읽은 뒤에 부른다 */
+    fun transition(
+        action: MemberStatusAction,
+        reason: String,
+        changedBy: MemberEntity,
+    ) {
+        action.requireAllowed(status)
+        val previousStatus = status
+        status = action.to
+        MemberStatusHistoryEntity.create(this, previousStatus, action.to, reason, changedBy)
     }
 
     fun changePhoneNumber(phoneNumber: String) {
@@ -93,20 +99,5 @@ class MemberEntity(
         password = encodedPassword
         passwordRevision = UUID.randomUUID()
         passwordChangeRequired = true
-    }
-
-    /** 계정 정지 해제 — SUSPENDED → ACTIVE */
-    fun unsuspend() {
-        status = MemberStatus.ACTIVE
-    }
-
-    /** 사용자 본인에 의한 계정 비활성화 — ACTIVE → INACTIVE */
-    fun deactivate() {
-        status = MemberStatus.INACTIVE
-    }
-
-    /** 비활성 계정 재활성화 — INACTIVE → ACTIVE */
-    fun reactivate() {
-        status = MemberStatus.ACTIVE
     }
 }

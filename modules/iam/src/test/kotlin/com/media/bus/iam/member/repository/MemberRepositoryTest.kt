@@ -94,6 +94,40 @@ class MemberRepositoryTest {
     }
 
     @Test
+    fun `이메일은 대소문자와 앞뒤 공백을 무시하고 찾고 여럿이면 글자가 같은 회원만 고른다`() {
+        transaction {
+            val single = saveMember("mail_single", "Single@Example.test")
+            saveMember("mail_lower", "twin@example.test")
+            val upper = saveMember("mail_upper", "Twin@example.test")
+
+            assertThat(memberRepository.findByEmail(" single@example.TEST ")?.id).isEqualTo(single.id)
+            assertThat(memberRepository.findByEmail("Twin@example.test")?.id).isEqualTo(upper.id)
+            assertThat(memberRepository.findByEmail("TWIN@example.test")).isNull()
+            assertThat(memberRepository.existsByEmail("TWIN@example.test")).isTrue
+            assertThat(memberRepository.existsByEmail("none@example.test")).isFalse
+        }
+    }
+
+    @Test
+    fun `여러 회원은 ID 오름차순으로 잠그고 읽는다`() {
+        transaction {
+            val ids = (1..3).map { saveMember("lock_$it", "lock_$it@example.test").id.value }
+
+            assertThat(memberRepository.findAllByIdsForUpdate(ids.reversed().toSet()).map { it.id.value }).containsExactlyElementsOf(ids)
+        }
+    }
+
+    private fun saveMember(loginId: String, email: String): MemberEntity = MemberEntity.new(UuidV7.generate()) {
+        this.loginId = loginId
+        this.password = "dummy-password"
+        this.email = email
+        this.phoneNumber = "01000000000"
+        this.emailVerified = false
+        this.status = MemberStatus.ACTIVE
+        this.memberName = "이메일"
+    }
+
+    @Test
     fun `아이디 찾기는 활성과 비활성 회원만 조회한다`() {
         transaction {
             MemberStatus.entries.forEach { state ->

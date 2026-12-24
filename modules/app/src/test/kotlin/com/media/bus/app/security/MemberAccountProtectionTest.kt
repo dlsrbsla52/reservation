@@ -10,6 +10,7 @@ import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.iam.auth.entity.MemberRoleTable
 import com.media.bus.iam.auth.entity.RoleTable
 import com.media.bus.iam.member.entity.MemberEntity
+import com.media.bus.iam.member.entity.MemberStatusHistoryTable
 import com.media.bus.iam.member.entity.MemberTable
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import io.mockk.*
@@ -77,7 +78,7 @@ class MemberAccountProtectionTest {
         email = "$loginId@example.com"
         memberId = inTransaction {
             TransactionManager.current().exec("CREATE SCHEMA IF NOT EXISTS auth")
-            SchemaUtils.create(MemberTable, RoleTable, MemberRoleTable)
+            SchemaUtils.create(MemberTable, RoleTable, MemberRoleTable, MemberStatusHistoryTable)
             MemberEntity.create(loginId, "encoded", email, OLD_PHONE, null, "홍길동").id.value
         }
         every { valueOps.get("member-verify:$memberId") } returns "verified"
@@ -159,7 +160,7 @@ class MemberAccountProtectionTest {
     inner class PasswordReset {
 
         private fun verifyTokenSaved() = verify(exactly = 1) {
-            valueOps.set(match { it.startsWith("password-reset:") }, memberId.toString(), any<Duration>())
+            valueOps.set(match { it.startsWith("password-reset:") }, match { it.startsWith("$memberId:") }, any<Duration>())
         }
 
         @Test

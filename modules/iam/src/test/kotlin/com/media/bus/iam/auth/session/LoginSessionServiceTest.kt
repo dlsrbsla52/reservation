@@ -11,9 +11,12 @@ import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.auth.service.MemberPrincipalService
 import io.mockk.*
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatCode
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.springframework.data.redis.RedisConnectionFailureException
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpSession
 import org.springframework.session.FindByIndexNameSessionRepository
@@ -266,6 +269,33 @@ class LoginSessionServiceTest {
             service.endAll(memberId)
 
             sessions.forEach { verify { sessionRepository.deleteById(it.id) } }
+        }
+
+        @Test
+        fun `커밋한 뒤에 부르는 세션 끝내기도 회원의 모든 세션을 끝낸다`() {
+            val sessions = arrayOf(stored(login()), stored(login()))
+            givenStored(*sessions)
+
+            service.endAllAfterCommit(memberId, "정지")
+
+            sessions.forEach { verify { sessionRepository.deleteById(it.id) } }
+        }
+
+        @Test
+        fun `저장소 장애는 커밋한 뒤에만 넘어가고 강제 로그아웃에서는 실패한다`() {
+            val failure = RedisConnectionFailureException("테스트 장애")
+            every { sessionRepository.findByPrincipalName(memberId.toString()) } throws failure
+
+            assertThatThrownBy { service.endAll(memberId) }.isSameAs(failure)
+            assertThatCode { service.endAllAfterCommit(memberId, "정지") }.doesNotThrowAnyException()
+        }
+
+        @Test
+        fun `저장소 장애가 아닌 오류는 커밋한 뒤에도 숨기지 않는다`() {
+            val failure = IllegalStateException("테스트 오류")
+            every { sessionRepository.findByPrincipalName(memberId.toString()) } throws failure
+
+            assertThatThrownBy { service.endAllAfterCommit(memberId, "정지") }.isSameAs(failure)
         }
     }
 }

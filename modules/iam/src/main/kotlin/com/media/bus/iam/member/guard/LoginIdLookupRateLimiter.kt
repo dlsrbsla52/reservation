@@ -5,9 +5,9 @@ import com.media.bus.common.ratelimit.RateLimit
 import com.media.bus.common.ratelimit.RedisRateLimiter
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.member.dto.FindMeRequest
+import com.media.bus.iam.support.normalizeEmail
 import org.springframework.stereotype.Component
 import java.time.Duration
-import java.util.*
 
 /** 공개 아이디 찾기 호출 제한 */
 @Component
@@ -18,7 +18,7 @@ class LoginIdLookupRateLimiter(
     fun check(clientIp: String?, request: FindMeRequest) {
         consume("ip", clientIp ?: "unknown", IP_LIMIT)
         request.phoneNumber?.takeIf { it.isNotBlank() }?.let { consume("phone", it.trim(), CONTACT_LIMIT) }
-        request.email?.takeIf { it.isNotBlank() }?.let { consume("email", it.trim().lowercase(Locale.ROOT), CONTACT_LIMIT) }
+        request.email?.takeIf { it.isNotBlank() }?.let { consume("email", normalizeEmail(it), CONTACT_LIMIT) }
     }
 
     private fun consume(

@@ -9,6 +9,7 @@ import com.media.bus.iam.auth.dto.PasswordResetRequest
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
+import com.media.bus.iam.member.entity.enumerated.MemberStatusAction
 import com.media.bus.iam.member.repository.MemberRepository
 import io.mockk.*
 import org.assertj.core.api.Assertions.assertThat
@@ -35,6 +36,7 @@ class AuthMemberStoreTest {
 
     private val memberId = UUID.randomUUID()
     private val credential = MemberCredential(memberId, "hash")
+    private val ticket = PasswordResetTicket(memberId, UUID.randomUUID())
 
     private fun givenMember(
         status: MemberStatus = MemberStatus.ACTIVE,
@@ -45,7 +47,9 @@ class AuthMemberStoreTest {
         every { member.id } returns mockk { every { value } returns memberId }
         every { member.status } returns status
         every { member.password } returns passwordHash
+        every { member.passwordRevision } returns ticket.passwordRevision
         every { memberRepository.findById(memberId) } returns member
+        every { memberRepository.findByIdForUpdate(memberId) } returns member
         every { roleResolutionService.resolveMemberType(memberId) } returns memberType
 
         return member
@@ -78,7 +82,17 @@ class AuthMemberStoreTest {
 
         val inactive = givenMember(status = MemberStatus.INACTIVE, memberType = memberType)
         assertRejected(result) { store.reactivate(credential, site) }
-        verify(exactly = 0) { inactive.reactivate() }
+        verify(exactly = 0) { inactive.transition(any(), any(), any()) }
+    }
+
+    @Test
+    fun `스스로 비활성화한 회원은 다시 활성화하고 본인이 바꾼 것으로 남긴다`() {
+        val member = givenMember(status = MemberStatus.INACTIVE)
+        val principal = MemberPrincipal(memberId, MemberType.MEMBER, true, emptySet(), LoginSite.USER)
+        every { memberPrincipalService.create(member, MemberType.MEMBER, LoginSite.USER) } returns principal
+
+        assertThat(store.reactivate(credential, LoginSite.USER)).isEqualTo(principal)
+        verify(exactly = 1) { member.transition(MemberStatusAction.REACTIVATE, any(), member) }
     }
 
     @ParameterizedTest
@@ -111,12 +125,36 @@ class AuthMemberStoreTest {
         val member = givenMember()
 
         store.changePassword(credential, "new1")
-        store.resetPassword(memberId, "new2")
+        store.resetPassword(ticket, "new2")
 
         verifyOrder {
             member.changePassword("new1")
             member.changePassword("new2")
         }
+    }
+
+    @Test
+    fun `재설정 토큰을 만든 뒤 비밀번호가 바뀌었거나 활성이 아니면 재설정을 거절한다`() {
+        val changed = givenMember()
+        assertRejected(AuthResult.PASSWORD_RESET_TOKEN_INVALID) {
+            store.resetPassword(ticket.copy(passwordRevision = UUID.randomUUID()), "new")
+        }
+        verify(exactly = 0) { changed.changePassword(any()) }
+
+        val suspended = givenMember(status = MemberStatus.SUSPENDED)
+        assertRejected(AuthResult.PASSWORD_RESET_TOKEN_INVALID) { store.resetPassword(ticket, "new") }
+        verify(exactly = 0) { suspended.changePassword(any()) }
+    }
+
+    @Test
+    fun `이메일 인증은 회원을 인증된 상태로 바꾸고 없는 회원이면 거절한다`() {
+        val member = givenMember()
+
+        store.verifyEmail(memberId)
+
+        verify(exactly = 1) { member.verifyEmail() }
+        every { memberRepository.findById(memberId) } returns null
+        assertRejected(CommonResult.USER_NOT_FOUND_FAIL) { store.verifyEmail(memberId) }
     }
 
     @Test
@@ -126,11 +164,11 @@ class AuthMemberStoreTest {
         every { memberRepository.findByLoginId("none") } returns null
         every { memberRepository.findByEmail("user@example.com") } returns member
 
-        assertThat(store.findResettableMemberId(PasswordResetRequest(loginId = "user"))).isEqualTo(memberId)
-        assertThat(store.findResettableMemberId(PasswordResetRequest("none", "user@example.com"))).isEqualTo(memberId)
-        assertThat(store.findResettableMemberId(PasswordResetRequest(loginId = "none"))).isNull()
+        assertThat(store.findResettable(PasswordResetRequest(loginId = "user"))).isEqualTo(ticket)
+        assertThat(store.findResettable(PasswordResetRequest("none", "user@example.com"))).isEqualTo(ticket)
+        assertThat(store.findResettable(PasswordResetRequest(loginId = "none"))).isNull()
 
         every { member.status } returns MemberStatus.SUSPENDED
-        assertThat(store.findResettableMemberId(PasswordResetRequest(loginId = "user"))).isNull()
+        assertThat(store.findResettable(PasswordResetRequest(loginId = "user"))).isNull()
     }
 }

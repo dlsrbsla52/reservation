@@ -10,11 +10,11 @@ import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.iam.admin.entity.CommissionRateHistoryTable
 import com.media.bus.iam.admin.entity.ManagerCommissionTable
-import com.media.bus.iam.admin.entity.MemberStatusHistoryTable
 import com.media.bus.iam.audit.AuditAction
 import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.auth.entity.*
 import com.media.bus.iam.member.entity.MemberEntity
+import com.media.bus.iam.member.entity.MemberStatusHistoryTable
 import com.media.bus.iam.member.entity.MemberTable
 import io.mockk.clearMocks
 import io.mockk.every

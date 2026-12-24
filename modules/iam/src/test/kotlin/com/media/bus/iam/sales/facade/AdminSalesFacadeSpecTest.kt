@@ -5,6 +5,7 @@ import com.media.bus.iam.audit.entity.enumerated.AuditActorType
 import com.media.bus.iam.audit.entity.enumerated.AuditResult
 import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.audit.service.AuditLogWriter
+import com.media.bus.iam.auth.session.LoginSessionProperties
 import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.partner.service.PartnerAccountService
 import com.media.bus.iam.sales.dto.Change
@@ -23,6 +24,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.data.redis.RedisConnectionFailureException
+import org.springframework.session.FindByIndexNameSessionRepository
+import org.springframework.session.MapSession
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.*
@@ -34,7 +37,8 @@ class AdminSalesFacadeSpecTest {
     private val salesAgencyService = mockk<SalesAgencyService>()
     private val sellerTypeService = mockk<SellerTypeService>()
     private val partnerAccountService = mockk<PartnerAccountService>()
-    private val loginSessionService = mockk<LoginSessionService>()
+    private val sessionRepository = mockk<FindByIndexNameSessionRepository<MapSession>>()
+    private val loginSessionService = LoginSessionService(sessionRepository, mockk(), mockk(), LoginSessionProperties())
     private val auditLogWriter = mockk<AuditLogWriter>()
     private val facade = AdminSalesFacade(
         salesAgencyService,
@@ -62,25 +66,29 @@ class AdminSalesFacadeSpecTest {
 
     @Test
     fun `세션 끝내기가 실패해도 바뀐 대행사를 돌려주고 거래 중지 감사 기록이 한 줄 남는다`() {
-        every { loginSessionService.endAll(any()) } throws RedisConnectionFailureException("테스트 장애")
+        every { sessionRepository.findByPrincipalName(any()) } throws RedisConnectionFailureException("테스트 장애")
 
         val result = facade.updateAgency(adminId, agencyId, UpdateSalesAgencyRequest(AGENCY_NAME, SalesAgencyStatus.INACTIVE))
 
         assertThat(result).isEqualTo(inactive)
         assertThat(written).containsExactly(expectedAudit())
         verify(exactly = 1) { salesAgencyService.update(agencyId, AGENCY_NAME, SalesAgencyStatus.INACTIVE, adminId) }
-        verify(atLeast = 1) { loginSessionService.endAll(match { it in partnerIds }) }
+        partnerIds.forEach { verify(exactly = 1) { sessionRepository.findByPrincipalName(it.toString()) } }
     }
 
     @Test
     fun `세션 끝내기가 성공하면 지금처럼 모든 파트너의 세션을 끝내고 거래 중지 감사 기록이 한 줄 남는다`() {
-        every { loginSessionService.endAll(any()) } just Runs
+        val sessions = partnerIds.associateWith { MapSession() }
+        sessions.forEach { (partnerId, session) ->
+            every { sessionRepository.findByPrincipalName(partnerId.toString()) } returns mapOf(session.id to session)
+        }
+        every { sessionRepository.deleteById(any()) } just Runs
 
         val result = facade.updateAgency(adminId, agencyId, UpdateSalesAgencyRequest(AGENCY_NAME, SalesAgencyStatus.INACTIVE))
 
         assertThat(result).isEqualTo(inactive)
         assertThat(written).containsExactly(expectedAudit())
-        partnerIds.forEach { verify(exactly = 1) { loginSessionService.endAll(it) } }
+        sessions.values.forEach { verify(exactly = 1) { sessionRepository.deleteById(it.id) } }
     }
 
     private fun expectedAudit() =

@@ -5,6 +5,7 @@ import com.media.bus.common.result.type.CommonResult
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.iam.auth.dto.RegisterRequest
 import com.media.bus.iam.member.repository.MemberRepository
+import com.media.bus.iam.support.requireUnused
 import org.springframework.stereotype.Component
 
 /** 회원가입 요청 검증 컴포넌트 */
@@ -27,12 +28,6 @@ class RegisterRequestValidator(
             throw BusinessException(CommonResult.BUSINESS_NUMBER_REQUIRED_FAIL)
         }
 
-        if (memberRepository.existsByLoginId(request.loginId)) {
-            throw BusinessException(CommonResult.DUPLICATE_USERNAME_FAIL)
-        }
-
-        if (memberRepository.existsByEmail(request.email)) {
-            throw BusinessException(CommonResult.DUPLICATE_EMAIL_FAIL)
-        }
+        memberRepository.requireUnused(request.loginId, request.email)
     }
 }

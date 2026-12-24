@@ -89,6 +89,29 @@ class AdminCommissionServiceTest {
     }
 
     @Test
+    fun `기본 비율이 없으면 만들고 이력에는 만든 관리자를 남긴다`() {
+        tx { service.ensureManagerCommission(memberId, adminId) }
+
+        assertThat(tx { service.getManagerCommission(memberId).commissionRate }).isEqualByComparingTo("10.00")
+        assertThat(tx { service.getCommissionHistory(memberId).snapshot() }).singleElement().satisfies({
+            assertThat(it.changeType).isEqualTo(CommissionChangeType.DEFAULT_RATE)
+            assertThat(it.previousRate).isNull()
+            assertThat(it.changedBy).isEqualTo(adminId)
+        })
+    }
+
+    @Test
+    fun `이미 기본 비율이 있으면 값도 이력도 그대로 둔다`() {
+        tx { service.initManagerCommission(memberId) }
+        tx { service.updateManagerCommissionRate(memberId, BigDecimal("12.50"), adminId) }
+
+        tx { service.ensureManagerCommission(memberId, adminId) }
+
+        assertThat(tx { service.getManagerCommission(memberId).commissionRate }).isEqualByComparingTo("12.50")
+        assertThat(tx { service.getCommissionHistory(memberId).snapshot() }).hasSize(2)
+    }
+
+    @Test
     fun `등록되지 않은 영업사원의 비율 조회와 변경은 COMMISSION_NOT_FOUND 로 거절한다`() {
         assertRejected(AuthResult.COMMISSION_NOT_FOUND) { service.getManagerCommission(memberId) }
         assertRejected(AuthResult.COMMISSION_NOT_FOUND) { service.updateManagerCommissionRate(memberId, BigDecimal("12.50"), adminId) }

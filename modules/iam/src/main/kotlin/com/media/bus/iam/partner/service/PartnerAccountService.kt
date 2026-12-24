@@ -1,11 +1,8 @@
 package com.media.bus.iam.partner.service
 
 import com.media.bus.common.exceptions.BusinessException
-import com.media.bus.common.exceptions.ServiceException
-import com.media.bus.common.result.type.CommonResult
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.iam.admin.service.AdminMemberService
-import com.media.bus.iam.auth.entity.MemberRoleEntity
 import com.media.bus.iam.auth.repository.RoleRepository
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.member.entity.MemberEntity
@@ -15,7 +12,8 @@ import com.media.bus.iam.partner.dto.PartnerAccount
 import com.media.bus.iam.partner.entity.SalesAgencyMemberEntity
 import com.media.bus.iam.partner.repository.SalesAgencyMemberRepository
 import com.media.bus.iam.sales.repository.SalesAgencyRepository
-import com.media.bus.iam.support.flushNewMember
+import com.media.bus.iam.support.requireUnused
+import com.media.bus.iam.support.saveWithRole
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -56,15 +54,10 @@ class PartnerAccountService(
         encodedPassword: String,
     ): PartnerAccount {
         requireAgency(agencyId)
-
-        if (memberRepository.existsByLoginId(request.loginId)) throw BusinessException(CommonResult.DUPLICATE_USERNAME_FAIL)
-        if (memberRepository.existsByEmail(request.email)) throw BusinessException(CommonResult.DUPLICATE_EMAIL_FAIL)
+        memberRepository.requireUnused(request.loginId, request.email)
 
         val member = MemberEntity.createAdmin(request.loginId, encodedPassword, request.email, request.phoneNumber, request.memberName)
-        flushNewMember()
-
-        val role = roleRepository.findByName(MemberType.PARTNER.name) ?: throw ServiceException(AuthResult.ROLE_NOT_FOUND)
-        MemberRoleEntity.create(member, role)
+        roleRepository.saveWithRole(member, MemberType.PARTNER)
         SalesAgencyMemberEntity.create(agencyId, member.id.value, adminId)
 
         log.info("[PartnerAccountService.create] 파트너 계정 생성 완료. memberId={}, agencyId={}", member.id.value, agencyId)
@@ -80,7 +73,7 @@ class PartnerAccountService(
         encodedPassword: String,
     ) {
         requireAccount(agencyId, memberId)
-        val member = memberRepository.findById(memberId) ?: throw BusinessException(AuthResult.PARTNER_ACCOUNT_NOT_FOUND)
+        val member = memberRepository.findByIdForUpdate(memberId) ?: throw BusinessException(AuthResult.PARTNER_ACCOUNT_NOT_FOUND)
         member.reissuePassword(encodedPassword)
 
         log.info("[PartnerAccountService.reissuePassword] 임시 비밀번호 발급 완료. memberId={}", memberId)

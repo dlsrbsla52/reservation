@@ -8,9 +8,9 @@ import com.media.bus.app.web.siteHeader
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.iam.admin.entity.MemberStatusHistoryTable
 import com.media.bus.iam.auth.entity.*
 import com.media.bus.iam.member.entity.MemberEntity
+import com.media.bus.iam.member.entity.MemberStatusHistoryTable
 import com.media.bus.iam.member.entity.MemberTable
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.reservation.reservation.entity.ReservationTable
@@ -167,7 +167,9 @@ class PasswordHashLoadTest {
 
     @Test
     fun `비밀번호를 다루는 API는 계산하는 동안 트랜잭션을 열지 않는다`() {
-        every { valueOps.getAndDelete("password-reset:token") } returns memberId.toString()
+        val currentTicket = { inTransaction { "$memberId:${MemberEntity[memberId].passwordRevision}" } }
+        every { valueOps.get("password-reset:token") } answers { currentTicket() }
+        every { valueOps.getAndDelete("password-reset:token") } answers { currentTicket() }
         val session = session()
 
         val responses = listOf(

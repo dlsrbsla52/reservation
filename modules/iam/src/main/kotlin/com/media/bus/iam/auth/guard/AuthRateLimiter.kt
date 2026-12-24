@@ -5,6 +5,7 @@ import com.media.bus.common.ratelimit.RateLimit
 import com.media.bus.common.ratelimit.RedisRateLimiter
 import com.media.bus.iam.auth.dto.PasswordResetRequest
 import com.media.bus.iam.auth.result.AuthResult
+import com.media.bus.iam.support.normalizeEmail
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.stereotype.Component
 import java.util.*
@@ -38,7 +39,7 @@ class AuthRateLimiter(
         request.loginId?.takeIf { it.isNotBlank() }
             ?.let { consume("password-reset-login-id", it, limits.passwordResetTarget) }
         request.email?.takeIf { it.isNotBlank() }
-            ?.let { consume("password-reset-email", it.trim().lowercase(Locale.ROOT), limits.passwordResetTarget) }
+            ?.let { consume("password-reset-email", normalizeEmail(it), limits.passwordResetTarget) }
     }
 
     /** 찾은 회원에게 메일을 더 보내도 되는지 확인한다. 429로 알리면 그 회원이 있다는 사실이 드러나므로 예외를 던지지 않는다. */
