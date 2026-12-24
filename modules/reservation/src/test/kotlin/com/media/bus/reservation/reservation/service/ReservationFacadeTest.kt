@@ -1,7 +1,6 @@
 package com.media.bus.reservation.reservation.service
 
 import com.media.bus.common.exceptions.BusinessException
-import com.media.bus.common.exceptions.StorageException
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.contract.security.MemberPrincipal
@@ -188,7 +187,7 @@ class ReservationFacadeTest {
     @Test
     fun `정류소 없음 실패 시 게이트 해제`() {
         every { stopHoldGate.tryEnter(stopId, slotNo) } returns pass(stopId)
-        every { stopResolutionService.resolveStop(stopId) } throws StorageException(ReservationResult.STOP_NOT_FOUND)
+        every { stopResolutionService.resolveStop(stopId) } throws BusinessException(ReservationResult.STOP_NOT_FOUND)
 
         val result = reservationFacade.createReservation(principal, request(stopId))
 

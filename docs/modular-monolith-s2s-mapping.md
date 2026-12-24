@@ -73,9 +73,9 @@
 
 ## 모든 어댑터 공통 (구현: `callProvider`, `parseCode`)
 
-- **과부하**: 제공자의 `BulkheadFullException`은 `BusinessException(result = CommonResult.BULKHEAD_FULL, cause = e, httpStatus = HttpStatus.TOO_MANY_REQUESTS)`로 바꾼다. `httpStatus`를 빼면 400이 된다(V3-01).
-- **4xx**: 제공자의 `BusinessException`과 `StorageException`(404)은 그대로 전파한다. 예전 S2S 경로와 같은 상태·코드·메시지가 나간다. 판단 기준은 예외 타입이 아니라 `ExceptionAdvisor`가 매기는 HTTP 상태다 — `StorageException`은 `BusinessException`이 아니지만 404다(검증 후 수정, 아래 참고).
-- **5xx**: 그 밖의 `BaseException`(`ServiceException` 등)은 `ServiceException(ERROR)`(500/`00100`)로 바꾸고 원인은 `cause`로 남긴다.
+- **과부하**: 제공자의 `BulkheadFullException`은 `BusinessException(CommonResult.BULKHEAD_FULL, e)`(429)로 바꾼다.
+- **4xx**: 제공자의 4xx 예외(`BusinessException`, 인증·권한)는 그대로 전파한다. 예전 S2S 경로와 같은 상태·코드·메시지가 나간다. 판단 기준은 예외 타입이 아니라 `BaseException.httpStatus`다. (전환 때 따로 있던 `StorageException`(404)은 2026-12에 `BusinessException`으로 합쳤다. 아래 검증 결과의 이름은 당시 기록이다)
+- **5xx**: 5xx 예외는 `ServiceException(ERROR)`(500/`00100`)로 바꾸고 원인은 `cause`로 남긴다.
 - **입력 검증 실패 응답**: 진입점 검증은 400/`00260`/기본 메시지로 던진다. 예전 S2S 경로도 제공자 필드 오류 목록(`errors`)을 버리고 같은 응답을 냈으므로 외부 계약이 같다.
 - 어댑터에 `@Transactional`을 붙이지 않는다. Exposed Entity·Table·Repository를 받지 않는다.
 

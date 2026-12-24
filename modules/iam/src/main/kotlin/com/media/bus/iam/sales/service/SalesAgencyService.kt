@@ -1,13 +1,14 @@
 package com.media.bus.iam.sales.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.persistence.SQLSTATE_UNIQUE_VIOLATION
+import com.media.bus.common.persistence.flushTranslating
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.sales.dto.Change
 import com.media.bus.iam.sales.dto.SalesAgencyResponse
 import com.media.bus.iam.sales.entity.SalesAgencyEntity
 import com.media.bus.iam.sales.entity.enums.SalesAgencyStatus
 import com.media.bus.iam.sales.repository.SalesAgencyRepository
-import com.media.bus.iam.support.flushTranslatingUniqueViolation
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.*
@@ -69,5 +70,5 @@ class SalesAgencyService(
     }
 
     /** 중복 검사와 저장 사이에 다른 요청이 같은 이름을 먼저 저장했으면 중복으로 알린다 */
-    private fun flushName() = flushTranslatingUniqueViolation { BusinessException(AuthResult.SALES_AGENCY_NAME_DUPLICATED) }
+    private fun flushName() = flushTranslating(SQLSTATE_UNIQUE_VIOLATION) { BusinessException(AuthResult.SALES_AGENCY_NAME_DUPLICATED) }
 }

@@ -1,5 +1,6 @@
 package com.media.bus.stop.grade.repository
 
+import com.media.bus.common.entity.common.UuidV7
 import com.media.bus.stop.entity.StopTable
 import com.media.bus.stop.grade.entity.ManagedStopTable
 import com.media.bus.stop.grade.entity.StopGradeTable
@@ -57,7 +58,7 @@ class ManagedStopRepository {
         val today = LocalDate.now(SEOUL)
         val now = OffsetDateTime.now(SEOUL)
         ManagedStopTable.batchInsert(stopPks, shouldReturnGeneratedValues = false) { stopPk ->
-            this[ManagedStopTable.id] = UUID.randomUUID()
+            this[ManagedStopTable.id] = UuidV7.generate()
             this[ManagedStopTable.stopId] = stopPk
             this[ManagedStopTable.status] = ManagedStopStatus.ACTIVE
             this[ManagedStopTable.managedFrom] = today

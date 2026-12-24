@@ -1,6 +1,8 @@
 package com.media.bus.stop.grade.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.persistence.SQLSTATE_UNIQUE_VIOLATION
+import com.media.bus.common.persistence.translating
 import com.media.bus.common.validation.InputValidator
 import com.media.bus.stop.grade.dto.GradeActivateResult
 import com.media.bus.stop.grade.dto.GradeAppendResult
@@ -22,11 +24,9 @@ import com.media.bus.stop.repository.StopRepository
 import com.media.bus.stop.result.StopResult
 import com.media.bus.stop.support.StopIdentity
 import com.media.bus.stop.support.StopName
-import org.jetbrains.exposed.v1.exceptions.ExposedSQLException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.sql.SQLException
 import java.time.LocalDate
 import java.util.*
 
@@ -101,11 +101,8 @@ class StopGradeService(
             throw BusinessException(StopResult.GRADE_TABLE_NOT_ACTIVATABLE)
         }
 
-        try {
+        translating(SQLSTATE_UNIQUE_VIOLATION, { BusinessException(StopResult.GRADE_TABLE_NOT_ACTIVATABLE) }) {
             if (table.status == GradeTableStatus.DRAFT) switchCurrent(tableId, adminId)
-        } catch (e: ExposedSQLException) {
-            if (!isUniqueViolation(e)) throw e
-            throw BusinessException(StopResult.GRADE_TABLE_NOT_ACTIVATABLE)
         }
 
         val result = register(tableId, lines, adminId)
@@ -240,9 +237,6 @@ class StopGradeService(
 
     private fun isValidStopId(value: String?): Boolean = value != null && StopIdentity.isStandardStopId(value)
 
-    private fun isUniqueViolation(error: ExposedSQLException): Boolean =
-        generateSequence<Throwable>(error) { it.cause }.filterIsInstance<SQLException>().any { it.sqlState == UNIQUE_VIOLATION }
-
     /** 저장 칸보다 긴 값은 잘라 받는다. 잘린 값은 어차피 형식 오류로 보고된다 */
     private fun toLine(row: GradeTableRow) = GradeLine(
         lineNo = row.lineNo,
@@ -265,6 +259,5 @@ class StopGradeService(
         const val MAX_ID_LENGTH = 50
         const val MAX_NAME_LENGTH = 100
         const val MAX_GRADE_LENGTH = 20
-        const val UNIQUE_VIOLATION = "23505"
     }
 }

@@ -1,6 +1,6 @@
 package com.media.bus.reservation.booking.lock
 
-import com.media.bus.reservation.support.SQLSTATE_UNIQUE_VIOLATION
+import com.media.bus.common.persistence.SQLSTATE_UNIQUE_VIOLATION
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.sql.SQLException

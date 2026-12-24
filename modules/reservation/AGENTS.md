@@ -22,7 +22,7 @@ Base package: `com.media.bus.reservation`
 - **정합성은 DB가 보장한다** — 부분 유니크 인덱스 `uq_reservation_active_slot`, 제외 제약 `ex_contract_slot_period`, 상태 전이의 `SELECT ... FOR UPDATE`. 이 조건은 `ReservationStatus.holdsSlot`, `ContractStatus.occupiesSlot`과 같아야 하므로 한쪽을 바꾸면 changelog도 함께 바꾼다.
 - **Redis 게이트(`StopHoldGate`)는 부하 차단용** — 몰린 요청 중 1건만 DB로 보낸다. 정합성을 맡기지 않으며 Redis 장애 시 통과시킨다. Redis 연산은 트랜잭션 밖(Facade)에서만 한다.
 - **현재 상태의 원본은 `reservation.status`** — `reservation_consultation`은 이력이다. 상태 변경은 `ReservationService`의 전이 메서드로만 하고 두 곳을 같은 트랜잭션에서 쓴다.
-- **제약 위반 변환** — Exposed DAO는 쓰기를 커밋까지 미루므로, 제약 위반을 409로 돌려주려면 서비스 안에서 `flushTranslating`으로 먼저 내보낸다.
+- **제약 위반 변환** — Exposed DAO는 쓰기를 커밋까지 미루므로, 제약 위반을 409로 돌려주려면 서비스 안에서 `common.persistence.flushTranslating`으로 먼저 내보낸다.
 - **광고면 확장** — 지금은 모든 row가 `StopSlot.DEFAULT_NO`(1)이다. 면이 여러 개가 되면 요청 DTO에서 면 번호를 받아 넘긴다.
 
 검증: 위 동작은 PostgreSQL 기능(부분 유니크 인덱스, 제외 제약, 행 잠금)에 기대므로 목이나 H2로는 확인할 수 없다. `StopHoldPostgresIT`(기본 비활성)가 비어 있는 일회용 PostgreSQL에 Liquibase changelog를 적용하고 실제 서비스를 여러 스레드에서 동시에 호출한다. Spring 컨텍스트 없이 서비스를 직접 만들므로 `@Transactional` 대신 호출마다 Exposed `transaction {}`으로 감싼다.

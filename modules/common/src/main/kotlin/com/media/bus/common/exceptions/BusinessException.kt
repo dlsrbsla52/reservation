@@ -12,13 +12,15 @@ import org.springframework.http.HttpStatus
  *
  * ## HTTP 상태 결정 방식
  * `Result` 구현체(enum)가 `httpStatus()`를 통해 HTTP 상태를 선언하므로,
- * 호출부에서 `HttpStatus`를 직접 지정할 필요가 없다.
+ * 호출부에서 `HttpStatus`를 직접 지정할 수 없다.
  */
 class BusinessException(
     result: Result = CommonResult.FAIL,
     cause: Throwable? = null,
-    val httpStatus: HttpStatus = result.httpStatus(),
 ) : BaseException(result, cause) {
+
+    override val httpStatus: HttpStatus
+        get() = result.httpStatus()
 
     companion object {
 

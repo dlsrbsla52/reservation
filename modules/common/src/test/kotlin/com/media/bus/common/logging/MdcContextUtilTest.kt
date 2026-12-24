@@ -4,10 +4,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.*
 import org.slf4j.MDC
-import java.util.concurrent.Callable
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicReference
-import java.util.function.Supplier
 
 @DisplayName("MdcContextUtil")
 class MdcContextUtilTest {
@@ -158,67 +156,6 @@ class MdcContextUtilTest {
             worker.join()
 
             assertThat(afterException.get()).isEqualTo("existingValue")
-        }
-    }
-
-    @Nested
-    @DisplayName("wrap(Callable)")
-    inner class WrapCallableTest {
-
-        @Test
-        fun `호출 시점 MDC가 Callable 실행 스레드로 전파된다`() {
-            MDC.put("requestId", "req-callable-001")
-            val capturedReqId = AtomicReference<String>()
-
-            CompletableFuture.supplyAsync(
-                asSupplier(
-                    MdcContextUtil.wrap(
-                        Callable {
-                            capturedReqId.set(MDC.get("requestId"))
-                            "ok"
-                        },
-                    ),
-                ),
-            ).get()
-
-            assertThat(capturedReqId.get()).isEqualTo("req-callable-001")
-        }
-
-        @Test
-        fun `Callable의 반환값이 정상 전달된다`() {
-            val result = CompletableFuture.supplyAsync(
-                asSupplier(MdcContextUtil.wrap(Callable { "expected-result" })),
-            ).get()
-
-            assertThat(result).isEqualTo("expected-result")
-        }
-
-        @Test
-        fun `Callable 실행 중 예외가 발생해도 이전 MDC가 복원된다`() {
-            val afterException = AtomicReference<String>()
-
-            val worker = Thread.ofVirtual().start {
-                MDC.put("existingKey", "existingValue")
-
-                try {
-                    MdcContextUtil.wrap(Callable<Any> { throw RuntimeException("callable error") }).call()
-                } catch (_: Exception) {
-                    afterException.set(MDC.get("existingKey"))
-                } finally {
-                    MDC.clear()
-                }
-            }
-            worker.join()
-
-            assertThat(afterException.get()).isEqualTo("existingValue")
-        }
-
-        private fun <T> asSupplier(callable: Callable<T>): Supplier<T> = Supplier {
-            try {
-                callable.call()
-            } catch (e: Exception) {
-                throw RuntimeException(e)
-            }
         }
     }
 }

@@ -1,6 +1,8 @@
 package com.media.bus.common.web.advisor
 
-import com.media.bus.common.exceptions.*
+import com.media.bus.common.exceptions.BaseException
+import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.persistence.isStoreUnavailable
 import com.media.bus.common.result.Result
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.common.web.response.ErrorView
@@ -11,10 +13,14 @@ import org.springframework.dao.DataAccessResourceFailureException
 import org.springframework.dao.QueryTimeoutException
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import org.springframework.http.HttpStatusCode
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.security.access.AccessDeniedException
+import org.springframework.transaction.TransactionException
+import org.springframework.web.ErrorResponse
+import org.springframework.web.HttpMediaTypeNotAcceptableException
 import org.springframework.web.HttpMediaTypeNotSupportedException
 import org.springframework.web.HttpRequestMethodNotSupportedException
 import org.springframework.web.bind.MethodArgumentNotValidException
@@ -25,12 +31,12 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.servlet.NoHandlerFoundException
 import org.springframework.web.servlet.resource.NoResourceFoundException
 import tools.jackson.databind.exc.InvalidFormatException
-import java.time.Instant
+import java.sql.SQLException
 
 /**
  * ## 중앙 집중 예외 처리기
  *
- * 모든 예외는 buildErrorResponse 팩토리 메서드를 통해 일관된 ErrorView로 변환된다.
+ * 모든 예외는 `ErrorView.of`를 거쳐 같은 모양의 응답이 된다.
  */
 @ControllerAdvice
 class ExceptionAdvisor {
@@ -50,13 +56,8 @@ class ExceptionAdvisor {
     @ExceptionHandler(BulkheadFullException::class)
     fun bulkheadFullHandler(request: HttpServletRequest, error: BulkheadFullException): ResponseEntity<ErrorView> {
         log.warn("bulkheadFullHandler: {} {} -> {}", request.method, request.requestURI, error.message)
-        val headers = HttpHeaders()
-        headers.set(HttpHeaders.RETRY_AFTER, "1")
 
-        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-            .headers(headers)
-            .contentType(MediaType.APPLICATION_JSON)
-            .body(buildErrorView(HttpStatus.TOO_MANY_REQUESTS, CommonResult.BULKHEAD_FULL, null, request, null))
+        return buildErrorResponse(HttpStatus.TOO_MANY_REQUESTS, CommonResult.BULKHEAD_FULL, null, request)
     }
 
     @ExceptionHandler(MethodArgumentNotValidException::class)
@@ -85,7 +86,7 @@ class ExceptionAdvisor {
         generateSequence<Throwable>(error) { it.cause }
             .filterIsInstance<BusinessException>()
             .firstOrNull { it.result == CommonResult.CONTENT_TOO_LARGE_FAIL }
-            ?.let { return businessExceptionHandler(request, it) }
+            ?.let { return baseExceptionHandler(request, it) }
 
         // 원인이 특정 필드의 형식 오류(InvalidFormatException)면 해당 필드/값을 추출해 안내한다.
         val fieldErrors = (error.cause as? InvalidFormatException)?.let { ife ->
@@ -167,7 +168,7 @@ class ExceptionAdvisor {
 
         return builder
             .contentType(MediaType.APPLICATION_JSON)
-            .body(buildErrorView(status, CommonResult.METHOD_NOT_ALLOWED_FAIL, null, request, null))
+            .body(ErrorView.of(status, CommonResult.METHOD_NOT_ALLOWED_FAIL, request.servletPath))
     }
 
     /** 지원하지 않는 `Content-Type`의 요청 본문(415). */
@@ -176,6 +177,18 @@ class ExceptionAdvisor {
         log.warn("mediaTypeNotSupportedHandler: {} {} contentType={}", request.method, request.requestURI, error.contentType)
 
         return buildErrorResponse(HttpStatus.UNSUPPORTED_MEDIA_TYPE, CommonResult.UNSUPPORTED_MEDIA_TYPE_FAIL, null, request)
+    }
+
+    /**
+     * 요청의 `Accept`에 맞는 응답을 만들 수 없음(406).
+     *
+     * 본문을 쓰는 단계에서 나므로 컨트롤러는 이미 실행된 뒤다.
+     */
+    @ExceptionHandler(HttpMediaTypeNotAcceptableException::class)
+    fun mediaTypeNotAcceptableHandler(request: HttpServletRequest): ResponseEntity<ErrorView> {
+        log.warn("mediaTypeNotAcceptableHandler: {} {}", request.method, request.requestURI)
+
+        return buildErrorResponse(HttpStatus.NOT_ACCEPTABLE, CommonResult.NOT_ACCEPTABLE_FAIL, null, request)
     }
 
     /**
@@ -190,13 +203,15 @@ class ExceptionAdvisor {
         return buildErrorResponse(HttpStatus.SERVICE_UNAVAILABLE, CommonResult.SERVICE_UNAVAILABLE_FAIL, null, request)
     }
 
-    /** 찾는 데이터가 없음(404). 없는 ID를 보내기만 하면 반복되므로 스택트레이스 없이 결과 코드만 `log.warn`으로 남긴다. */
-    @ExceptionHandler(StorageException::class)
-    fun storageExceptionHandler(request: HttpServletRequest, error: StorageException): ResponseEntity<ErrorView> {
-        log.warn("storageExceptionHandler: {} {} result={}", request.method, request.requestURI, error.result.code)
-
-        return buildErrorResponse(HttpStatus.NOT_FOUND, error.result, error.message, request)
-    }
+    /**
+     * DB 오류. 연결 장애면 503, 제약 위반·문법 오류 등은 500이다.
+     *
+     * Exposed는 연결·실행 실패를 `SQLException`으로, 트랜잭션 시작·커밋 실패를 `TransactionException`으로 던진다.
+     * 둘 다 `DataAccessException`이 아니라서 [storeUnavailableHandler]가 직접 받지 못한다.
+     */
+    @ExceptionHandler(SQLException::class, TransactionException::class)
+    fun databaseFailureHandler(request: HttpServletRequest, error: Exception): ResponseEntity<ErrorView> =
+        if (isStoreUnavailable(error)) storeUnavailableHandler(request, error) else defaultHandler(request, error)
 
     /**
      * 권한 없음(403). 권한 없는 요청은 클라이언트가 얼마든지 반복할 수 있으므로 스택트레이스 없이 `log.warn`으로 남긴다.
@@ -211,80 +226,85 @@ class ExceptionAdvisor {
     }
 
     /**
-     * 인증 실패(401). 비밀번호를 틀릴 때마다 발생하므로 스택트레이스 없이 결과 코드만 `log.warn`으로 남긴다.
+     * 우리가 던진 예외. 응답 상태는 예외가 갖고 있고, 로그 수준은 그 상태로 정한다.
      *
-     * ERROR 스택트레이스로 남기면 비밀번호 대입 공격만으로 로그 보관 용량이 밀려 다른 기록이 사라진다.
+     * - 4xx: 비밀번호 오류처럼 클라이언트가 반복해서 만들 수 있으므로 스택트레이스 없이 결과 코드만 `log.warn`으로 남긴다.
+     *   ERROR 스택트레이스로 남기면 비밀번호 대입 공격만으로 로그 보관 용량이 밀려 다른 기록이 사라진다.
+     * - 5xx: 서버 잘못이므로 예외 객체와 함께 `log.error`로 남긴다.
      */
-    @ExceptionHandler(NoAuthenticationException::class)
-    fun noAuthenticationHandler(request: HttpServletRequest, error: NoAuthenticationException): ResponseEntity<ErrorView> {
-        log.warn("noAuthenticationHandler: {} {} result={}", request.method, request.requestURI, error.result.code)
+    @ExceptionHandler(BaseException::class)
+    fun baseExceptionHandler(request: HttpServletRequest, error: BaseException): ResponseEntity<ErrorView> {
+        val status = error.httpStatus
 
-        return buildErrorResponse(HttpStatus.UNAUTHORIZED, error.result, error.message, request)
-    }
+        if (status.is5xxServerError) {
+            log.error("baseExceptionHandler.error: {} {} result={}", request.method, request.requestURI, error.result.code, error)
+        } else {
+            log.warn(
+                "baseExceptionHandler: {} {} status={} result={} message={}",
+                request.method,
+                request.requestURI,
+                status.value(),
+                error.result.code,
+                error.message,
+            )
+        }
 
-    /** 권한 없음(403). [accessDeniedHandler]와 같은 이유로 스택트레이스 없이 결과 코드만 `log.warn`으로 남긴다. */
-    @ExceptionHandler(NoAuthorizationException::class)
-    fun noAuthorizationHandler(request: HttpServletRequest, error: NoAuthorizationException): ResponseEntity<ErrorView> {
-        log.warn("noAuthorizationHandler: {} {} result={}", request.method, request.requestURI, error.result.code)
-
-        return buildErrorResponse(HttpStatus.FORBIDDEN, error.result, error.message, request)
+        return buildErrorResponse(status, error.result, null, request)
     }
 
     /**
-     * 예상된 비즈니스 실패(4xx) 처리.
-     * `log.warn`으로 기록하여 모니터링에서 기술적 오류(log.error)와 명확히 구분된다.
+     * 전용 처리기가 없는 나머지 예외.
+     *
+     * Spring이 4xx로 정한 예외(필수 헤더 누락 등)는 그 상태로 응답하고, 그 밖은 모두 500이다.
+     * `ErrorResponse`는 `Throwable`이 아닌 인터페이스라 `@ExceptionHandler`에 적을 수 없어 여기서 나눈다.
      */
-    @ExceptionHandler(BusinessException::class)
-    fun businessExceptionHandler(request: HttpServletRequest, error: BusinessException): ResponseEntity<ErrorView> {
-        log.warn(
-            "businessExceptionHandler: {} {} result={} message={}",
-            request.method,
-            request.requestURI,
-            error.result.code,
-            error.message,
-        )
-
-        return buildErrorResponse(error.httpStatus, error.result, error.message, request)
-    }
-
-    @ExceptionHandler(BaseException::class)
-    fun baseExceptionHandler(request: HttpServletRequest, error: BaseException): ResponseEntity<ErrorView> {
-        log.error("baseExceptionHandler.error: {} {}", request.method, request.requestURI, error)
-
-        return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, error.result, error.message, request)
-    }
-
     @ExceptionHandler(Exception::class)
     fun defaultHandler(request: HttpServletRequest, error: Exception): ResponseEntity<ErrorView> {
+        if (error is ErrorResponse && error.statusCode.is4xxClientError) {
+            return springClientErrorResponse(request, error.statusCode, error.javaClass.simpleName)
+        }
+
         log.error("defaultHandler.error: {} {}", request.method, request.requestURI, error)
 
         return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, CommonResult.ERROR, null, request)
     }
 
+    /** 예외 메시지에는 클라이언트가 보낸 값이 들어갈 수 있어 로그에 종류만 남긴다. 표준에 없는 4xx는 400으로 본다. */
+    private fun springClientErrorResponse(
+        request: HttpServletRequest,
+        statusCode: HttpStatusCode,
+        errorType: String,
+    ): ResponseEntity<ErrorView> {
+        val status = HttpStatus.resolve(statusCode.value()) ?: HttpStatus.BAD_REQUEST
+        val result = if (status == HttpStatus.BAD_REQUEST) CommonResult.VALIDATION_FAIL else CommonResult.REQUEST_REJECTED_FAIL
+        log.warn(
+            "springClientError: {} {} status={} result={} type={}",
+            request.method,
+            request.requestURI,
+            status.value(),
+            result.code,
+            errorType,
+        )
+
+        return buildErrorResponse(status, result, null, request)
+    }
+
+    /**
+     * `Content-Type`을 JSON으로 못 박는다. 비워 두면 요청의 `Accept`에 맞추려다 오류 응답을 쓰는 중에 다시 406이 난다.
+     *
+     * `Retry-After`는 동시 요청 초과에만 붙인다. 로그인·문의 호출 제한도 429지만 1초 뒤에 풀리지 않는다.
+     */
     private fun buildErrorResponse(
         status: HttpStatus,
         result: Result,
         message: String?,
         request: HttpServletRequest,
         errors: List<ErrorView.FieldErrorDetail>? = null,
-    ): ResponseEntity<ErrorView> =
-        ResponseEntity.status(status)
-            .contentType(MediaType.APPLICATION_JSON)
-            .body(buildErrorView(status, result, message, request, errors))
+    ): ResponseEntity<ErrorView> {
+        val builder = ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON)
 
-    private fun buildErrorView(
-        status: HttpStatus,
-        result: Result,
-        message: String?,
-        request: HttpServletRequest,
-        errors: List<ErrorView.FieldErrorDetail>?,
-    ): ErrorView = ErrorView(
-        code = result.code,
-        message = message ?: result.message,
-        status = status.value(),
-        error = status.reasonPhrase,
-        timestamp = Instant.now(),
-        path = request.servletPath,
-        errors = errors,
-    )
+        if (result == CommonResult.BULKHEAD_FULL) builder.header(HttpHeaders.RETRY_AFTER, "1")
+
+        return builder.body(ErrorView.of(status, result, request.servletPath, message, errors))
+    }
 }

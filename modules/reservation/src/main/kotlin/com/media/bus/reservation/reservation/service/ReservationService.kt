@@ -1,6 +1,8 @@
 package com.media.bus.reservation.reservation.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.persistence.SQLSTATE_UNIQUE_VIOLATION
+import com.media.bus.common.persistence.flushTranslating
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.reservation.booking.lock.BookingLockKey
 import com.media.bus.reservation.booking.lock.BookingLockRepository
@@ -21,9 +23,7 @@ import com.media.bus.reservation.reservation.repository.ReservationConsultationR
 import com.media.bus.reservation.reservation.repository.ReservationRepository
 import com.media.bus.reservation.reservation.result.ReservationResult
 import com.media.bus.reservation.slot.StopSlot
-import com.media.bus.reservation.support.SQLSTATE_UNIQUE_VIOLATION
 import com.media.bus.reservation.support.ValueChange
-import com.media.bus.reservation.support.flushTranslating
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional

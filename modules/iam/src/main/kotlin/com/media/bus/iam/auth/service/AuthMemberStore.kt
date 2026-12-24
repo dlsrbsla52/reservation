@@ -1,9 +1,9 @@
 package com.media.bus.iam.auth.service
 
-import com.media.bus.common.exceptions.BaseException
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.NoAuthenticationException
 import com.media.bus.common.exceptions.NoAuthorizationException
+import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.common.result.Result
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.contract.entity.member.MemberType
@@ -92,7 +92,7 @@ class AuthMemberStore(
     /** 재설정 토큰으로 확인한 회원의 비밀번호를 바꾸고 인증 버전을 갱신한다. */
     @Transactional
     fun resetPassword(memberId: UUID, encodedPassword: String) {
-        val member = memberRepository.findById(memberId) ?: throw BaseException(AuthResult.MEMBER_NOT_FOUND)
+        val member = memberRepository.findById(memberId) ?: throw ServiceException(AuthResult.MEMBER_NOT_FOUND)
         member.changePassword(encodedPassword)
     }
 
@@ -117,7 +117,7 @@ class AuthMemberStore(
         flushNewMember()
 
         val role = roleRepository.findByName(request.memberType.name)
-            ?: throw BaseException(AuthResult.ROLE_NOT_FOUND)
+            ?: throw ServiceException(AuthResult.ROLE_NOT_FOUND)
         MemberRoleEntity.create(member, role)
 
         onSaved(member.id.value)

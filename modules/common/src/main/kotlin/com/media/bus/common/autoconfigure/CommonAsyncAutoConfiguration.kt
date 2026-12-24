@@ -1,9 +1,8 @@
-package com.media.bus.common.configuration
+package com.media.bus.common.autoconfigure
 
 import com.media.bus.common.logging.MdcContextUtil
+import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.context.annotation.Bean
-import org.springframework.context.annotation.Configuration
-import org.springframework.context.annotation.Profile
 import org.springframework.core.task.TaskDecorator
 import org.springframework.scheduling.annotation.EnableAsync
 
@@ -15,11 +14,12 @@ import org.springframework.scheduling.annotation.EnableAsync
  * Spring Framework 7은 `AsyncConfigurer` 빈이 2개 이상이면 `IllegalStateException`을 던지므로,
  * `implements AsyncConfigurer` 대신 `TaskDecorator` 빈 등록 방식으로 전환한다.
  * Spring Boot 4는 등록된 `TaskDecorator` 빈을 자동으로 기본 async 실행기에 적용한다.
+ *
+ * 프로필을 가리지 않는다. 빠진 프로필에서는 `@Async`가 오류 없이 동기로 돌기 때문이다.
  */
-@Configuration
+@AutoConfiguration
 @EnableAsync
-@Profile("default", "local", "dev", "prod")
-class ThreadPoolConfig {
+class CommonAsyncAutoConfiguration {
 
     /**
      * `@Async` 실행기에 MDC 컨텍스트(requestId, memberId 등)를 전파하는 TaskDecorator.

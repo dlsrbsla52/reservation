@@ -1,7 +1,6 @@
 package com.media.bus.reservation.reservation.service
 
 import com.media.bus.common.exceptions.BusinessException
-import com.media.bus.common.exceptions.StorageException
 import com.media.bus.reservation.reservation.dto.response.StopInfo
 import com.media.bus.reservation.reservation.port.StopLookupPort
 import com.media.bus.reservation.reservation.result.ReservationResult
@@ -22,7 +21,7 @@ class StopResolutionService(
         stopLookupPort.getStopByPk(setOf(stopId)).firstOrNull()
             ?: run {
                 log.warn("[StopResolutionService] 존재하지 않는 정류소: stopId={}", stopId)
-                throw StorageException(ReservationResult.STOP_NOT_FOUND)
+                throw BusinessException(ReservationResult.STOP_NOT_FOUND)
             }
 
     /** 복수 stopId를 한 번의 포트 호출로 조회한다. */

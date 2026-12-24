@@ -3,6 +3,7 @@ package com.media.bus.iam.auth.service
 import com.media.bus.common.exceptions.BaseException
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.NoAuthenticationException
+import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.common.result.Result
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.contract.entity.member.MemberType
@@ -213,7 +214,7 @@ class AuthService(
         val id = UUID.fromString(memberId)
         authRateLimiter.checkPassword(id)
         val credential = authMemberStore.findCredential(id)
-            ?: throw BaseException(AuthResult.MEMBER_NOT_FOUND)
+            ?: throw ServiceException(AuthResult.MEMBER_NOT_FOUND)
 
         if (!passwordVerifier.matches(request.currentPassword, credential.passwordHash)) {
             auditPasswordChangeFailure(credential.memberId, memberType, "CURRENT_PASSWORD_MISMATCH")

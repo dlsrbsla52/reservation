@@ -20,8 +20,8 @@ Base package: `com.media.bus.content`
 | `service/PortfolioWriter`·`NoticeWriter` | 포트폴리오·공지 쓰기 **트랜잭션 경계**. Service가 외부 호출(S3 HEAD)을 끝낸 뒤 부른다 |
 | `scheduler/InquiryPurgeScheduler` | 처리 완료 문의의 보관 기간 파기(매일 03:30 KST) |
 | `service/ContentImageService` | 업로드 URL 발급(용도·형식·크기 검증, 키 생성)과 등록 전 키 형식·업로드 여부 확인 |
-| `storage/ContentStorage` | S3 호환 저장소(운영 S3 이미지 버킷) presigned PUT, HEAD, 커밋 후 삭제. 클라이언트는 `common`의 `ObjectStorageClientFactory`로 처음 쓸 때 만든다(설정이 없어도 기동한다) |
-| `guard/InquiryRateLimiter` | 공개 문의 IP별 호출 제한(Redis, 기본 10분 5회) |
+| `storage/ContentStorage` | S3 호환 저장소(운영 S3 이미지 버킷) presigned PUT, HEAD, 커밋 후 삭제. S3 호출은 `common`의 `ObjectStorage`를 `private` 필드로 갖고 한다. 클라이언트는 처음 쓸 때 만든다(설정이 없어도 기동한다) |
+| `guard/InquiryRateLimiter` | 공개 문의 IP별 호출 제한(`common`의 `RedisRateLimiter`, 기본 10분 5회). 설정값은 1회·1초 이상이어야 기동한다. 공용 제한기에서 0은 "제한 없음"이라, 설정 실수로 제한이 사라지지 않게 막는다 |
 | `result/ContentResult` | 결과 코드 `W` 접두사 |
 
 ## 규칙
@@ -64,7 +64,8 @@ content.inquiry: rate-limit(5), rate-window(10m), retention(90d), purge-enabled(
 | `*ServiceTest` (H2 + MockK 저장소) | 공개/관리자 목록 노출 규칙, 정렬(동률 `id DESC`), 검색, 이관 멱등성(동시 등록 충돌 포함), 이미지 검증·교체(맞바꾸기·같은 키)·삭제 대상·키 소유권, 조회수, 문의 동의·호출 제한·처리·메모 의미·삭제·파기 |
 | `ContentImageServiceTest` | 키 형식, 형식·용량·용도 검증 |
 | `ContentStorageTest` | presigned URL 서명 헤더(`content-type`·`content-length`), 커밋 후에만 삭제·롤백이면 삭제 안 함 |
+| `ContentStorageErrorTest` | 가짜 S3 서버로 404·403·500·연결 실패·`DeleteObjects` 오류 응답 |
 | `ContentStoragePropertiesTest` | 키를 비우면 기본 자격 증명 체인(로컬처럼 끄면 설정 없음), 공개 주소·한쪽 키만 있으면 설정 없음, region 기본값 |
 | `InquiryPurgeSchedulerTest` | 보관 기간 기준 시각, 예외 격리 |
-| `InquiryRateLimiterTest` | IP 해시 키, 429, Redis 장애 변환 |
+| `InquiryRateLimiterTest`·`InquiryRateLimitSettingSpecTest` | IP 해시 키, 429, Redis 장애 변환, 0·1초 미만 설정이면 기동 실패 |
 | app `IamContentAdminAdapterTest` | DTO 필드 변환, 생략 Boolean 기본값, 4xx 전달 |

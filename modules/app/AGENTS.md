@@ -26,7 +26,7 @@ Base package: `com.media.bus.app` (진입점 `com.media.bus.BusApplication`)
 | `security/SessionAuthenticationFilter` | 예전 gateway 역할: 신뢰 헤더 제거, 라우트 허용 목록(밖이면 404), 공개 경로 정확 일치, `X-Site` 헤더 확인(없으면 403 `A0032`), 로그인 세션 확인(401 `A0031`), `/api/v1/admin` 사이트·회원 유형 검사(403), `MemberPrincipal`·MDC `memberId` 설정 |
 | `security/SiteSessionIdResolver` | `X-Site`에 맞는 쿠키에서만 세션 ID를 읽고 쓴다. 헤더가 없거나 공개 API면 찾지 않는다 |
 | `security/SessionConfig` | Spring Session의 쿠키·JSON 저장 형식, 503 필터 등록 |
-| `security/SessionStoreFailureFilter` | Valkey 장애를 401이 아니라 503 `00290`으로 응답(로그아웃 방지). Spring Session 필터보다 바깥 |
+| `security/SessionStoreFailureFilter` | Valkey·DB 연결 장애를 401이 아니라 503 `00290`으로 응답(로그아웃 방지). 컨트롤러 안의 장애는 `ExceptionAdvisor`가 같은 코드로 응답한다. Spring Session 필터보다 바깥 |
 | `security/InMemorySessionConfig` | Valkey 없이 띄우는 문서 생성·테스트 전용(`app.session.in-memory=true`). 운영에서 켜지 않는다 |
 | `security/ApiPathPolicy` | 라우트 prefix·공개 엔드포인트(메서드+경로 정확 일치)·문서 경로 목록 |
 | `security/CorsConfig` | 관리자 경로는 관리자 origin만 허용 |
@@ -48,7 +48,7 @@ Base package: `com.media.bus.app` (진입점 `com.media.bus.BusApplication`)
 - **어댑터**
   - 제공 모듈의 공개 진입점(Service·Facade)만 부른다. Facade가 있으면 Facade를 부른다(회원 재검증·정류소 결합·선점 캐시 해제 보존).
   - Repository·Exposed Entity·Table을 받지 않는다. `@Transactional`을 붙이지 않는다.
-  - 호출은 `callProvider { }`로 감싼다: `BusinessException`·`StorageException`(404)은 그대로, `BulkheadFullException` → 429/`00270`, 그 밖의 `BaseException`(500) → 500/`00100`. 기준은 예외 타입이 아니라 `ExceptionAdvisor`가 매기는 HTTP 상태다 — 예전에 4xx로 응답하던 예외를 500으로 바꾸지 않는다.
+  - 호출은 `callProvider { }`로 감싼다: 4xx 예외는 그대로, 5xx 예외 → `ServiceException`(500/`00100`), `BulkheadFullException` → 429/`00270`. 기준은 예외 타입이 아니라 `BaseException.httpStatus`다.
   - 소비자의 문자열 코드값은 `parseCode`/`parseOptionalCode`로 enum 변환한다. `fromName`의 `null`을 필터로 넘기면 전체 조회가 되므로 반드시 400으로 바꾼다.
   - DTO는 필드별로 명시 변환하고, enum은 `.name`(예전 JSON 직렬화 값)으로 옮긴다. 기본값이 있는 필드는 어댑터 테스트로 유지 여부를 고정한다.
 - **프록시 뒤 클라이언트 IP:** `application.yml`이 `forward-headers-strategy: native`와 `remoteip.internal-proxies: ${TRUSTED_PROXIES:루프백}`를 둔다. 운영은 `docker-compose.yml`이 `TRUSTED_PROXIES`를 Caddy 컨테이너의 고정 IP 하나로 지정한다(사설 대역 전체 금지). 공개 문의 호출 제한이 `request.remoteAddr`를 쓴다.
@@ -69,4 +69,5 @@ Base package: `com.media.bus.app` (진입점 `com.media.bus.BusApplication`)
 | `*AdapterTest` | DTO 변환(필드 누락, enum 문자열), 오류 변환. `IamContentAdminAdapterTest`는 content 어댑터(생략 Boolean·List 기본값, 메모 null 유지, 문의 삭제) |
 | `web/ForwardedClientIpTest` | `X-Forwarded-For`는 신뢰 프록시(`TRUSTED_PROXIES`, 기본 루프백)가 보낼 때만 `remoteAddr`에 반영, 신뢰 밖 주소는 무시(`UntrustedForwardedClientIpTest`) |
 | `security/MemberAccountProtectionTest` | 비활성·정지·탈퇴 회원의 401과 세션 삭제, 회원 정보 수정(이메일 변경 400, 전화번호 형식), 비밀번호 재설정 요청을 실제 DB(H2)로 확인. Redis·감사 로그는 `web/RedisAuditMockTestConfig`로 목 처리 |
+| `security/PersonalDataPathCoverageTest` | 개인정보 필드를 주고받는 모든 핸들러가 접근 로그 가림 경로(`AccessLoggingFilter`)에 들어 있음. 예외 목록의 낡은 항목도 실패 |
 | `web/RequestBodyDeserializationTest` | Spring이 쓰는 `JsonMapper`로 관리자 content 요청 DTO의 생략 필드 역직렬화, 모든 `@RequestBody` DTO에 null 아닌 기본값 필드가 없는지 검사 |

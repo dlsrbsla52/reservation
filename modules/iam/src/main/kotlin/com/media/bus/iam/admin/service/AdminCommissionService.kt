@@ -13,8 +13,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
-import java.time.OffsetDateTime
-import java.time.ZoneId
 import java.util.*
 
 /** 영업사원 정산 비율 서비스 */
@@ -65,7 +63,6 @@ class AdminCommissionService(
 
         val previousRate = entity.commissionRate
         entity.commissionRate = newRate
-        entity.updatedAt = OffsetDateTime.now(ZoneId.of("Asia/Seoul"))
 
         CommissionRateHistoryEntity.record(
             memberId = memberId,
@@ -109,7 +106,6 @@ class AdminCommissionService(
             previousRate = existing.commissionRate
             existing.commissionRate = newRate
             existing.updatedBy = changedBy
-            existing.updatedAt = OffsetDateTime.now(ZoneId.of("Asia/Seoul"))
             existing
         }
 

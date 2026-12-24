@@ -1,6 +1,8 @@
 package com.media.bus.iam.sales.zone.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.persistence.SQLSTATE_UNIQUE_VIOLATION
+import com.media.bus.common.persistence.flushTranslating
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.port.StopAdminPort
 import com.media.bus.iam.sales.dto.Change
@@ -14,7 +16,6 @@ import com.media.bus.iam.sales.zone.entity.SalesZoneEntity
 import com.media.bus.iam.sales.zone.entity.enums.ZoneType
 import com.media.bus.iam.sales.zone.repository.SalesZoneRepository
 import com.media.bus.iam.sales.zone.result.SalesZoneOverlapResult
-import com.media.bus.iam.support.flushTranslatingUniqueViolation
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -124,7 +125,7 @@ class SalesZoneService(
     }
 
     /** 중복 검사와 저장 사이에 다른 요청이 같은 이름을 먼저 저장했으면 중복으로 알린다 */
-    private fun flushName() = flushTranslatingUniqueViolation { BusinessException(AuthResult.SALES_ZONE_NAME_DUPLICATED) }
+    private fun flushName() = flushTranslating(SQLSTATE_UNIQUE_VIOLATION) { BusinessException(AuthResult.SALES_ZONE_NAME_DUPLICATED) }
 
     private fun requireActiveRegions(regionCodes: List<String>): Map<String, String> {
         val regions = regionPort.getRegionsByCodes(regionCodes.toSet()).associateBy { it.code }
