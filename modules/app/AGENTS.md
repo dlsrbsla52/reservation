@@ -30,8 +30,9 @@ Base package: `com.media.bus.app` (진입점 `com.media.bus.BusApplication`)
 | `security/InMemorySessionConfig` | Valkey 없이 띄우는 문서 생성·테스트 전용(`app.session.in-memory=true`). 운영에서 켜지 않는다 |
 | `security/ApiPathPolicy` | 라우트 prefix·공개 엔드포인트(메서드+경로 정확 일치)·문서 경로 목록 |
 | `security/CorsConfig` | 관리자 경로는 관리자 origin만 허용 |
+| `security/RequiredDatabaseUsernameCheck` | `prod`에서 `DB_USERNAME`이 없으면 다른 빈을 만들기 전에 시작을 멈춘다. 그 밖의 프로필은 기본값 `postgres`를 쓴다 |
 | `adapter/*` | 소비 모듈 포트 구현. 제공 모듈 Service·Facade 호출 + DTO 변환 + 예외 변환(`callProvider`) |
-| `resources/application*.yml` | 설정은 여기에만 둔다(기본·`local`·`openapi`) |
+| `resources/application*.yml` | 설정은 여기에만 둔다(기본·`local`·`openapi`·`prod`) |
 | `resources/db/changelog/db.changelog-master.xml` | 모듈별 master(iam → stop → reservation → content → settlement)를 include |
 
 ## 규칙
