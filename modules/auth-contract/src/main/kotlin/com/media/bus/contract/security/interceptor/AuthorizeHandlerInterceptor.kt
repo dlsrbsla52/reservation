@@ -7,10 +7,10 @@ import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.contract.security.annotation.Authorize
+import com.media.bus.contract.security.annotation.effectiveAuthorize
 import com.media.bus.contract.security.annotation.requiresAdminSite
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
-import org.springframework.core.annotation.AnnotatedElementUtils
 import org.springframework.web.method.HandlerMethod
 import org.springframework.web.servlet.HandlerInterceptor
 
@@ -24,11 +24,11 @@ import org.springframework.web.servlet.HandlerInterceptor
  *
  * preHandle 흐름:
  * 1. HandlerMethod가 아니면 통과 (정적 리소스 등)
- * 2. 메서드 레벨 @Authorize 조회 -> 없으면 클래스 레벨 -> 없으면 통과
+ * 2. 메서드 레벨 @Authorize 조회 -> 없으면 클래스 레벨 -> 없으면 통과 ([effectiveAuthorize])
  * 3. request attribute에서 MemberPrincipal 조회 -> null이면 401
- * 4. categories/types OR 조건 매칭 -> 실패 시 403
- * 5. permissions AND 조건 매칭 -> 실패 시 403
- * 6. requireEmailVerified 체크 -> 미인증 시 403
+ * 4. 관리자 전용 규칙([requiresAdminSite])인데 관리자 사이트 로그인이 아니면 403
+ * 5. categories/types OR 조건 매칭 -> 실패 시 403
+ * 6. permissions AND 조건 매칭 -> 실패 시 403
  */
 class AuthorizeHandlerInterceptor : HandlerInterceptor {
 
@@ -42,17 +42,8 @@ class AuthorizeHandlerInterceptor : HandlerInterceptor {
             return true
         }
 
-        // 메서드 레벨 우선, 없으면 클래스 레벨 @Authorize 조회
-        var authorize = handler.getMethodAnnotation(Authorize::class.java)
-
-        if (authorize == null) {
-            authorize = AnnotatedElementUtils.findMergedAnnotation(handler.beanType, Authorize::class.java)
-        }
-
-        // @Authorize 없으면 인가 체크 생략 (공개 엔드포인트)
-        if (authorize == null) {
-            return true
-        }
+        // @Authorize가 없으면 추가 인가 조건이 없다. 로그인이 필요한지는 app의 인증 필터(ApiPathPolicy)가 이미 판정했다
+        val authorize = effectiveAuthorize(handler.method, handler.beanType) ?: return true
 
         // 인증 정보 조회 — 없으면 401
         val principal = request.getAttribute(MemberPrincipal.REQUEST_ATTRIBUTE_KEY) as? MemberPrincipal
@@ -64,7 +55,6 @@ class AuthorizeHandlerInterceptor : HandlerInterceptor {
 
         checkCategoryOrType(principal, authorize)
         checkPermissions(principal, authorize)
-//        checkEmailVerified(principal, authorize)
 
         return true
     }
@@ -81,7 +71,7 @@ class AuthorizeHandlerInterceptor : HandlerInterceptor {
             return
         }
 
-        val categoryMatch = categories.any { it == principal.category() }
+        val categoryMatch = categories.any { it == principal.memberType.category }
         val typeMatch = types.any { it == principal.memberType }
 
         if (!categoryMatch && !typeMatch) {
@@ -98,18 +88,6 @@ class AuthorizeHandlerInterceptor : HandlerInterceptor {
             if (!principal.hasPermission(permission)) {
                 throw NoAuthorizationException()
             }
-        }
-    }
-
-    /**
-     * 이메일 인증 여부 검증.
-     * requireEmailVerified=true인데 미인증이면 403 발생.
-     * TODO : 현재는 이메일 인증을 붙일 수 없기 때문에 추후 이메일 서버 구축 후 처리
-     */
-    @Suppress("unused")
-    private fun checkEmailVerified(principal: MemberPrincipal, authorize: Authorize) {
-        if (authorize.requireEmailVerified && !principal.emailVerified) {
-            throw NoAuthorizationException()
         }
     }
 }
