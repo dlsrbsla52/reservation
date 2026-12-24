@@ -14,6 +14,7 @@ import com.media.bus.reservation.booking.dto.ConfirmBookingsCommand
 import com.media.bus.reservation.booking.dto.ConfirmItemCommand
 import com.media.bus.reservation.booking.dto.ConfirmNotes
 import com.media.bus.reservation.booking.dto.ConfirmResult
+import com.media.bus.reservation.booking.dto.ConfirmTerms
 import com.media.bus.reservation.booking.dto.CreatePartnerBookingCommand
 import com.media.bus.reservation.booking.entity.BookingConfirmGroupTable
 import com.media.bus.reservation.booking.entity.BookingConfirmItemTable
@@ -445,7 +446,8 @@ class PartnerBookingAdminFixture(
                 notes = ConfirmNotes(notes.creativeNote, notes.reportNote, notes.replacementNote, notes.note),
             )
         }
-        val command = ConfirmBookingsCommand(bookingIds.toList(), targetId, today(), start, end, PaymentPlan.MONTHLY, items)
+        val terms = ConfirmTerms(targetId, today(), start, end, PaymentPlan.MONTHLY)
+        val command = ConfirmBookingsCommand(bookingIds.toList(), terms, items)
         val result = bookings.confirm(UUID.randomUUID(), command)
         assertThat(result).describedAs("확정 준비").isInstanceOf(ConfirmResult.Confirmed::class.java)
 

@@ -49,18 +49,39 @@ class ContractDetailEntity(
     }
 
     var contractId by ContractDetailTable.contractId
+        private set
 
     var totalAmount by ContractDetailTable.totalAmount
+        private set
 
     var payAmount by ContractDetailTable.payAmount
+        private set
 
     var paymentCycle by ContractDetailTable.paymentCycle
+        private set
 
     var paymentMethod by ContractDetailTable.paymentMethod
+        private set
 
     var paymentStatus by ContractDetailTable.paymentStatus
+        private set
 
     var paidAmount by ContractDetailTable.paidAmount
+        private set
 
     var paidAt by ContractDetailTable.paidAt
+        private set
+
+    /** 납부 상태를 바꾼다. 납부완료에서 비운 값은 저장된 값, 없으면 총액과 지금으로 채우고, 그 밖의 상태는 납부 금액과 일시를 지운다 */
+    fun changePaymentStatus(
+        target: PaymentStatus,
+        paidAmount: BigDecimal?,
+        paidAt: OffsetDateTime?,
+        now: OffsetDateTime,
+    ) {
+        val paid = target == PaymentStatus.PAID
+        this.paidAmount = if (paid) paidAmount ?: this.paidAmount ?: totalAmount else null
+        this.paidAt = if (paid) paidAt ?: this.paidAt ?: now else null
+        this.paymentStatus = target
+    }
 }

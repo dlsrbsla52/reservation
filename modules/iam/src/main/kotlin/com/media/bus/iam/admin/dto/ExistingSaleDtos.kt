@@ -31,6 +31,7 @@ enum class ExistingSaleRowOutcome(
     ENDED("종료일이 지남"),
     INVALID("날짜나 코드 형식이 다름"),
     DUPLICATED("파일 안에서 겹침"),
+    FAILED("넣지 못함"),
     ;
 
     companion object {

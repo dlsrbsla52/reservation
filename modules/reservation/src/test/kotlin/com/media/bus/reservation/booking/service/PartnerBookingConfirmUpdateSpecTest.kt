@@ -374,7 +374,7 @@ class PartnerBookingConfirmUpdateSpecTest {
         val otherBefore = env.currentItem(ids[1])
         val notes = ConfirmNotes("새 시안", items[0].notes.reportNote, null, "새 비고")
 
-        val change = env.bookings.updateConfirmNotes(editor, ids[0], notes)
+        val change = env.bookings.changeConfirmNotes(editor, ids[0], notes).change
 
         assertThat(change.copy(changedFields = emptyList())).isEqualTo(ConfirmNotesChange(ids[0], groupId, emptyList()))
         assertThat(change.changedFields).containsExactlyInAnyOrder("creativeNote", "replacementNote", "note")
@@ -391,7 +391,7 @@ class PartnerBookingConfirmUpdateSpecTest {
     fun `글자 칸을 고친 뒤 확정 정보를 고치면 고친 글자가 새 줄로 옮겨진다`() {
         val (_, ids, _, _) = confirmedGroup(UUID.randomUUID(), 1)
         val notes = ConfirmNotes(null, "새 보고", null, null)
-        env.bookings.updateConfirmNotes(editor, ids[0], notes)
+        env.bookings.changeConfirmNotes(editor, ids[0], notes)
 
         val newGroup = env.bookings.updateConfirm(
             editor,
@@ -415,11 +415,11 @@ class PartnerBookingConfirmUpdateSpecTest {
 
         tooLong.forEach { notes ->
             env.unchangedAfter(ids[0]) {
-                assertRejected(CommonResult.VALIDATION_FAIL) { env.bookings.updateConfirmNotes(editor, ids[0], notes) }
+                assertRejected(CommonResult.VALIDATION_FAIL) { env.bookings.changeConfirmNotes(editor, ids[0], notes) }
             }
         }
         val max = "가".repeat(500)
-        env.bookings.updateConfirmNotes(editor, ids[0], ConfirmNotes(max, max, max, max))
+        env.bookings.changeConfirmNotes(editor, ids[0], ConfirmNotes(max, max, max, max))
 
         assertThat(env.currentItem(ids[0])?.notes).isEqualTo(ConfirmNotes(max, max, max, max))
     }
@@ -437,7 +437,7 @@ class PartnerBookingConfirmUpdateSpecTest {
 
         env.unchangedAfter(id) {
             assertRejected(ReservationResult.RESERVATION_INVALID_STATE_TRANSITION) {
-                env.bookings.updateConfirmNotes(editor, id, ConfirmNotes("시안", null, null, null))
+                env.bookings.changeConfirmNotes(editor, id, ConfirmNotes("시안", null, null, null))
             }
         }
     }
@@ -447,7 +447,7 @@ class PartnerBookingConfirmUpdateSpecTest {
         val member = env.reserved(UUID.randomUUID(), env.stop())
 
         listOf(UUID.randomUUID(), member).forEach { id ->
-            assertRejected(ReservationResult.BOOKING_NOT_FOUND) { env.bookings.updateConfirmNotes(editor, id, NO_NOTES) }
+            assertRejected(ReservationResult.BOOKING_NOT_FOUND) { env.bookings.changeConfirmNotes(editor, id, NO_NOTES) }
         }
     }
 }

@@ -35,7 +35,7 @@ class AdminExistingSaleFacade(
     /** 저장하지 않고 줄마다 넣을 수 있는지 요청 순서대로 돌려준다 */
     fun preview(rows: List<ExistingSaleRow>): ExistingSaleResponse = respond(rows, existingSaleAdminPort::preview)
 
-    /** 넣을 수 있는 줄만 계약으로 넣고 줄 수와 넣은 수를 감사 로그에 남긴다 */
+    /** 넣을 수 있는 줄만 계약으로 넣고 줄 수, 넣은 수, 넣지 못한 수를 감사 로그에 남긴다. 도중에 실패해도 남긴다 */
     fun importAll(adminId: UUID, rows: List<ExistingSaleRow>): ExistingSaleResponse {
         val response = respond(rows, existingSaleAdminPort::importAll)
         auditLogService.adminAction(
@@ -45,6 +45,7 @@ class AdminExistingSaleFacade(
             null,
             "rowCount" to rows.size,
             "createdCount" to response.createdCount,
+            "failedCount" to response.results.count { it.outcome == ExistingSaleRowOutcome.FAILED },
         )
 
         return response
@@ -181,6 +182,7 @@ class AdminExistingSaleFacade(
             ExistingSaleRowOutcome.CREATED,
             ExistingSaleRowOutcome.ALREADY_SOLD,
             ExistingSaleRowOutcome.ENDED,
+            ExistingSaleRowOutcome.FAILED,
         )
         val DATE_FORMATS = listOf("uuuu-MM-dd", "uuuu.MM.dd", "uu.MM.dd").map {
             DateTimeFormatter.ofPattern(it, Locale.ROOT).withResolverStyle(ResolverStyle.STRICT)

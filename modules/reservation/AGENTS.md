@@ -21,7 +21,9 @@ Base package: `com.media.bus.reservation`
 - **요청 본문의 null 원소** — MVC의 Jackson은 Kotlin nullability를 검사하지 않는다(`Set<UUID>`에 `""`·`null`이 null 원소로 들어온다). 원소 위치의 `@NotNull`은 Kotlin이 바이트코드에 남기지 않아 동작하지 않으므로, DTO `init`에서 막는다(`CreateStopReservationRequest`).
 - **정합성은 DB가 보장한다** — 부분 유니크 인덱스 `uq_reservation_active_slot`, 제외 제약 `ex_contract_slot_period`, 상태 전이의 `SELECT ... FOR UPDATE`. 이 조건은 `ReservationStatus.holdsSlot`, `ContractStatus.occupiesSlot`과 같아야 하므로 한쪽을 바꾸면 changelog도 함께 바꾼다.
 - **Redis 게이트(`StopHoldGate`)는 부하 차단용** — 몰린 요청 중 1건만 DB로 보낸다. 정합성을 맡기지 않으며 Redis 장애 시 통과시킨다. Redis 연산은 트랜잭션 밖(Facade)에서만 한다.
-- **현재 상태의 원본은 `reservation.status`** — `reservation_consultation`은 이력이다. 상태 변경은 `ReservationService`의 전이 메서드로만 하고 두 곳을 같은 트랜잭션에서 쓴다.
+- **게이트를 얻은 뒤의 일은 `StopHoldGate.holding(pass) { }` 안에서 한다** — 성공이나 이미 잡힌 정류장이면 점유로 확정하고, 그 밖의 실패면 놓는다. 얻지 못한 게이트는 확정하지도 놓지도 않는다.
+- **묶음 신청은 정류장마다 결과를 돌려준다** — 정류장은 `StopResolutionService.lookUpForSale`로 한 번에 조회하고, 조회가 실패하면 정류장마다 같은 코드를 준다. 회원 예약은 게이트를 처음 얻었을 때 조회한다(모두 게이트에서 거절된 요청은 DB에 가지 않는다). 한 정류장에서 난 예외가 앞에서 저장한 정류장의 결과를 지우지 않게 한다.
+- **현재 상태의 원본은 `reservation.status`** — `reservation_consultation`은 이력이다. 상태 변경은 `ReservationService`의 전이 메서드로만 하고 두 곳을 같은 트랜잭션에서 쓴다. `COMPLETED`는 계약 전환(`completeToContract`)으로만 된다.
 - **제약 위반 변환** — Exposed DAO는 쓰기를 커밋까지 미루므로, 제약 위반을 409로 돌려주려면 서비스 안에서 `common.persistence.flushTranslating`으로 먼저 내보낸다.
 - **광고면 확장** — 지금은 모든 row가 `StopSlot.DEFAULT_NO`(1)이다. 면이 여러 개가 되면 요청 DTO에서 면 번호를 받아 넘긴다.
 
@@ -33,6 +35,8 @@ RESERVATION_IT_JDBC_URL=jdbc:postgresql://localhost:25433/postgres \
   ./gradlew :modules:reservation:test --tests "*StopHoldPostgresIT"
 docker stop reservation-it-pg
 ```
+
+`StopHoldRedisPostgresIT`는 Valkey도 필요하다. 일회용 Valkey를 띄우고 `RESERVATION_IT_REDIS_PORT`에 그 포트를 준다(둘 중 하나라도 없으면 건너뛴다).
 
 접속 계정은 `RESERVATION_IT_DB_USER` / `RESERVATION_IT_DB_PASSWORD`로 바꾼다(기본 postgres / it). 스키마를 만들고 데이터를 쓰므로 개발·운영 DB를 가리키지 않는다.
 

@@ -25,6 +25,7 @@ import com.media.bus.reservation.booking.dto.ConfirmItemCommand
 import com.media.bus.reservation.booking.dto.ConfirmNotes
 import com.media.bus.reservation.booking.dto.ConfirmOverrideCommand
 import com.media.bus.reservation.booking.dto.ConfirmResult
+import com.media.bus.reservation.booking.dto.ConfirmTerms
 import com.media.bus.reservation.booking.dto.ConfirmUpdateResult
 import com.media.bus.reservation.booking.dto.PartnerBookingSearchCondition
 import com.media.bus.reservation.booking.dto.PartnerBookingView
@@ -118,11 +119,7 @@ class IamPartnerBookingAdminAdapterTest {
         val memberId = UUID.randomUUID()
         val expected = ConfirmBookingsCommand(
             listOf(bookingId),
-            targetId,
-            bookingDate,
-            start,
-            end,
-            PaymentPlan.MONTHLY,
+            ConfirmTerms(targetId, bookingDate, start, end, PaymentPlan.MONTHLY),
             listOf(
                 ConfirmItemCommand(
                     bookingId,
@@ -179,11 +176,7 @@ class IamPartnerBookingAdminAdapterTest {
         val previous = UUID.randomUUID()
         val expected = UpdateConfirmCommand(
             listOf(bookingId),
-            targetId,
-            bookingDate,
-            start,
-            end,
-            PaymentPlan.LUMP_SUM,
+            ConfirmTerms(targetId, bookingDate, start, end, PaymentPlan.LUMP_SUM),
             listOf(ConfirmOverrideCommand(bookingId, BigDecimal("190000"), "고친 지역")),
         )
         every { facade.updateConfirm(adminId, expected) } returns ConfirmUpdateResult.Updated(

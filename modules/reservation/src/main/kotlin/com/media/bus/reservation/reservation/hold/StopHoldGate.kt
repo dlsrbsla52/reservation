@@ -1,5 +1,9 @@
 package com.media.bus.reservation.reservation.hold
 
+import com.media.bus.common.exceptions.BaseException
+import com.media.bus.common.result.Result
+import com.media.bus.reservation.reservation.result.ReservationResult
+import com.media.bus.reservation.slot.SlotRef
 import org.slf4j.LoggerFactory
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.data.redis.core.script.RedisScript
@@ -24,6 +28,9 @@ class StopHoldGate(
     companion object {
 
         private const val KEY_PREFIX = "reservation:hold:"
+
+        private val OCCUPIED_RESULTS: Set<Result> =
+            setOf(ReservationResult.STOP_ALREADY_HELD, ReservationResult.RESERVATION_ALREADY_EXISTS)
 
         private val CONFIRM_SCRIPT: RedisScript<Long> = RedisScript.of(
             "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('pexpire', KEYS[1], ARGV[2]) else return 0 end",
@@ -50,6 +57,19 @@ class StopHoldGate(
             log.warn("[StopHoldGate] Redis 장애로 게이트 없이 통과시킨다. DB 제약이 판정한다. key={}", key, e)
             Pass(key, null)
         }
+    }
+
+    /** 게이트를 쥔 채 [block]을 실행한다. 성공했거나 정류장이 이미 잡혀 있으면 점유로 확정하고, 그 밖의 실패면 놓는다. 예외는 그대로 던진다. */
+    fun <T> holding(pass: Pass, block: () -> T): T {
+        val saved = try {
+            block()
+        } catch (e: Exception) {
+            if (e is BaseException && e.result in OCCUPIED_RESULTS) confirm(pass) else leave(pass)
+            throw e
+        }
+        confirm(pass)
+
+        return saved
     }
 
     /** 예약이 커밋된 뒤 호출한다. 처리 중 락을 "점유됨" 캐시로 바꾼다. */

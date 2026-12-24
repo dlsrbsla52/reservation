@@ -2,7 +2,6 @@ package com.media.bus.reservation.contract
 
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.reservation.booking.dto.PartnerBookingItem
-import com.media.bus.reservation.booking.lock.BookingLockKey
 import com.media.bus.reservation.contract.dto.response.ExistingSaleRowResult
 import com.media.bus.reservation.contract.entity.enums.ContractOrigin
 import com.media.bus.reservation.contract.entity.enums.ExistingSaleOutcome
@@ -11,13 +10,9 @@ import com.media.bus.reservation.reservation.dto.response.CreateReservationRespo
 import com.media.bus.reservation.reservation.dto.response.StopInfo
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import com.media.bus.reservation.reservation.result.ReservationResult
-import com.media.bus.reservation.slot.StopSlot
-import com.media.bus.reservation.support.BookingTestEnv
-import com.media.bus.reservation.support.ExistingSaleTestEnv
+import com.media.bus.reservation.support.*
 import com.media.bus.reservation.support.InMemoryHoldGate.Mode
-import com.media.bus.reservation.support.today
 import org.assertj.core.api.Assertions.assertThat
-import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
@@ -25,13 +20,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
-import org.springframework.jdbc.datasource.DriverManagerDataSource
-import java.time.Duration
-import java.util.*
-import java.util.concurrent.Callable
-import java.util.concurrent.Executors
-import java.util.concurrent.Future
-import java.util.concurrent.TimeUnit
 
 /** 기존 판매분 넣기가 정류장 잠금을 거쳐 부킹·회원 예약·일반 계약과 차례로 처리되는지 본다 (실제 PostgreSQL 필요, 기본 비활성) */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -40,24 +28,21 @@ import java.util.concurrent.TimeUnit
 @DisplayName("기존 판매분 넣기의 정류장 잠금 순서")
 class ExistingSaleLockOrderPostgresIT {
 
-    private val connectionName = "existing-sale-it-${UUID.randomUUID().toString().take(8)}"
-    private val pool = Executors.newCachedThreadPool()
     private val endDate = today().plusDays(30)
 
-    private lateinit var monitor: DriverManagerDataSource
-    private lateinit var env: ExistingSaleTestEnv
+    private lateinit var postgres: PostgresIt
+    private lateinit var env: BookingTestEnv
 
     @BeforeAll
     fun setUp() {
-        monitor = dataSource("$connectionName-monitor")
-        BookingTestEnv.migratePostgres(monitor)
-        env = ExistingSaleTestEnv(dataSource(connectionName))
+        postgres = PostgresIt("reservation_it_existing_sale_lock")
+        env = BookingTestEnv(postgres.dataSource())
         env.redis.mode = Mode.DOWN
     }
 
     @AfterAll
     fun tearDown() {
-        pool.shutdownNow()
+        postgres.close()
         env.close()
     }
 
@@ -143,42 +128,5 @@ class ExistingSaleLockOrderPostgresIT {
         env.contractRequest(stop, today().plusDays(1), today().plusDays(10)),
     )
 
-    private fun dataSource(applicationName: String) = DriverManagerDataSource(
-        System.getenv("RESERVATION_IT_JDBC_URL"),
-        System.getenv("RESERVATION_IT_DB_USER") ?: "postgres",
-        System.getenv("RESERVATION_IT_DB_PASSWORD") ?: "it",
-    ).apply { connectionProperties = Properties().apply { setProperty("ApplicationName", applicationName) } }
-
-    private fun slotKey(stop: StopInfo): String = BookingLockKey.slot(stop.id, StopSlot.DEFAULT_NO)
-
-    private fun submit(task: () -> Any): Future<Result<Any>> = pool.submit(Callable { runCatching(task) })
-
-    /** DB 잠금을 기다리는 연결이 [count]개가 될 때까지 기다린다. 아무도 기다리지 않으면 실패한다 */
-    private fun awaitLockWaiters(count: Int) {
-        await("DB 잠금을 기다리는 연결 ${count}개").atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(20)).until {
-            monitor.connection.use { connection ->
-                connection.prepareStatement(
-                    "SELECT count(*) FROM pg_stat_activity WHERE application_name = ? AND wait_event_type = 'Lock'",
-                ).use { statement ->
-                    statement.setString(1, connectionName)
-                    statement.executeQuery().use { it.next() && it.getInt(1) >= count }
-                }
-            }
-        }
-    }
-
-    /** 정류장 잠금을 쥔 채 작업을 차례로 줄 세우고, 모두 기다리기 시작하면 놓는다. 먼저 넘긴 작업이 먼저 잠금을 얻는다 */
-    private fun queueOnSlot(
-        stop: StopInfo,
-        first: () -> Any,
-        second: () -> Any,
-    ): Pair<Result<Any>, Result<Any>> {
-        env.lockPreparer.prepare(slotKey(stop))
-        val futures = env.tx {
-            env.locks.lock(slotKey(stop))
-            listOf(first, second).mapIndexed { index, task -> submit(task).also { awaitLockWaiters(index + 1) } }
-        }
-
-        return futures[0].get(40, TimeUnit.SECONDS) to futures[1].get(40, TimeUnit.SECONDS)
-    }
+    private fun queueOnSlot(stop: StopInfo, vararg tasks: () -> Any): List<Result<Any>> = postgres.queueOnSlot(env, stop, *tasks)
 }

@@ -11,14 +11,19 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.*
 
-/** 확정과 미리 확인의 입력. 기간은 한국 날짜이고 양 끝을 포함한다. 시작일은 지난 날이어도 된다. items는 bookingIds마다 하나이고 iam이 채운다 */
-data class ConfirmBookingsCommand(
-    val bookingIds: List<UUID>,
+/** 확정 그룹 하나에 정하는 계약 대상·부킹일·기간·납부 방식. 기간은 한국 날짜이고 양 끝을 포함한다. 시작일은 지난 날이어도 된다 */
+data class ConfirmTerms(
     val contractTargetId: UUID,
     val bookingDate: LocalDate,
     val contractStartDate: LocalDate,
     val contractEndDate: LocalDate,
     val paymentType: PaymentPlan,
+)
+
+/** 확정과 미리 확인의 입력. items는 bookingIds마다 하나이고 iam이 채운다 */
+data class ConfirmBookingsCommand(
+    val bookingIds: List<UUID>,
+    val terms: ConfirmTerms,
     val items: List<ConfirmItemCommand>,
 )
 
@@ -51,14 +56,10 @@ data class ConfirmNotes(
     val note: String?,
 )
 
-/** 확정 정보 수정의 입력. 새 줄은 지금 줄의 값을 복사하고 items에 있는 단가와 지역만 덮는다. 시작일은 지난 날이어도 된다 */
+/** 확정 정보 수정의 입력. 새 줄은 지금 줄의 값을 복사하고 items에 있는 단가와 지역만 덮는다 */
 data class UpdateConfirmCommand(
     val bookingIds: List<UUID>,
-    val contractTargetId: UUID,
-    val bookingDate: LocalDate,
-    val contractStartDate: LocalDate,
-    val contractEndDate: LocalDate,
-    val paymentType: PaymentPlan,
+    val terms: ConfirmTerms,
     val items: List<ConfirmOverrideCommand>,
 )
 

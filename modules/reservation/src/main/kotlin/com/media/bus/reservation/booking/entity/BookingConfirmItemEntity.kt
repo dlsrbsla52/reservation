@@ -89,7 +89,7 @@ class BookingConfirmItemEntity(
     val notes: ConfirmNotes
         get() = ConfirmNotes(creativeNote, reportNote, replacementNote, note)
 
-    /** 글자 칸 넷을 보낸 값으로 바꾸고(null이면 비운다) 값이 바뀐 칸 이름을 돌려준다 */
+    /** 글자 칸 넷을 보낸 값으로 바꾸고(null이면 비운다) 값이 바뀐 칸 이름을 돌려준다. 바뀐 칸이 없으면 고친 관리자와 일시도 그대로다 */
     fun changeNotes(
         notes: ConfirmNotes,
         updatedBy: UUID,
@@ -101,6 +101,9 @@ class BookingConfirmItemEntity(
             "replacementNote".takeIf { replacementNote != notes.replacementNote },
             "note".takeIf { note != notes.note },
         )
+
+        if (changed.isEmpty()) return changed
+
         creativeNote = notes.creativeNote
         reportNote = notes.reportNote
         replacementNote = notes.replacementNote

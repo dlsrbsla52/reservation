@@ -33,7 +33,8 @@ class ContractPricingPolicyRepository {
             .orderBy(ContractPricingPolicyTable.effectiveFrom to SortOrder.DESC)
             .toList()
 
-    @Transactional
+    /** 판을 지우기 전에 행을 잠근다. */
+    @Transactional(propagation = Propagation.MANDATORY)
     fun findByIdForUpdate(id: UUID): ContractPricingPolicyEntity? =
         ContractPricingPolicyEntity.find { ContractPricingPolicyTable.id eq id }.forUpdate().firstOrNull()
 

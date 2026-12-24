@@ -36,6 +36,7 @@ import com.media.bus.reservation.booking.dto.ConfirmBookingsCommand
 import com.media.bus.reservation.booking.dto.ConfirmItemCommand
 import com.media.bus.reservation.booking.dto.ConfirmNotes
 import com.media.bus.reservation.booking.dto.ConfirmResult
+import com.media.bus.reservation.booking.dto.ConfirmTerms
 import com.media.bus.reservation.booking.entity.enums.UnitPriceSource
 import com.media.bus.reservation.booking.service.PartnerBookingFacade
 import com.media.bus.reservation.contract.pricing.PaymentPlan
@@ -297,11 +298,7 @@ class PartnerBookingConfirmationViewSpecTest {
         }
         val command = ConfirmBookingsCommand(
             targets.map { it.second },
-            targetId,
-            today,
-            contractStartDate,
-            contractEndDate,
-            PaymentPlan.MONTHLY,
+            ConfirmTerms(targetId, today, contractStartDate, contractEndDate, PaymentPlan.MONTHLY),
             items,
         )
         val result = bookings.confirm(adminId, command)

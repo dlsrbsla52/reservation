@@ -3,9 +3,8 @@ package com.media.bus.reservation.contract.service
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.persistence.SQLSTATE_EXCLUSION_VIOLATION
 import com.media.bus.common.persistence.flushTranslating
+import com.media.bus.common.time.SEOUL_ZONE
 import com.media.bus.common.web.wrapper.PageResult
-import com.media.bus.reservation.booking.lock.BookingLockKey
-import com.media.bus.reservation.booking.lock.BookingLockRepository
 import com.media.bus.reservation.contract.dto.request.CreateContractRequest
 import com.media.bus.reservation.contract.dto.response.ContractResponse
 import com.media.bus.reservation.contract.entity.ContractDetailEntity
@@ -13,6 +12,8 @@ import com.media.bus.reservation.contract.entity.ContractEntity
 import com.media.bus.reservation.contract.repository.ContractRepository
 import com.media.bus.reservation.contract.result.ContractResult
 import com.media.bus.reservation.reservation.dto.response.StopInfo
+import com.media.bus.reservation.slot.BookingLockKey
+import com.media.bus.reservation.slot.BookingLockRepository
 import com.media.bus.reservation.slot.StopSlot
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -22,7 +23,6 @@ import java.math.RoundingMode
 import java.time.Duration
 import java.time.OffsetDateTime
 import java.time.YearMonth
-import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 import java.util.*
 
@@ -91,7 +91,7 @@ class ContractService(
         if (endDate != null && months == null) return endDate
 
         if (endDate == null && months != null && months > 0) {
-            return request.contractStartDate.withOffsetSameInstant(KST).plusMonths(months.toLong())
+            return seoulTime(request.contractStartDate).plusMonths(months.toLong())
         }
 
         throw BusinessException(ContractResult.CONTRACT_PERIOD_OPTION_REQUIRED)
@@ -105,8 +105,8 @@ class ContractService(
         val unitPrice = stopInfo.unitPrice ?: throw BusinessException(ContractResult.CONTRACT_STOP_PRICE_REQUIRED)
         request.durationMonths?.let { return unitPrice.multiply(it.toBigDecimal()) }
 
-        val start = request.contractStartDate.withOffsetSameInstant(KST)
-        val end = endDate.withOffsetSameInstant(KST)
+        val start = seoulTime(request.contractStartDate)
+        val end = seoulTime(endDate)
         val calendarMonths = ChronoUnit.MONTHS.between(YearMonth.from(start), YearMonth.from(end))
         val fullMonths = if (start.plusMonths(calendarMonths).isAfter(end)) calendarMonths - 1 else calendarMonths
         val remainderStart = start.plusMonths(fullMonths)
@@ -117,6 +117,8 @@ class ContractService(
 
         return unitPrice.multiply(fullMonths.toBigDecimal()).add(remainderAmount)
     }
+
+    private fun seoulTime(at: OffsetDateTime): OffsetDateTime = at.atZoneSameInstant(SEOUL_ZONE).toOffsetDateTime()
 
     /** 특정 시점에 광고면을 점유 중인 계약(PENDING/ACTIVE)이 있는지 확인한다. */
     @Transactional(readOnly = true)
@@ -186,10 +188,5 @@ class ContractService(
         }
 
         return ContractResponse.from(contract)
-    }
-
-    companion object {
-
-        private val KST = ZoneOffset.ofHours(9)
     }
 }

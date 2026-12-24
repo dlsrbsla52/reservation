@@ -4,6 +4,7 @@ import com.media.bus.reservation.booking.dto.BookingBoardRow
 import com.media.bus.reservation.booking.dto.SlotState
 import com.media.bus.reservation.booking.entity.enums.BookingAction
 import com.media.bus.reservation.booking.entity.enums.BookingActorType
+import com.media.bus.reservation.reservation.dto.request.AdminReservationSearchCondition
 import com.media.bus.reservation.reservation.dto.response.StopInfo
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import com.media.bus.reservation.reservation.hold.HoldProperties
@@ -48,7 +49,7 @@ class PartnerBookingSupplementSpecTest {
         val cancelled = env.book(agency, cancelledStop).also { env.bookings.cancel(agency, UUID.randomUUID(), it) }
         val reservation = env.reserved(UUID.randomUUID(), env.stop())
         val search = { status: ReservationStatus?, stopId: UUID? ->
-            env.reservations.searchAdminReservations(status, null, stopId, null, null, 0, 100)
+            env.reservations.searchAdminReservations(AdminReservationSearchCondition(status = status, stopId = stopId), 0, 100)
         }
 
         val all = search(null, null).items.map { it.reservationId }

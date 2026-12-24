@@ -1,9 +1,7 @@
 package com.media.bus.reservation.reservation.service
 
 import com.media.bus.common.exceptions.BusinessException
-import com.media.bus.reservation.booking.lock.BookingLockKey
-import com.media.bus.reservation.booking.lock.BookingLockPreparer
-import com.media.bus.reservation.booking.lock.BookingLockRepository
+import com.media.bus.common.time.seoulNow
 import com.media.bus.reservation.contract.dto.request.CreateContractRequest
 import com.media.bus.reservation.contract.entity.ContractDetailTable
 import com.media.bus.reservation.contract.entity.ContractTable
@@ -27,11 +25,12 @@ import com.media.bus.reservation.reservation.hold.HoldProperties
 import com.media.bus.reservation.reservation.repository.ReservationConsultationRepository
 import com.media.bus.reservation.reservation.repository.ReservationRepository
 import com.media.bus.reservation.reservation.result.ReservationResult
-import com.media.bus.reservation.slot.StopSlot
-import liquibase.Liquibase
-import liquibase.database.DatabaseFactory
-import liquibase.database.jvm.JdbcConnection
-import liquibase.resource.ClassLoaderResourceAccessor
+import com.media.bus.reservation.slot.BookingLockKey
+import com.media.bus.reservation.slot.BookingLockPreparer
+import com.media.bus.reservation.slot.BookingLockRepository
+import com.media.bus.reservation.support.PostgresIt
+import com.media.bus.reservation.support.race
+import com.media.bus.reservation.support.slotKey
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.core.DatabaseConfig
 import org.jetbrains.exposed.v1.core.eq
@@ -43,14 +42,9 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.junit.jupiter.api.*
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import java.math.BigDecimal
-import java.sql.DriverManager
 import java.time.Duration
 import java.time.OffsetDateTime
 import java.util.*
-import java.util.concurrent.Callable
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 /** 선점·계약 독점의 DB 동시성 검증 (실제 PostgreSQL 필요, 기본 비활성) */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -58,6 +52,7 @@ import java.util.concurrent.TimeUnit
 @DisplayName("선점·계약 독점 PostgreSQL 동시성 검증")
 class StopHoldPostgresIT {
 
+    private lateinit var postgres: PostgresIt
     private lateinit var db: Database
     private lateinit var reservationService: ReservationService
     private lateinit var contractService: ContractService
@@ -66,25 +61,14 @@ class StopHoldPostgresIT {
 
     @BeforeAll
     fun setUp() {
-        val url = System.getenv("RESERVATION_IT_JDBC_URL")
-        val user = System.getenv("RESERVATION_IT_DB_USER") ?: "postgres"
-        val password = System.getenv("RESERVATION_IT_DB_PASSWORD") ?: "it"
-
-        DriverManager.getConnection(url, user, password).use { connection ->
-            val database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
-            Liquibase("db/changelog/reservation/db.changelog-master.xml", ClassLoaderResourceAccessor(), database).update("")
-        }
-
-        db = Database.connect(
-            url = url,
-            driver = "org.postgresql.Driver",
-            user = user,
-            password = password,
-            databaseConfig = DatabaseConfig { defaultMaxAttempts = 1 },
-        )
+        postgres = PostgresIt("reservation_it_stop_hold")
+        db = Database.connect(postgres.dataSource(), databaseConfig = DatabaseConfig { defaultMaxAttempts = 1 })
         contractService = ContractService(ContractRepository(), BookingLockRepository())
         reservationService = reservationService(maxActivePerMember = 100)
     }
+
+    @AfterAll
+    fun tearDown() = postgres.close()
 
     private fun reservationService(maxActivePerMember: Int) = ReservationService(
         reservationRepository = ReservationRepository(BookingLockRepository()),
@@ -95,7 +79,7 @@ class StopHoldPostgresIT {
     )
 
     private fun stop() = StopInfo(id = UUID.randomUUID(), stopId = "IT-STOP", stopName = "통합테스트 정류소", arsNo = "01234", bookable = true)
-        .also { prepareLocks(BookingLockKey.slot(it.id, StopSlot.DEFAULT_NO)) }
+        .also { prepareLocks(slotKey(it)) }
 
     /** 서비스가 잠그는 잠금 행을 트랜잭션 밖에서 먼저 만든다 */
     private fun prepareLocks(vararg keys: String) = transaction(db) { BookingLockPreparer(BookingLockRepository()).prepare(*keys) }
@@ -143,31 +127,6 @@ class StopHoldPostgresIT {
     private fun backdateHold(reservationId: UUID) = transaction(db) {
         ReservationTable.update({ ReservationTable.id eq reservationId }) {
             it[holdExpiresAt] = OffsetDateTime.now().minusMinutes(1)
-        }
-    }
-
-    /** 같은 순간에 출발시킨 작업들의 결과(성공 값 또는 예외)를 모은다. */
-    private fun <T> race(tasks: List<() -> T>): List<Result<T>> {
-        val pool = Executors.newFixedThreadPool(tasks.size)
-        val ready = CountDownLatch(tasks.size)
-        val start = CountDownLatch(1)
-
-        try {
-            val futures = tasks.map { task ->
-                pool.submit(
-                    Callable {
-                        ready.countDown()
-                        start.await()
-                        runCatching(task)
-                    },
-                )
-            }
-            ready.await(10, TimeUnit.SECONDS)
-            start.countDown()
-
-            return futures.map { it.get(60, TimeUnit.SECONDS) }
-        } finally {
-            pool.shutdownNow()
         }
     }
 
@@ -226,7 +185,7 @@ class StopHoldPostgresIT {
                 },
             )
 
-            val holding = transaction(db) { ReservationRepository(BookingLockRepository()).countHoldingByMember(member) }.toInt()
+            val holding = transaction(db) { ReservationRepository(BookingLockRepository()).countHoldingByMember(member, seoulNow()) }.toInt()
             assertThat(holding).isBetween(1, limit).isEqualTo(results.count { it.isSuccess })
             assertThat(
                 results.failureCodes(),

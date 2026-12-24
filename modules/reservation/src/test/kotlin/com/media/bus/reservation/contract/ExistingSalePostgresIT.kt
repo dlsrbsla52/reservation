@@ -7,11 +7,7 @@ import com.media.bus.reservation.contract.result.ContractResult
 import com.media.bus.reservation.reservation.dto.response.StopInfo
 import com.media.bus.reservation.reservation.entity.enums.BookingChannel
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
-import com.media.bus.reservation.support.BookingTestEnv
-import com.media.bus.reservation.support.ExistingSaleTestEnv
-import com.media.bus.reservation.support.kst
-import com.media.bus.reservation.support.race
-import com.media.bus.reservation.support.today
+import com.media.bus.reservation.support.*
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -21,7 +17,6 @@ import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
-import org.springframework.jdbc.datasource.DriverManagerDataSource
 import java.sql.SQLException
 import java.sql.Types
 import java.util.*
@@ -35,30 +30,26 @@ class ExistingSalePostgresIT {
 
     private val endDate = today().plusDays(30)
 
-    private lateinit var raw: DriverManagerDataSource
-    private lateinit var env: ExistingSaleTestEnv
+    private lateinit var postgres: PostgresIt
+    private lateinit var env: BookingTestEnv
 
     @BeforeAll
     fun setUp() {
-        raw = dataSource()
-        BookingTestEnv.migratePostgres(raw)
-        env = ExistingSaleTestEnv(dataSource())
+        postgres = PostgresIt("reservation_it_existing_sale")
+        env = BookingTestEnv(postgres.dataSource())
     }
 
     @AfterAll
-    fun tearDown() = env.close()
-
-    private fun dataSource() = DriverManagerDataSource(
-        System.getenv("RESERVATION_IT_JDBC_URL"),
-        System.getenv("RESERVATION_IT_DB_USER") ?: "postgres",
-        System.getenv("RESERVATION_IT_DB_PASSWORD") ?: "it",
-    )
+    fun tearDown() {
+        postgres.close()
+        env.close()
+    }
 
     @Test
     fun `출처를 주지 않고 넣은 계약은 NORMAL이고 비우거나 정해진 두 값이 아니면 막힌다`() {
         val stop = env.stop()
         val id = UUID.randomUUID()
-        raw.connection.use { connection ->
+        postgres.monitor.connection.use { connection ->
             connection.prepareStatement(
                 "INSERT INTO reservation.contract (id, stop_id, contract_name, status, contract_start_date, contract_end_date) " +
                     "VALUES (?, ?, '테스트 계약', 'ACTIVE', ?, ?)",
@@ -170,7 +161,7 @@ class ExistingSalePostgresIT {
     }
 
     private fun setOrigin(id: UUID, origin: String?) {
-        raw.connection.use { connection ->
+        postgres.monitor.connection.use { connection ->
             connection.prepareStatement("UPDATE reservation.contract SET origin = ? WHERE id = ?").use {
                 if (origin == null) it.setNull(1, Types.VARCHAR) else it.setString(1, origin)
                 it.setObject(2, id)

@@ -1,9 +1,13 @@
 package com.media.bus.reservation.reservation.hold
 
+import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.reservation.reservation.result.ReservationResult
+import com.media.bus.reservation.slot.SlotRef
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.data.redis.RedisConnectionFailureException
 import org.springframework.data.redis.core.StringRedisTemplate
@@ -71,6 +75,28 @@ class StopHoldGateTest {
         gate.confirm(StopHoldGate.Pass(key, "my-token"))
 
         verify(exactly = 1) { redisTemplate.execute(any<RedisScript<Long>>(), listOf(key), "my-token", "30000") }
+    }
+
+    /** [failure]를 던지는 작업을 게이트 안에서 돌리고, 그대로 나온 예외 뒤에 Redis로 보낸 인자를 돌려준다 */
+    private fun argsAfterFailure(failure: Exception): List<Any?> {
+        val sent = mutableListOf<List<Any?>>()
+        every { redisTemplate.execute(any<RedisScript<Long>>(), any<List<String>>(), *anyVararg()) } answers {
+            sent += thirdArg<Array<Any?>>().toList()
+            1L
+        }
+
+        assertThatThrownBy { gate.holding(StopHoldGate.Pass(key, "my-token")) { throw failure } }.isSameAs(failure)
+
+        return sent.single()
+    }
+
+    @Test
+    fun `게이트 안의 작업이 이미 잡힌 정류장으로 끝나면 점유로 확정하고 그 밖의 실패면 놓는다`() {
+        val occupied = listOf(ReservationResult.STOP_ALREADY_HELD, ReservationResult.RESERVATION_ALREADY_EXISTS)
+
+        assertThat(occupied.map { argsAfterFailure(BusinessException(it)) }).containsOnly(listOf("my-token", "30000"))
+        assertThat(argsAfterFailure(BusinessException(ReservationResult.STOP_UNDER_CONTRACT))).containsExactly("my-token")
+        assertThat(argsAfterFailure(IllegalStateException("연결 끊김"))).containsExactly("my-token")
     }
 
     @Test

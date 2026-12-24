@@ -1,7 +1,7 @@
 package com.media.bus.reservation.support
 
-import com.media.bus.reservation.reservation.hold.SlotRef
 import com.media.bus.reservation.reservation.hold.StopHoldGate
+import com.media.bus.reservation.slot.SlotRef
 import com.media.bus.reservation.slot.StopSlot
 import io.mockk.every
 import io.mockk.mockk
@@ -27,6 +27,7 @@ class InMemoryHoldGate {
         every { mock.confirm(any()) } returns Unit
         every { mock.leave(any()) } answers { release(firstArg()) }
         every { mock.evict(any()) } answers { clear(firstArg<SlotRef>().stopId) }
+        every { mock.holding<Any>(any(), any()) } answers { callOriginal() }
     }
 
     private fun enter(key: String): StopHoldGate.Pass? {

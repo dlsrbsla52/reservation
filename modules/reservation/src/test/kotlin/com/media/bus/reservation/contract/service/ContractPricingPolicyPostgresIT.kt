@@ -10,10 +10,7 @@ import com.media.bus.reservation.contract.entity.ContractPricingPolicyTable
 import com.media.bus.reservation.contract.pricing.*
 import com.media.bus.reservation.contract.repository.ContractPricingPolicyRepository
 import com.media.bus.reservation.contract.result.ContractResult
-import liquibase.Liquibase
-import liquibase.database.DatabaseFactory
-import liquibase.database.jvm.JdbcConnection
-import liquibase.resource.ClassLoaderResourceAccessor
+import com.media.bus.reservation.support.PostgresIt
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.deleteAll
@@ -22,12 +19,9 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.jupiter.api.*
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import java.math.BigDecimal
-import java.sql.DriverManager
 import java.time.LocalDate
 import java.util.*
-import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /** 판매 조건 판의 저장·적용 시작일 조회·삭제·DB 제약을 실제 PostgreSQL로 확인한다(기본 비활성). 금액·비율·보너스 개월은 더미다 */
@@ -36,6 +30,7 @@ import java.util.concurrent.TimeUnit
 @DisplayName("판매 조건 판 PostgreSQL 검증")
 class ContractPricingPolicyPostgresIT {
 
+    private lateinit var postgres: PostgresIt
     private lateinit var db: Database
     private val service = ContractPricingPolicyService(ContractPricingPolicyRepository())
     private val adminId = UUID.randomUUID()
@@ -57,15 +52,12 @@ class ContractPricingPolicyPostgresIT {
 
     @BeforeAll
     fun setUp() {
-        val url = System.getenv("RESERVATION_IT_JDBC_URL")
-        val user = System.getenv("RESERVATION_IT_DB_USER") ?: "postgres"
-        val password = System.getenv("RESERVATION_IT_DB_PASSWORD") ?: "it"
-        DriverManager.getConnection(url, user, password).use { connection ->
-            val database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
-            Liquibase("db/changelog/reservation/db.changelog-master.xml", ClassLoaderResourceAccessor(), database).update("")
-        }
-        db = Database.connect(url = url, driver = "org.postgresql.Driver", user = user, password = password)
+        postgres = PostgresIt("reservation_it_pricing_policy")
+        db = Database.connect(postgres.dataSource())
     }
+
+    @AfterAll
+    fun tearDown() = postgres.close()
 
     @BeforeEach
     fun clean() {
@@ -130,24 +122,19 @@ class ContractPricingPolicyPostgresIT {
     fun `같은 적용 시작일을 동시에 등록하면 한 건만 저장되고 나머지는 유니크 제약에서 409 다`() {
         val inserted = CountDownLatch(1)
         val release = CountDownLatch(1)
-        val pool = Executors.newFixedThreadPool(2)
 
         try {
-            val first = pool.submit(
-                Callable {
-                    runCatching {
-                        transaction(db) {
-                            service.create(today, rule, adminId, today.minusDays(1)).also {
-                                inserted.countDown()
-                                release.await(10, TimeUnit.SECONDS)
-                            }
-                        }
+            val first = postgres.submit {
+                transaction(db) {
+                    service.create(today, rule, adminId, today.minusDays(1)).also {
+                        inserted.countDown()
+                        release.await(10, TimeUnit.SECONDS)
                     }
-                },
-            )
+                }
+            }
             assertThat(inserted.await(10, TimeUnit.SECONDS)).isTrue()
-            val second = pool.submit(Callable { runCatching { create(today) } })
-            awaitLockWait()
+            val second = postgres.submit { create(today) }
+            postgres.awaitLockWaiters(1)
             release.countDown()
 
             val firstResult: Result<ContractPricingPolicyView> = first.get(10, TimeUnit.SECONDS)
@@ -159,7 +146,6 @@ class ContractPricingPolicyPostgresIT {
             assertThat(transaction(db) { ContractPricingPolicyTable.selectAll().count() }).isEqualTo(1)
         } finally {
             release.countDown()
-            pool.shutdownNow()
         }
     }
 
@@ -276,24 +262,6 @@ class ContractPricingPolicyPostgresIT {
     ) =
         "INSERT INTO reservation.contract_pricing_discount_tier (id, policy_id, payment_plan, min_paid_stops, discount_rate) " +
             "VALUES (gen_random_uuid(), '$policyId', 'MONTHLY', $minPaidStops, $rate)"
-
-    /** 다른 세션이 행 잠금(유니크 인덱스 대기)에 걸릴 때까지 기다린다. */
-    private fun awaitLockWait() {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-
-        while (System.nanoTime() < deadline) {
-            val waiting = transaction(db) {
-                exec("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()") { rs ->
-                    rs.next()
-                    rs.getInt(1)
-                } ?: 0
-            }
-            if (waiting > 0) return
-            Thread.sleep(20)
-        }
-
-        throw AssertionError("다른 세션이 유니크 인덱스 대기에 걸리지 않았다")
-    }
 
     private fun tier(minPaidStops: Int, rate: String) = DiscountTier(minPaidStops, BigDecimal(rate))
 }
