@@ -16,8 +16,7 @@ import org.springframework.web.method.support.ModelAndViewContainer
  * `app`의 세션 인증 필터가 request attribute에 저장한 MemberPrincipal을 꺼내
  * Controller 파라미터에 바인딩합니다.
  *
- * - `required = true`(기본값): 미인증 시 `NoAuthenticationException`(401) 발생
- * - `required = false`: 미인증 시 null 반환 — 선택적 인증 엔드포인트에 활용
+ * 회원 정보가 없으면 `NoAuthenticationException`(401)이 발생합니다.
  */
 class CurrentMemberArgumentResolver : HandlerMethodArgumentResolver {
 
@@ -30,20 +29,10 @@ class CurrentMemberArgumentResolver : HandlerMethodArgumentResolver {
         mavContainer: ModelAndViewContainer?,
         webRequest: NativeWebRequest,
         binderFactory: WebDataBinderFactory?,
-    ): Any? {
+    ): MemberPrincipal {
         val request = webRequest.nativeRequest as HttpServletRequest
-        val principal = request.getAttribute(MemberPrincipal.REQUEST_ATTRIBUTE_KEY) as? MemberPrincipal
 
-        if (principal == null) {
-            val annotation = parameter.getParameterAnnotation(CurrentMember::class.java)
-
-            if (annotation != null && annotation.required) {
-                throw NoAuthenticationException()
-            }
-
-            return null
-        }
-
-        return principal
+        return request.getAttribute(MemberPrincipal.REQUEST_ATTRIBUTE_KEY) as? MemberPrincipal
+            ?: throw NoAuthenticationException()
     }
 }

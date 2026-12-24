@@ -2,11 +2,9 @@ package com.media.bus.iam.admin.controller
 
 import com.media.bus.common.web.response.ApiResponse
 import com.media.bus.common.web.wrapper.PageResult
-import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.contract.entity.member.Permission
-import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.iam.port.ContentAdminPort
 import com.media.bus.iam.port.dto.content.*
+import com.media.bus.iam.support.ManagersOnly
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -16,7 +14,7 @@ import java.util.*
 /** 관리자 포트폴리오 관리 */
 @Tag(name = "어드민 포트폴리오", description = "홈페이지 포트폴리오 관리. ADMIN_MASTER/ADMIN_DEVELOPER + MANAGE")
 @RestController
-@Authorize(types = [MemberType.ADMIN_MASTER, MemberType.ADMIN_DEVELOPER], permissions = [Permission.MANAGE])
+@ManagersOnly
 @RequestMapping("/api/v1/admin/content/portfolio")
 class AdminPortfolioController(
     private val contentAdminPort: ContentAdminPort,

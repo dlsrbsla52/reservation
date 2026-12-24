@@ -3,7 +3,7 @@ package com.media.bus.iam.admin.controller
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.web.response.ApiResponse
 import com.media.bus.common.web.wrapper.PageResult
-import com.media.bus.contract.entity.member.MemberType
+import com.media.bus.contract.entity.member.MemberCategory
 import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.contract.security.annotation.Authorize
@@ -11,6 +11,7 @@ import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.admin.dto.*
 import com.media.bus.iam.admin.facade.AdminBusinessContractFacade
 import com.media.bus.iam.auth.result.AuthResult
+import com.media.bus.iam.support.ManagersOnly
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.tags.Tag
@@ -23,7 +24,7 @@ import java.util.*
 /** IAM 어드민에서 `ReservationAdminPort`(reservation 모듈)를 통해 계약을 관리한다. */
 @Tag(name = "어드민 계약 관리", description = "어드민 사이트 전용 계약 생성 및 조회 API")
 @RestController
-@Authorize(types = [MemberType.ADMIN_MASTER, MemberType.ADMIN_DEVELOPER], permissions = [Permission.MANAGE])
+@ManagersOnly
 @RequestMapping("/api/v1/admin/contract")
 class AdminContractController(
     private val facade: AdminBusinessContractFacade,
@@ -82,7 +83,7 @@ class AdminContractController(
     }
 
     @Operation(summary = "계약 생성")
-    @Authorize(types = [MemberType.ADMIN_USER, MemberType.ADMIN_MASTER, MemberType.ADMIN_DEVELOPER], permissions = [Permission.WRITE])
+    @Authorize(categories = [MemberCategory.ADMIN], permissions = [Permission.WRITE])
     @PostMapping
     fun createContract(
         @CurrentMember principal: MemberPrincipal,
@@ -90,7 +91,7 @@ class AdminContractController(
     ): ApiResponse<AdminContractResponse> = ApiResponse.success(facade.createContract(principal, request))
 
     @Operation(summary = "계약 상태 변경")
-    @Authorize(types = [MemberType.ADMIN_USER, MemberType.ADMIN_MASTER, MemberType.ADMIN_DEVELOPER], permissions = [Permission.WRITE])
+    @Authorize(categories = [MemberCategory.ADMIN], permissions = [Permission.WRITE])
     @PutMapping("/{contractId}/status")
     fun updateContractStatus(
         @CurrentMember principal: MemberPrincipal,
@@ -103,7 +104,7 @@ class AdminContractController(
     }
 
     @Operation(summary = "계약 납부 상태 변경")
-    @Authorize(types = [MemberType.ADMIN_USER, MemberType.ADMIN_MASTER, MemberType.ADMIN_DEVELOPER], permissions = [Permission.WRITE])
+    @Authorize(categories = [MemberCategory.ADMIN], permissions = [Permission.WRITE])
     @PutMapping("/{contractId}/payment-status")
     fun updateContractPaymentStatus(
         @CurrentMember principal: MemberPrincipal,

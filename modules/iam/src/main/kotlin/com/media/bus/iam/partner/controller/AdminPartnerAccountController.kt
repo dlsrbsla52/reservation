@@ -1,10 +1,7 @@
 package com.media.bus.iam.partner.controller
 
 import com.media.bus.common.web.response.ApiResponse
-import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.admin.dto.SuspendMemberRequest
 import com.media.bus.iam.admin.dto.UnsuspendMemberRequest
@@ -12,6 +9,7 @@ import com.media.bus.iam.partner.dto.CreatePartnerAccountRequest
 import com.media.bus.iam.partner.dto.PartnerAccount
 import com.media.bus.iam.partner.dto.ReissuePartnerPasswordRequest
 import com.media.bus.iam.partner.facade.PartnerAccountFacade
+import com.media.bus.iam.support.ManagersOnly
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -24,7 +22,7 @@ import java.util.*
     description = "파트너 회사의 로그인 계정 만들기·임시 비밀번호·정지·로그아웃. ADMIN_MASTER/ADMIN_DEVELOPER + MANAGE 권한 필요.",
 )
 @RestController
-@Authorize(types = [MemberType.ADMIN_MASTER, MemberType.ADMIN_DEVELOPER], permissions = [Permission.MANAGE])
+@ManagersOnly
 @RequestMapping("/api/v1/admin/sales/agency/{agencyId}/accounts")
 class AdminPartnerAccountController(
     private val partnerAccountFacade: PartnerAccountFacade,

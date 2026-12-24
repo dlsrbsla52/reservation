@@ -2,7 +2,6 @@
 // 다른 도메인 모듈(iam/stop/reservation)에 의존하지 않는다 — 관리자 기능은 iam 포트를 app 어댑터가 구현해 호출한다.
 dependencies {
     implementation(project(":modules:common"))
-    implementation(project(":modules:auth-contract"))
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
     testRuntimeOnly("com.h2database:h2")
 }

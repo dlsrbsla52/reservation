@@ -4,15 +4,14 @@ import com.media.bus.common.web.response.ApiResponse
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.contract.entity.member.MemberCategory
 import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.admin.dto.*
 import com.media.bus.iam.admin.facade.AdminMemberFacade
 import com.media.bus.iam.admin.facade.MemberSearchFacade
 import com.media.bus.iam.member.dto.MemberSearchCondition
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
+import com.media.bus.iam.support.MasterOnly
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -26,7 +25,7 @@ import java.util.*
 @Tag(name = "어드민 멤버 관리 API", description = "어드민 사이트 전용 멤버 생성 API. ADMIN_MASTER + MANAGE 권한 필요.")
 @RestController
 @RequestMapping("/api/v1/admin")
-@Authorize(types = [MemberType.ADMIN_MASTER], permissions = [Permission.MANAGE])
+@MasterOnly
 class AdminMemberController(
     private val adminMemberFacade: AdminMemberFacade,
     private val memberSearchFacade: MemberSearchFacade,

@@ -35,7 +35,7 @@ class CurrentMemberArgumentResolverTest {
     }
 
     @Test
-    fun `required true principal 있으면 반환`() {
+    fun `principal 있으면 반환`() {
         val principal = MemberPrincipal(UUID.randomUUID(), MemberType.ADMIN_USER, true, emptySet(), LoginSite.ADMIN)
         request.setAttribute(MemberPrincipal.REQUEST_ATTRIBUTE_KEY, principal)
 
@@ -44,24 +44,9 @@ class CurrentMemberArgumentResolverTest {
     }
 
     @Test
-    fun `required true principal 없으면 401`() {
+    fun `principal 없으면 401`() {
         assertThatThrownBy { resolver.resolveArgument(param("required"), null, webRequest, null) }
             .isInstanceOf(NoAuthenticationException::class.java)
-    }
-
-    @Test
-    fun `required false principal 없으면 null 반환`() {
-        val result = resolver.resolveArgument(param("optional"), null, webRequest, null)
-        assertThat(result).isNull()
-    }
-
-    @Test
-    fun `required false principal 있으면 반환`() {
-        val principal = MemberPrincipal(UUID.randomUUID(), MemberType.MEMBER, false, emptySet(), LoginSite.USER)
-        request.setAttribute(MemberPrincipal.REQUEST_ATTRIBUTE_KEY, principal)
-
-        val result = resolver.resolveArgument(param("optional"), null, webRequest, null)
-        assertThat(result).isEqualTo(principal)
     }
 
     private fun param(methodName: String): MethodParameter {
@@ -74,6 +59,5 @@ class CurrentMemberArgumentResolverTest {
     class DummyController {
 
         fun required(@CurrentMember p: MemberPrincipal) {}
-        fun optional(@CurrentMember(required = false) p: MemberPrincipal) {}
     }
 }

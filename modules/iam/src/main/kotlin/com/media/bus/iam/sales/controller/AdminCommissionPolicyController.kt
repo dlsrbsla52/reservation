@@ -1,14 +1,13 @@
 package com.media.bus.iam.sales.controller
 
 import com.media.bus.common.web.response.ApiResponse
-import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.sales.dto.*
 import com.media.bus.iam.sales.entity.enums.SellerType
 import com.media.bus.iam.sales.facade.AdminCommissionPolicyFacade
+import com.media.bus.iam.support.ManagersOnly
+import com.media.bus.iam.support.MasterOnly
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -25,7 +24,7 @@ import java.util.*
         "조회는 ADMIN_MASTER/ADMIN_DEVELOPER + MANAGE, 등록은 ADMIN_MASTER + MANAGE.",
 )
 @RestController
-@Authorize(types = [MemberType.ADMIN_MASTER, MemberType.ADMIN_DEVELOPER], permissions = [Permission.MANAGE])
+@ManagersOnly
 @RequestMapping("/api/v1/admin/commission")
 class AdminCommissionPolicyController(
     private val adminCommissionPolicyFacade: AdminCommissionPolicyFacade,
@@ -51,7 +50,7 @@ class AdminCommissionPolicyController(
         description = "시작일은 이번 달 1일(한국 날짜) 이후. 급여형은 lowTierCount·lowTierRate·premiumCountsTowardTier가 필수이고 " +
             "인센티브형은 셋 모두 비운다. 같은 시작일로 다시 등록하면 등록 순번(revision)이 큰 판, 즉 나중에 등록한 판이 쓰인다.",
     )
-    @Authorize(types = [MemberType.ADMIN_MASTER], permissions = [Permission.MANAGE])
+    @MasterOnly
     @PostMapping("/rate-table")
     @ResponseStatus(HttpStatus.CREATED)
     fun createRateTable(
@@ -67,7 +66,7 @@ class AdminCommissionPolicyController(
             "칸 규칙은 단건 등록과 같다. 시작일은 이번 달 1일(한국 날짜) 이후. 셋 다 없으면 400 A0047. " +
             "premiumDistricts는 목록 전체이고 빈 목록이면 그날부터 할증 자치구가 없다.",
     )
-    @Authorize(types = [MemberType.ADMIN_MASTER], permissions = [Permission.MANAGE])
+    @MasterOnly
     @PostMapping("/policy-versions")
     @ResponseStatus(HttpStatus.CREATED)
     fun createPolicyVersions(
@@ -87,7 +86,7 @@ class AdminCommissionPolicyController(
         summary = "할증 자치구 판 등록",
         description = "목록 전체를 보낸다. 시작일은 이번 달 1일(한국 날짜) 이후. 같은 시작일로 다시 등록하면 나중에 등록한 판이 쓰인다.",
     )
-    @Authorize(types = [MemberType.ADMIN_MASTER], permissions = [Permission.MANAGE])
+    @MasterOnly
     @PostMapping("/premium-district")
     @ResponseStatus(HttpStatus.CREATED)
     fun createPremiumDistrictVersion(
@@ -107,7 +106,7 @@ class AdminCommissionPolicyController(
         summary = "대행사 요율 판 등록",
         description = "시작일은 이번 달 1일(한국 날짜) 이후. 같은 시작일로 다시 등록하면 나중에 등록한 판이 쓰인다.",
     )
-    @Authorize(types = [MemberType.ADMIN_MASTER], permissions = [Permission.MANAGE])
+    @MasterOnly
     @PostMapping("/agency/{agencyId}/rate")
     @ResponseStatus(HttpStatus.CREATED)
     fun createAgencyRate(

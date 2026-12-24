@@ -1,6 +1,5 @@
 package com.media.bus.contract.security
 
-import com.media.bus.contract.entity.member.MemberCategory
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.entity.member.Permission
 import java.util.*
@@ -27,8 +26,12 @@ data class MemberPrincipal(
     val emailVerified: Boolean,
     val permissions: Set<Permission>,
     val site: LoginSite,
-    /** 비밀번호를 바꾸기 전까지 다른 기능을 쓸 수 없는지. 최고 관리자가 만들어 준 계정의 첫 로그인이 해당한다. */
+    /** 비밀번호를 바꾸기 전까지 다른 기능을 쓸 수 없는지. 최고 관리자가 만들어 준 계정과 비밀번호를 초기화한 회원이 해당한다. */
     val passwordChangeRequired: Boolean = false,
+    /**
+     * 비밀번호가 바뀔 때마다 새로 만드는 값. 세션을 다시 확인할 때 DB 값과 다르면 로그인을 끊는다.
+     * `UUID(0, 0)`은 DB 기본값과 같으며, 이 값이 생긴 뒤 비밀번호를 바꾼 적이 없다는 뜻이다.
+     */
     val passwordRevision: UUID = UUID(0, 0),
 ) {
 
@@ -38,12 +41,12 @@ data class MemberPrincipal(
         // 예전 gateway가 하위 서비스에 주입하던 신뢰 헤더 이름.
         // 지금은 아무도 읽지 않고, 인증 필터가 위조 방지를 위해 모든 요청에서 **제거하는 목록**으로만 쓴다.
         // ──────────────────────────────────────────────────────────────
-        const val HEADER_USER_ID = "X-User-Id"
-        const val HEADER_USER_LOGIN_ID = "X-User-Login-Id"
-        const val HEADER_USER_EMAIL = "X-User-Email"
-        const val HEADER_USER_ROLE = "X-User-Role"
-        const val HEADER_EMAIL_VERIFIED = "X-Email-Verified"
-        const val HEADER_USER_PERMISSIONS = "X-User-Permissions"
+        private const val HEADER_USER_ID = "X-User-Id"
+        private const val HEADER_USER_LOGIN_ID = "X-User-Login-Id"
+        private const val HEADER_USER_EMAIL = "X-User-Email"
+        private const val HEADER_USER_ROLE = "X-User-Role"
+        private const val HEADER_EMAIL_VERIFIED = "X-Email-Verified"
+        private const val HEADER_USER_PERMISSIONS = "X-User-Permissions"
 
         /** 인증 필터가 모든 요청에서 제거하는 신뢰 헤더 6개. `X-Email-Verified`는 `X-User-` 접두가 아니므로 접두 검사로 대신하지 않는다. */
         val TRUSTED_HEADERS: Set<String> = setOf(
@@ -59,13 +62,6 @@ data class MemberPrincipal(
         const val REQUEST_ATTRIBUTE_KEY = "authenticatedMember"
     }
 
-    // ──────────────────────────────────────────────────────────────
-    // 편의 위임 메서드
-    // ──────────────────────────────────────────────────────────────
-
-    /** ADMIN 카테고리 여부 */
-    fun isAdmin(): Boolean = memberType.isAdmin
-
     /**
      * 해당 Permission 보유 여부.
      * DB에서 조회된 권한 Set을 직접 확인합니다.
@@ -76,7 +72,4 @@ data class MemberPrincipal(
 
         return permissions.contains(permission)
     }
-
-    /** 소속 카테고리 반환 */
-    fun category(): MemberCategory = memberType.category
 }
