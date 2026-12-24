@@ -1,5 +1,6 @@
 package com.media.bus.stop.grade.repository
 
+import com.media.bus.common.entity.common.UuidV7
 import com.media.bus.stop.grade.dto.GradeTableView
 import com.media.bus.stop.grade.entity.GradeTableTable
 import com.media.bus.stop.grade.entity.StopGradeTable
@@ -35,7 +36,7 @@ class GradeTableRepository {
         adminId: UUID,
     ): GradeTableView {
         val now = OffsetDateTime.now(SEOUL)
-        val id = UUID.randomUUID()
+        val id = UuidV7.generate()
         GradeTableTable.insert {
             it[GradeTableTable.id] = id
             it[GradeTableTable.baseDate] = baseDate

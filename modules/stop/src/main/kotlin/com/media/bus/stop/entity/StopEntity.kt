@@ -11,8 +11,6 @@ import com.media.bus.stop.support.Coordinate
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
 import java.math.BigDecimal
-import java.time.OffsetDateTime
-import java.time.ZoneId
 import java.util.*
 
 /** 정류소 Exposed DAO 엔티티 */
@@ -114,7 +112,6 @@ class StopEntity(
         yCrd = newYCrd
         arsNo = newArsNo
         stopsType = newType
-        updatedAt = OffsetDateTime.now(ZoneId.of("Asia/Seoul"))
 
         return history
     }
