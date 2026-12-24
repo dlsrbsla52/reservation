@@ -1,6 +1,8 @@
 package com.media.bus.common.core.aop
 
 import com.media.bus.common.configuration.BulkheadProperties
+import com.media.bus.common.exceptions.ServiceException
+import com.media.bus.common.result.type.CommonResult
 import io.github.resilience4j.bulkhead.Bulkhead
 import io.github.resilience4j.bulkhead.BulkheadRegistry
 import jakarta.annotation.PostConstruct
@@ -40,9 +42,29 @@ class TransactionalBulkheadAspect(
     /** Bulkhead 인스턴스 캐시. databaseName은 애플리케이션 수명 동안 불변이므로 초기화 시점에 한 번만 조회한다. */
     private lateinit var bulkhead: Bulkhead
 
+    /**
+     * 설정한 이름의 Bulkhead를 찾는다. 등록되지 않은 이름이면 기동을 멈춘다.
+     *
+     * `bulkhead(name)`은 모르는 이름이면 기본값(동시 25, 대기 0)으로 새로 만든다. 그러면 연결 풀보다 큰 값으로 조용히 돌아
+     * 풀 고갈을 막지 못하므로 이미 등록된 것만 찾는다. yml의 인스턴스는 레지스트리 빈을 만들 때 모두 등록된다.
+     */
     @PostConstruct
     fun init() {
-        this.bulkhead = bulkheadRegistry.bulkhead(bulkheadProperties.databaseName)
+        val name = bulkheadProperties.databaseName
+        val registered = bulkheadRegistry.allBulkheads
+        val found = registered.find { it.name == name }
+
+        if (found == null) {
+            log.error(
+                "hig.bulkhead.database-name 이 resilience4j.bulkhead.instances 에 없습니다. 설정한 이름={}, 등록된 이름={}",
+                name,
+                registered.map { it.name },
+            )
+
+            throw ServiceException(CommonResult.BULKHEAD_NOT_CONFIGURED)
+        }
+
+        this.bulkhead = found
     }
 
     companion object {
@@ -77,19 +99,8 @@ class TransactionalBulkheadAspect(
         }
 
         try {
-            // ScopedValue.where().call()의 Callable은 throws Exception만 허용하므로
-            // joinPoint.proceed()의 Throwable을 전달하려면 래핑이 필요하다.
-            return ScopedValue.where(HAS_PERMIT, true)
-                .call<Any?, Exception> {
-                    try {
-                        joinPoint.proceed()
-                    } catch (e: Throwable) {
-                        throw BulkheadCallException(e)
-                    }
-                }
-        } catch (e: BulkheadCallException) {
-            // BulkheadCallException은 이 클래스 내부에서만 생성되는 마커 예외라 원본 Throwable을 그대로 꺼내 던진다.
-            throw e.original
+            // 예외 타입을 Throwable로 지정해 대상 메서드가 던진 예외를 감싸지 않고 그대로 내보낸다.
+            return ScopedValue.where(HAS_PERMIT, true).call<Any?, Throwable> { joinPoint.proceed() }
         } finally {
             bulkhead.releasePermission()
 
@@ -98,14 +109,4 @@ class TransactionalBulkheadAspect(
             }
         }
     }
-
-    /**
-     * ScopedValue 내부에서 발생한 Throwable을 외부로 전달하기 위한 전용 마커 예외.
-     *
-     * Callable 시그니처(throws Exception)의 제약을 우회하면서,
-     * catch 블록에서 이 클래스만 선택적으로 잡아 안전하게 원본 예외를 언래핑한다.
-     */
-    private class BulkheadCallException(
-        val original: Throwable,
-    ) : RuntimeException(original)
 }

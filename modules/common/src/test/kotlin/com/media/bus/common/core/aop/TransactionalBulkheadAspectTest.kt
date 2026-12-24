@@ -13,9 +13,9 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.EnableAspectJAutoProxy
+import org.springframework.stereotype.Repository
 import org.springframework.test.context.TestPropertySource
 import org.springframework.transaction.annotation.Transactional
-import java.util.*
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
@@ -38,16 +38,19 @@ import java.util.concurrent.atomic.AtomicInteger
         "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.datasource.username=sa",
         "spring.datasource.password=",
-        "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
         "spring.liquibase.enabled=false",
-        "jwt.secret=test-secret-key-for-unit-test-minimum-256bits-padding-here",
-        "jwt.claim-encryption-key=dGVzdC1vbmx5LWR1bW15LWNsYWltLWtleS0zMmJ5dGU=",
     ],
 )
 class TransactionalBulkheadAspectTest {
 
     @Autowired
     private lateinit var testService: TestService
+
+    @Autowired
+    private lateinit var repositoryProbe: RepositoryProbe
+
+    @Autowired
+    private lateinit var transactionalClassProbe: TransactionalClassProbe
 
     @Autowired
     private lateinit var bulkheadRegistry: BulkheadRegistry
@@ -114,7 +117,28 @@ class TransactionalBulkheadAspectTest {
     @Test
     fun `동일 스레드 내 중첩 트랜잭션 호출 시 퍼밋을 추가 점유하지 않아야 한다`() {
         val initialPermits = bulkhead.metrics.availableConcurrentCalls
-        testService.outerTransaction()
+
+        val remaining = testService.outerTransaction()
+
+        // 바깥 호출이 퍼밋 하나를 쓰고, 안쪽 호출이 실행되는 동안에도 남은 수가 그대로여야 한다.
+        assertThat(remaining.outer).isEqualTo(initialPermits - 1)
+        assertThat(remaining.inner).isEqualTo(initialPermits - 1)
+        assertThat(bulkhead.metrics.availableConcurrentCalls).isEqualTo(initialPermits)
+    }
+
+    @Test
+    fun `@Repository 빈의 메서드는 실행되는 동안 퍼밋 하나를 쓴다`() {
+        val initialPermits = bulkhead.metrics.availableConcurrentCalls
+
+        assertThat(repositoryProbe.remainingPermits()).isEqualTo(initialPermits - 1)
+        assertThat(bulkhead.metrics.availableConcurrentCalls).isEqualTo(initialPermits)
+    }
+
+    @Test
+    fun `클래스에 @Transactional을 단 빈의 메서드는 실행되는 동안 퍼밋 하나를 쓴다`() {
+        val initialPermits = bulkhead.metrics.availableConcurrentCalls
+
+        assertThat(transactionalClassProbe.remainingPermits()).isEqualTo(initialPermits - 1)
         assertThat(bulkhead.metrics.availableConcurrentCalls).isEqualTo(initialPermits)
     }
 
@@ -130,10 +154,40 @@ class TransactionalBulkheadAspectTest {
     class TestConfig {
 
         @Bean
-        fun testService(): TestService = TestService()
+        fun testService(bulkheadRegistry: BulkheadRegistry): TestService = TestService(bulkheadRegistry)
+
+        @Bean
+        fun repositoryProbe(bulkheadRegistry: BulkheadRegistry): RepositoryProbe = RepositoryProbe(bulkheadRegistry)
+
+        @Bean
+        fun transactionalClassProbe(bulkheadRegistry: BulkheadRegistry): TransactionalClassProbe = TransactionalClassProbe(bulkheadRegistry)
     }
 
-    open class TestService {
+    /** 바깥·안쪽 메서드가 실행되는 동안 각각 잰 남은 퍼밋 수. */
+    data class RemainingPermits(
+        val outer: Int,
+        val inner: Int,
+    )
+
+    @Repository
+    open class RepositoryProbe(
+        private val bulkheadRegistry: BulkheadRegistry,
+    ) {
+
+        open fun remainingPermits(): Int = bulkheadRegistry.bulkhead("orderDatabase").metrics.availableConcurrentCalls
+    }
+
+    @Transactional
+    open class TransactionalClassProbe(
+        private val bulkheadRegistry: BulkheadRegistry,
+    ) {
+
+        open fun remainingPermits(): Int = bulkheadRegistry.bulkhead("orderDatabase").metrics.availableConcurrentCalls
+    }
+
+    open class TestService(
+        private val bulkheadRegistry: BulkheadRegistry,
+    ) {
 
         @Autowired
         @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
@@ -151,14 +205,16 @@ class TransactionalBulkheadAspectTest {
         }
 
         @Transactional
-        open fun outerTransaction() {
-            Objects.requireNonNull(testServiceProvider.getObject()).innerTransaction()
-        }
+        open fun outerTransaction(): RemainingPermits = RemainingPermits(
+            outer = remainingPermits(),
+            // 프록시를 거쳐야 Aspect가 적용되므로 자기 자신을 빈으로 꺼내 부른다.
+            inner = testServiceProvider.getObject().innerTransaction(),
+        )
 
         @Transactional
-        open fun innerTransaction() {
-            // 내부 로직
-        }
+        open fun innerTransaction(): Int = remainingPermits()
+
+        private fun remainingPermits(): Int = bulkheadRegistry.bulkhead("orderDatabase").metrics.availableConcurrentCalls
 
         @Transactional
         open fun exceptionTransaction() {
