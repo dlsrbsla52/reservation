@@ -325,12 +325,15 @@ class StopGradeAdminApiSpecTest {
         assertThat(rows.map { it.action }).containsExactly(
             "STOP_ROUTE_FILE_IMPORT",
             "STOP_GRADE_TABLE_CREATE",
+            "STOP_GRADE_ROWS_APPEND",
             "STOP_GRADE_TABLE_ACTIVATE",
             "STOP_GRADE_TABLE_CREATE",
+            "STOP_GRADE_ROWS_APPEND",
             "STOP_GRADE_TABLE_DELETE",
         )
-        assertThat(rows.drop(1).map { it.targetId }).containsExactly(table, table, draft, draft)
-        assertThat(rows.map { it.detail.leafTexts() }.zip(listOf("3", "3", "3", "1", "1"))).allMatch { (values, count) -> count in values }
+        assertThat(rows.drop(1).map { it.targetId }).containsExactly(table, table, table, draft, draft, draft)
+        assertThat(rows.map { it.detail.leafTexts() }.zip(listOf("3", "3", "3", "3", "1", "1", "1")))
+            .allMatch { (values, count) -> count in values }
         val details = rows.joinToString { it.detail.toString() }
         assertThat(details).doesNotContain(token, "SSA").doesNotContain(stops.flatMap { listOfNotNull(it.stopId, it.name) })
         assertThat(rows).noneMatch { it.detail.hasArray() }

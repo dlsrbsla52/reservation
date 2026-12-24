@@ -67,9 +67,10 @@ class AdminStopGradeController(
     )
     @PostMapping("/grade-tables/{id}/stops")
     fun appendGradeRows(
+        @CurrentMember principal: MemberPrincipal,
         @PathVariable id: UUID,
         @RequestBody @Valid request: AppendGradeRowsRequest,
-    ): ApiResponse<GradeTableRowsResponse> = ApiResponse.success(facade.appendGradeRows(id, request.rows))
+    ): ApiResponse<GradeTableRowsResponse> = ApiResponse.success(facade.appendGradeRows(principal.id, id, request.rows))
 
     @Operation(
         summary = "등급표 확인 보고서",

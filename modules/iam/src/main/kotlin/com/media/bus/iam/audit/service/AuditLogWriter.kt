@@ -23,6 +23,16 @@ class AuditLogWriter {
         result: AuditResult,
         detail: String?,
     ) {
-        AuditLogEntity.create(actorId, actorType, action, targetType, targetId, ip, userAgent, result, detail)
+        AuditLogEntity.create(
+            actorId = actorId,
+            actorType = actorType,
+            action = action,
+            targetType = targetType,
+            targetId = targetId,
+            ip = ip,
+            userAgent = userAgent,
+            result = result,
+            detail = detail,
+        )
     }
 }

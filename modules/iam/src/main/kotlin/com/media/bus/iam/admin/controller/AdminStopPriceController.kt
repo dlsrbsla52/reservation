@@ -46,16 +46,19 @@ class AdminStopPriceController(
         @RequestParam(required = false) stopsType: String?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
-    ): ApiResponse<PageResult<StopResponse>> {
-        val hasCriteria = pk != null || stopId != null || arsNo != null || stopName != null
-
-        return if (hasCriteria) {
-            val list = adminStopPriceFacade.getStop(pk = pk, stopId = stopId, arsNo = arsNo, stopName = stopName).map(StopResponse::of)
-            ApiResponse.success(PageResult(items = list, totalCnt = list.size.toLong(), pageRows = size, pageNum = 0))
-        } else {
-            ApiResponse.success(adminStopPriceFacade.getStopPage(page, size, keyword, stopsType).map(StopResponse::of))
-        }
-    }
+    ): ApiResponse<PageResult<StopResponse>> =
+        ApiResponse.success(
+            adminStopPriceFacade.findStops(
+                pk = pk,
+                stopId = stopId,
+                arsNo = arsNo,
+                stopName = stopName,
+                keyword = keyword,
+                stopsType = stopsType,
+                page = page,
+                size = size,
+            ).map(StopResponse::of),
+        )
 
     /** 정류소 단가를 조회한다. 등록된 단가가 없으면 data가 null인 성공 응답을 반환한다. */
     @Operation(summary = "정류소 단가 조회", description = "특정 정류소의 현재 단가를 조회합니다.")
@@ -135,6 +138,6 @@ class AdminStopPriceController(
             "모든 행이 거부되면 아무것도 저장하지 않고 500으로 끝납니다.",
     )
     @PostMapping("/register/bulk")
-    fun registerBulk(): ApiResponse<StopBulkRegisterResponse> =
-        ApiResponse.success(StopBulkRegisterResponse.of(adminStopPriceFacade.registerBulk()))
+    fun registerBulk(@CurrentMember requester: MemberPrincipal): ApiResponse<StopBulkRegisterResponse> =
+        ApiResponse.success(StopBulkRegisterResponse.of(adminStopPriceFacade.registerBulk(requester.id)))
 }
