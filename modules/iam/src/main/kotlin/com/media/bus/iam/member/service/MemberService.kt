@@ -3,6 +3,7 @@ package com.media.bus.iam.member.service
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.iam.admin.entity.MemberStatusHistoryEntity
+import com.media.bus.iam.auth.guard.ActiveMasterGuard
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.auth.service.AuthService
 import com.media.bus.iam.auth.service.RoleResolutionService
@@ -25,6 +26,7 @@ class MemberService(
     private val roleResolutionService: RoleResolutionService,
     private val authService: AuthService,
     private val loginSessionService: LoginSessionService,
+    private val activeMasterGuard: ActiveMasterGuard,
 ) {
 
     private val log = LoggerFactory.getLogger(MemberService::class.java)
@@ -77,6 +79,7 @@ class MemberService(
         val member = memberRepository.findById(UUID.fromString(memberId))
             ?: throw BusinessException(CommonResult.USER_NOT_FOUND_FAIL)
 
+        activeMasterGuard.requireAnotherActiveMaster(member.id.value)
         member.withdraw()
         loginSessionService.endAll(member.id.value)
         authService.clearVerification(memberId)
@@ -110,6 +113,8 @@ class MemberService(
         if (member.status != MemberStatus.ACTIVE) {
             throw BusinessException(com.media.bus.iam.auth.result.AuthResult.MEMBER_NOT_ACTIVE)
         }
+
+        activeMasterGuard.requireAnotherActiveMaster(member.id.value)
 
         val previousStatus = member.status
         member.deactivate()

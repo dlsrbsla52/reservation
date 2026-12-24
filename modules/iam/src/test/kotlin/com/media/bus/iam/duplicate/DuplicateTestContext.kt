@@ -6,6 +6,7 @@ import com.media.bus.iam.admin.service.AdminCommissionService
 import com.media.bus.iam.admin.service.AdminMemberService
 import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.audit.service.AuditLogWriter
+import com.media.bus.iam.auth.guard.ActiveMasterGuard
 import com.media.bus.iam.auth.service.PasswordVerifier
 import com.media.bus.iam.auth.service.RoleResolutionService
 import com.media.bus.iam.auth.session.LoginSessionService
@@ -52,6 +53,7 @@ import javax.sql.DataSource
     PartnerAccountService::class,
     AdminMemberFacade::class,
     AdminMemberService::class,
+    ActiveMasterGuard::class,
     AdminCommissionService::class,
     AdminRegisterRequestValidator::class,
     RoleResolutionService::class,

@@ -1,9 +1,12 @@
 package com.media.bus.iam.admin.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.contract.entity.member.MemberType
+import com.media.bus.contract.entity.member.Permission
 import com.media.bus.iam.admin.dto.*
 import com.media.bus.iam.auth.entity.MemberRoleEntity
 import com.media.bus.iam.auth.entity.RolePermissionEntity
+import com.media.bus.iam.auth.guard.ActiveMasterGuard
 import com.media.bus.iam.auth.repository.MemberRoleRepository
 import com.media.bus.iam.auth.repository.PermissionRepository
 import com.media.bus.iam.auth.repository.RolePermissionRepository
@@ -25,6 +28,7 @@ class AdminAuthorizationService(
     private val memberRoleRepository: MemberRoleRepository,
     private val memberRepository: MemberRepository,
     private val loginSessionService: LoginSessionService,
+    private val activeMasterGuard: ActiveMasterGuard,
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -89,6 +93,10 @@ class AdminAuthorizationService(
         val role = roleRepository.findById(roleId)
             ?: throw BusinessException(AuthResult.ROLE_NOT_FOUND)
 
+        if (role.name == MemberType.ADMIN_MASTER.name && permissionName == Permission.MANAGE.name) {
+            throw BusinessException(AuthResult.MASTER_MANAGE_REQUIRED)
+        }
+
         val rolePermission = rolePermissionRepository.findByRoleIdAndPermissionName(roleId, permissionName)
             ?: throw BusinessException(AuthResult.ROLE_PERMISSION_NOT_FOUND)
 
@@ -117,7 +125,13 @@ class AdminAuthorizationService(
 
     /** 회원의 역할을 변경하고 로그아웃시킨다. 기존 역할이 없으면 새로 할당한다. 바꾸기 전 역할의 이름을 돌려준다. */
     @Transactional
-    fun changeMemberRole(memberId: UUID, request: ChangeMemberRoleRequest): String? {
+    fun changeMemberRole(
+        requesterId: UUID,
+        memberId: UUID,
+        request: ChangeMemberRoleRequest,
+    ): String? {
+        if (requesterId == memberId) throw BusinessException(AuthResult.CANNOT_CHANGE_OWN_ROLE)
+
         val member = memberRepository.findById(memberId)
             ?: throw BusinessException(AuthResult.MEMBER_ROLE_NOT_FOUND)
 
@@ -129,6 +143,10 @@ class AdminAuthorizationService(
 
         if (newRole.name == PARTNER_ROLE || previousRoleName == PARTNER_ROLE) {
             throw BusinessException(AuthResult.PARTNER_ROLE_NOT_ASSIGNABLE)
+        }
+
+        if (newRole.name != MemberType.ADMIN_MASTER.name) {
+            activeMasterGuard.requireAnotherActiveMaster(memberId)
         }
 
         if (existingMemberRole != null) {

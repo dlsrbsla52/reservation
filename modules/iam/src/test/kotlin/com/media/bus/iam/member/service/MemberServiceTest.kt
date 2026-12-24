@@ -3,6 +3,7 @@ package com.media.bus.iam.member.service
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.NoAuthenticationException
 import com.media.bus.contract.entity.member.MemberType
+import com.media.bus.iam.auth.guard.ActiveMasterGuard
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.auth.service.AuthService
 import com.media.bus.iam.auth.service.RoleResolutionService
@@ -38,6 +39,8 @@ class MemberServiceTest {
     @MockK private lateinit var roleResolutionService: RoleResolutionService
 
     @MockK private lateinit var authService: AuthService
+
+    @MockK private lateinit var activeMasterGuard: ActiveMasterGuard
 
     @InjectMockKs private lateinit var memberService: MemberService
 
@@ -137,6 +140,7 @@ class MemberServiceTest {
             val member = mockMember()
             every { authService.checkVerified(testMemberIdStr) } just Runs
             every { memberRepository.findById(testMemberId) } returns member
+            every { activeMasterGuard.requireAnotherActiveMaster(testMemberId) } just Runs
             every { loginSessionService.endAll(testMemberId) } just Runs
             every { authService.clearVerification(testMemberIdStr) } just Runs
 

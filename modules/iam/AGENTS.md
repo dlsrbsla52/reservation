@@ -24,6 +24,7 @@ Base package: `com.media.bus.iam`
 - 유지 시간은 `auth.session`(application.yml)이 정한다: 일반 7일(최대 30일), 관리자 30분(최대 12시간). 최대 시간은 로그인할 때 세션에 적어 두고 `findMember`가 확인한다.
 - **로그인을 바로 끊어야 하는 기능은 `LoginSessionService.endAll(memberId)`를 부른다.** 탈퇴·정지·비활성화·비밀번호 변경·비밀번호 초기화·역할 변경이 부르고 있다. 빠뜨려도 5분(`recheck-interval`)마다 DB의 상태·역할·권한을 다시 확인해 끊지만, 그동안은 계속 쓸 수 있다.
 - 역할의 권한 목록을 바꾸면(회원이 아니라 역할 전체) 최대 5분 늦게 반영된다.
+- **활성 최고 관리자를 줄이는 변경(역할 변경·정지·탈퇴·비활성화)은 같은 트랜잭션에서 상태·역할을 바꾸기 전에 `ActiveMasterGuard`를 부른다.** 마지막 한 명이면 409 `A0067`이다. 본인 역할은 바꿀 수 없고(400 `A0065`), 최고 관리자 역할의 `MANAGE`는 해제할 수 없다(400 `A0066`).
 - 관리자 계정은 일반 로그인(`/api/v1/auth/login`)과 재활성화를 쓸 수 없다(403 `A0019`). 관리자 로그인은 관리자 계정만 받는다(403 `A0020`).
 - 최고 관리자가 만든 계정과 비밀번호를 초기화한 회원(`POST /api/v1/admin/members/{memberId}/temporary-password`, 일반 회원 포함)은 비밀번호를 바꾸기 전까지 비밀번호 변경·로그아웃·내 정보 말고는 403 `A0034`다(`auth.member.password_change_required`, `ApiPathPolicy.isAllowedBeforePasswordChange`).
 - 로그인이 필요하거나 끝났으면 401 `A0031`이다. 프런트는 **이 코드일 때만** 로그아웃한다. 비밀번호 불일치 같은 다른 401에 이 코드를 쓰지 않는다.
