@@ -24,7 +24,7 @@ Base package: `com.media.bus.stop`
 
 - 시드 CSV는 `docs/feature/stop/build_region_seed.py`로 만든다. 원본 자료는 저장소에 넣지 않는다. **행정구역이 바뀌면 V008을 고치지 않고 새 changeSet으로 행을 더하거나 `active`를 false로 바꾼다.**
 - **이름 표기 차이(서울시·서울특별시, 강원도·강원특별자치도 등)를 맞추는 규칙은 `region/support/RegionNames` 한 곳에 둔다.** 시도 이름만 오면(등급표의 "경기도") 시도 코드를, 시군구 이름이 오면 그 시도의 시군구 코드를 준다.
-- 다른 모듈은 포트로 읽는다: iam `StopAdminPort.getRegions`·`getRegionsByCodes` → app `IamStopAdminAdapter`.
+- 다른 모듈은 포트로 읽는다: iam `RegionLookupPort.getRegions`·`getRegionsByCodes` → app `IamRegionLookupAdapter`.
 
 ## 관리 대상 정류장, 등급표, 등급별 단가 (`grade/` 패키지)
 

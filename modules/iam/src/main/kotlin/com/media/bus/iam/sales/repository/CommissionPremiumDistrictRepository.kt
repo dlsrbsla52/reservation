@@ -9,8 +9,6 @@ import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.lessEq
-import org.jetbrains.exposed.v1.core.max
-import org.jetbrains.exposed.v1.jdbc.select
 import org.springframework.stereotype.Repository
 import java.time.LocalDate
 import java.util.*
@@ -42,15 +40,10 @@ class CommissionPremiumDistrictRepository {
     fun lockVersions() = lockUntilCommit("auth.commission_premium_district_version")
 
     /** 시작일의 다음 등록 순번. 판 등록을 잠근 뒤 부른다 */
-    fun nextRevision(effectiveFrom: LocalDate): Int {
-        val max = CommissionPremiumDistrictVersionTable.revision.max()
-
-        return (
-            CommissionPremiumDistrictVersionTable.select(max)
-                .where { CommissionPremiumDistrictVersionTable.effectiveFrom eq effectiveFrom }
-                .firstOrNull()?.get(max) ?: 0
-            ) + 1
-    }
+    fun nextRevision(effectiveFrom: LocalDate): Int = nextRevisionOf(
+        CommissionPremiumDistrictVersionTable.revision,
+        CommissionPremiumDistrictVersionTable.effectiveFrom eq effectiveFrom,
+    )
 
     private companion object {
 

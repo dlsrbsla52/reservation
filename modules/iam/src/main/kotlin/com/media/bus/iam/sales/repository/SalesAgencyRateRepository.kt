@@ -9,8 +9,6 @@ import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.lessEq
-import org.jetbrains.exposed.v1.core.max
-import org.jetbrains.exposed.v1.jdbc.select
 import org.springframework.stereotype.Repository
 import java.time.LocalDate
 import java.util.*
@@ -38,18 +36,10 @@ class SalesAgencyRateRepository {
     }
 
     /** 대행사·시작일의 다음 등록 순번. 대행사 행을 잠근 뒤 부른다 */
-    fun nextRevision(agencyId: UUID, effectiveFrom: LocalDate): Int {
-        val max = SalesAgencyRateTable.revision.max()
-
-        return (
-            SalesAgencyRateTable.select(max)
-                .where {
-                    (SalesAgencyRateTable.agencyId eq EntityID(agencyId, SalesAgencyTable)) and
-                        (SalesAgencyRateTable.effectiveFrom eq effectiveFrom)
-                }
-                .firstOrNull()?.get(max) ?: 0
-            ) + 1
-    }
+    fun nextRevision(agencyId: UUID, effectiveFrom: LocalDate): Int = nextRevisionOf(
+        SalesAgencyRateTable.revision,
+        (SalesAgencyRateTable.agencyId eq EntityID(agencyId, SalesAgencyTable)) and (SalesAgencyRateTable.effectiveFrom eq effectiveFrom),
+    )
 
     private companion object {
 

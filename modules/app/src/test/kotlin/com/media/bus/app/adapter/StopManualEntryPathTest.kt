@@ -4,6 +4,7 @@ import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.validation.InputValidator
 import com.media.bus.iam.admin.dto.CreateSimpleStopRequest
 import com.media.bus.iam.admin.facade.AdminStopPriceFacade
+import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.stop.dto.request.SimpleStopCreateRequest
 import com.media.bus.stop.entity.StopEntity
 import com.media.bus.stop.entity.enums.StopType
@@ -26,7 +27,8 @@ class StopManualEntryPathTest {
 
     private val stopCommandGuard = mockk<StopCommandGuard>().also { justRun { it.validateNotDuplicate(any()) } }
     private val stopService = StopService(mockk(), mockk(), stopCommandGuard)
-    private val facade = AdminStopPriceFacade(IamStopAdminAdapter(stopService, mockk(), mockk(), mockk(), mockk(), mockk()))
+    private val auditLogService = mockk<AuditLogService>(relaxUnitFun = true)
+    private val facade = AdminStopPriceFacade(IamStopAdminAdapter(stopService, mockk(), mockk(), mockk(), mockk()), auditLogService)
 
     @Test
     fun `arsNo 는 두 경로 모두 비었거나 공백뿐이면 null 로 앞뒤 공백은 빼서 저장하고 형식이 다르면 S0019 다`() {
