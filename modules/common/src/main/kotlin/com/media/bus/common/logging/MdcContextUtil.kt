@@ -2,7 +2,6 @@ package com.media.bus.common.logging
 
 import org.slf4j.MDC
 import java.util.UUID
-import java.util.concurrent.Callable
 
 /**
  * ## MDC(Mapped Diagnostic Context) 컨텍스트를 비동기 작업에 전파하는 유틸리티
@@ -67,34 +66,6 @@ object MdcContextUtil {
             try {
                 MDC.setContextMap(capturedContext)
                 runnable.run()
-            } finally {
-                // 이전 컨텍스트 복원 (스레드 풀 재사용 시 오염 방지)
-                if (previousContext != null) {
-                    MDC.setContextMap(previousContext)
-                } else {
-                    MDC.clear()
-                }
-            }
-        }
-    }
-
-    /**
-     * Callable을 MDC 컨텍스트 전파 래퍼로 감싼다.
-     * 호출 시점의 MDC를 캡처하여 실행 시점에 복원한다.
-     *
-     * @param callable 감쌀 Callable
-     * @return MDC 전파가 적용된 Callable
-     */
-
-    fun <T> wrap(callable: Callable<T>): Callable<T> {
-        val capturedContext = capture()
-
-        return Callable {
-            val previousContext = MDC.getCopyOfContextMap()
-
-            try {
-                MDC.setContextMap(capturedContext)
-                callable.call()
             } finally {
                 // 이전 컨텍스트 복원 (스레드 풀 재사용 시 오염 방지)
                 if (previousContext != null) {
