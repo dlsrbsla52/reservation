@@ -17,6 +17,7 @@ import com.media.bus.stop.grade.service.RouteFileImportService
 import com.media.bus.stop.grade.service.StopGradeService
 import com.media.bus.stop.region.entity.RegionTable
 import com.media.bus.stop.region.repository.RegionRepository
+import com.media.bus.stop.region.service.RegionService
 import com.media.bus.stop.repository.StopRepository
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.*
@@ -35,7 +36,7 @@ class GradeTestDatabase {
     val adminId: UUID = UUID.randomUUID()
     val importService = RouteFileImportService(StopRepository())
     val gradeService = StopGradeService(GradeTableRepository(), ManagedStopRepository(), StopRepository())
-    val queryService = ManagedStopQueryService(ManagedStopRepository(), GradeTableRepository(), RegionRepository())
+    val queryService = ManagedStopQueryService(ManagedStopRepository(), GradeTableRepository(), RegionService(RegionRepository()))
 
     init {
         transaction(database) {

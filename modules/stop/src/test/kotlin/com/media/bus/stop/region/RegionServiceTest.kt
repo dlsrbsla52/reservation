@@ -71,6 +71,16 @@ class RegionServiceTest {
     }
 
     @Test
+    fun `상위 사슬은 아래에서 위로 주고 이름은 상위부터 붙이며 없는 코드는 비어 있다`() {
+        val chains = tx { service.findChains(listOf("41110", "41", "99999", "41110")) }
+        val names = tx { service.findFullNames(listOf("41110", "41", "99999", "11990")) }
+
+        assertThat(chains).isEqualTo(mapOf("41110" to listOf("41110", "41"), "41" to listOf("41"), "99999" to emptyList<String>()))
+        assertThat(names).isEqualTo(mapOf("41110" to "경기도 수원시", "41" to "경기도", "99999" to "", "11990" to "서울특별시 폐지구"))
+        assertThat(tx { service.findChains(emptyList()) }).isEmpty()
+    }
+
+    @Test
     fun `코드 묶음 조회는 사용 안 함도 주고 없거나 형식이 다른 코드는 뺀다`() {
         val found = tx { service.findByCodes(listOf("11", "11110", "11990", "99999", "GU-1", "11110")) }
 

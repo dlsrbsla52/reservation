@@ -1,5 +1,6 @@
 package com.media.bus.stop.grade
 
+import com.media.bus.common.test.PostgresTestDatabase
 import com.media.bus.stop.dto.request.SimpleStopCreateRequest
 import com.media.bus.stop.entity.StopEntity
 import com.media.bus.stop.entity.StopTable
@@ -18,11 +19,8 @@ import com.media.bus.stop.grade.service.ManagedStopQueryService
 import com.media.bus.stop.grade.service.RouteFileImportService
 import com.media.bus.stop.grade.service.StopGradeService
 import com.media.bus.stop.region.repository.RegionRepository
+import com.media.bus.stop.region.service.RegionService
 import com.media.bus.stop.repository.StopRepository
-import liquibase.Liquibase
-import liquibase.database.DatabaseFactory
-import liquibase.database.jvm.JdbcConnection
-import liquibase.resource.ClassLoaderResourceAccessor
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.eq
@@ -38,9 +36,6 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.assertThrows
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
-import java.sql.Connection
-import java.sql.DriverManager
 import java.sql.SQLException
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -52,32 +47,20 @@ import java.util.concurrent.TimeUnit
 
 /** 관리 대상 정류장과 등급표 changelog의 제약과 동시 적용을 실제 PostgreSQL로 확인한다(기본 비활성). 테스트 DB(stop_grade_it)를 지우고 다시 만든다 */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@EnabledIfEnvironmentVariable(named = "STOP_IT_JDBC_URL", matches = ".+")
 @DisplayName("등급표 PostgreSQL 검증")
 class StopGradePostgresIT {
 
-    private val adminUrl: String = System.getenv("STOP_IT_JDBC_URL")
-    private val user: String = System.getenv("STOP_IT_DB_USER") ?: "postgres"
-    private val password: String = System.getenv("STOP_IT_DB_PASSWORD") ?: "it"
     private val adminId = UUID.randomUUID()
 
     private val importService = RouteFileImportService(StopRepository())
     private val gradeService = StopGradeService(GradeTableRepository(), ManagedStopRepository(), StopRepository())
-    private val queryService = ManagedStopQueryService(ManagedStopRepository(), GradeTableRepository(), RegionRepository())
+    private val queryService = ManagedStopQueryService(ManagedStopRepository(), GradeTableRepository(), RegionService(RegionRepository()))
     private lateinit var db: Database
 
     @BeforeAll
     fun setUp() {
-        connect(adminUrl).use {
-            it.update("DROP DATABASE IF EXISTS stop_grade_it WITH (FORCE)")
-            it.update("CREATE DATABASE stop_grade_it")
-        }
-        val url = adminUrl.substringBeforeLast('/') + "/stop_grade_it"
-        connect(url).use { connection ->
-            val database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
-            Liquibase("db/changelog/stop/db.changelog-master.xml", ClassLoaderResourceAccessor(), database).update("")
-        }
-        db = Database.connect(url = url, driver = "org.postgresql.Driver", user = user, password = password)
+        val postgres = PostgresTestDatabase.create("STOP", "stop_grade_it", "db/changelog/stop/db.changelog-master.xml")
+        db = Database.connect(url = postgres.url, driver = "org.postgresql.Driver", user = postgres.user, password = postgres.password)
     }
 
     @BeforeEach
@@ -311,12 +294,6 @@ class StopGradePostgresIT {
     private fun arsNo(number: Int): String = "%05d".format(90_000 + number)
 
     private fun <T> tx(block: JdbcTransaction.() -> T): T = transaction(db) { block() }
-
-    private fun connect(url: String): Connection = DriverManager.getConnection(url, user, password)
-
-    private fun Connection.update(sql: String) {
-        createStatement().use { it.execute(sql) }
-    }
 
     private companion object {
 
