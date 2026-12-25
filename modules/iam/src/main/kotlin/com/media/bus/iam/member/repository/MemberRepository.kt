@@ -24,7 +24,7 @@ class MemberRepository {
 
     fun findById(id: UUID): MemberEntity? = MemberEntity.findById(id)
 
-    /** 회원 행을 잠그고 읽는다. 잠금 순서는 회원 행 → 최고 관리자 역할 행이고, 같은 트랜잭션에서 먼저 읽은 회원이면 잠그기 전 값이 나온다 */
+    /** 회원 행을 잠그고 읽는다. 잠금 순서는 회원 행 → 최고 관리자 역할 행이다. 먼저 읽은 회원이어도 잠근 뒤의 값으로 바뀌지만, 잠그기 전에 꺼내 둔 값은 옛 값이다 */
     fun findByIdForUpdate(id: UUID): MemberEntity? =
         MemberEntity.find { MemberTable.id eq id }.forUpdate().firstOrNull()
 
@@ -84,21 +84,14 @@ class MemberRepository {
             .offset(page.toLong() * size)
             .map { MemberEntity.wrapRow(it) }
 
-    /** loginId, email, memberName 키워드 검색 (전방 일치 LIKE — 인덱스 활용). 최근 가입한 순서로 100건까지만 준다. */
-    fun searchByKeyword(keyword: String): List<MemberWithRole> {
-        val pattern = startsWithPattern(keyword)
-
-        return (MemberTable innerJoin MemberRoleTable innerJoin RoleTable)
+    /** loginId, email, memberName 키워드 검색(전방 일치 LIKE). 이메일만 대소문자를 무시한다. 최근 가입한 순서로 100건까지만 준다. */
+    fun searchByKeyword(keyword: String): List<MemberWithRole> =
+        (MemberTable innerJoin MemberRoleTable innerJoin RoleTable)
             .selectAll()
-            .where {
-                (MemberTable.loginId like pattern) or
-                    (MemberTable.email like pattern) or
-                    (MemberTable.memberName like pattern)
-            }
+            .where { matchesKeyword(keyword, ::startsWithPattern) }
             .orderBy(MemberTable.createdAt to SortOrder.DESC)
             .limit(MAX_KEYWORD_RESULTS)
             .map { MemberWithRole(MemberEntity.wrapRow(it), it[RoleTable.name]) }
-    }
 
     /** 조건 + 역할 필터로 회원을 페이지 조회한다. extra는 호출한 기능이 더하는 회원 조건이다. */
     fun searchByCondition(
@@ -140,12 +133,7 @@ class MemberRepository {
         var predicate: Op<Boolean> = RoleTable.name inList roleNames
 
         condition.keyword?.trim()?.takeIf { it.isNotEmpty() }?.let { keyword ->
-            val pattern = containsPattern(keyword)
-            predicate = predicate and (
-                (MemberTable.loginId like pattern) or
-                    (MemberTable.email like pattern) or
-                    (MemberTable.memberName like pattern)
-                )
+            predicate = predicate and matchesKeyword(keyword, ::containsPattern)
         }
         condition.status?.let { predicate = predicate and (MemberTable.status eq it) }
         condition.businessNumber?.trim()?.takeIf { it.isNotEmpty() }?.let { predicate = predicate and (MemberTable.businessNumber eq it) }
@@ -154,6 +142,16 @@ class MemberRepository {
         extra?.let { predicate = predicate and it }
 
         return predicate
+    }
+
+    /** 아이디·이름은 글자 그대로, 이메일은 대소문자를 무시하고 검색어와 맞춘다 */
+    private fun matchesKeyword(keyword: String, patternOf: (String) -> LikePattern): Op<Boolean> {
+        val pattern = patternOf(keyword)
+        val emailPattern = patternOf(keyword.lowercase(Locale.ROOT))
+
+        return (MemberTable.loginId like pattern) or
+            (MemberTable.email.lowerCase() like emailPattern) or
+            (MemberTable.memberName like pattern)
     }
 
     private fun sameEmail(email: String): Op<Boolean> = MemberTable.email.lowerCase() eq normalizeEmail(email)

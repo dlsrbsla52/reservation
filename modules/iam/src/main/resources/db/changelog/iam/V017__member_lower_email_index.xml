@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<databaseChangeLog logicalFilePath="db/changelog/iam/V017__member_lower_email_index.xml"
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+
+  <!-- V017: 이메일을 대소문자 없이 찾는 조회(가입 중복 검사, 비밀번호 재설정 요청)가 회원 전체를 읽지 않게 한다.
+       이메일을 소문자로 저장하기 전에 가입한 회원 중 대소문자만 다른 이메일이 있을 수 있어 유니크로 만들지 않는다.
+       앞선 실패로 남은 INVALID 인덱스를 먼저 지운다. -->
+  <changeSet id="V017-1" author="bus" runInTransaction="false">
+    <comment>소문자로 바꾼 이메일로 회원을 찾는 인덱스</comment>
+
+    <sql>DROP INDEX CONCURRENTLY IF EXISTS auth.idx_member_lower_email</sql>
+    <sql>CREATE INDEX CONCURRENTLY idx_member_lower_email ON auth.member (lower(email))</sql>
+
+    <rollback>
+      <sql>DROP INDEX CONCURRENTLY IF EXISTS auth.idx_member_lower_email</sql>
+    </rollback>
+  </changeSet>
+
+</databaseChangeLog>

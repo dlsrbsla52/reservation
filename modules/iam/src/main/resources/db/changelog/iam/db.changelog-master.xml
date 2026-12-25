@@ -34,4 +34,5 @@
   <include file="/db/changelog/iam/V014__create_commission_rate_tables.xml"/>
   <include file="/db/changelog/iam/V015__create_partner_account.xml"/>
   <include file="/db/changelog/iam/V016__create_sales_zone.xml"/>
+  <include file="/db/changelog/iam/V017__member_lower_email_index.xml"/>
 </databaseChangeLog>
