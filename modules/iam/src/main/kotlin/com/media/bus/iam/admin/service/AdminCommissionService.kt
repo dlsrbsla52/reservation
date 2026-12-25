@@ -38,13 +38,23 @@ class AdminCommissionService(
             throw BusinessException(AuthResult.COMMISSION_ALREADY_EXISTS)
         }
 
+        return createManagerCommission(memberId, changedBy = memberId)
+    }
+
+    /** 기본 정산 비율이 없으면 만든다. 이미 있으면 값과 이력을 그대로 둔다. */
+    @Transactional
+    fun ensureManagerCommission(memberId: UUID, changedBy: UUID) {
+        if (!managerCommissionRepository.existsByMemberId(memberId)) createManagerCommission(memberId, changedBy)
+    }
+
+    private fun createManagerCommission(memberId: UUID, changedBy: UUID): ManagerCommissionEntity {
         val entity = ManagerCommissionEntity.create(memberId)
         CommissionRateHistoryEntity.record(
             memberId = memberId,
             changeType = CommissionChangeType.DEFAULT_RATE,
             previousRate = null,
             newRate = entity.commissionRate,
-            changedBy = memberId,
+            changedBy = changedBy,
         )
 
         return entity

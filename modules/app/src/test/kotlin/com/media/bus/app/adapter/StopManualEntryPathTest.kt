@@ -4,6 +4,7 @@ import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.validation.InputValidator
 import com.media.bus.iam.admin.dto.CreateSimpleStopRequest
 import com.media.bus.iam.admin.facade.AdminStopPriceFacade
+import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.stop.dto.request.SimpleStopCreateRequest
 import com.media.bus.stop.entity.StopEntity
 import com.media.bus.stop.entity.enums.StopType
@@ -31,7 +32,8 @@ class StopManualEntryPathTest {
     private val database = Database.connect("jdbc:h2:mem:stop_manual_entry_path;MODE=PostgreSQL", driver = "org.h2.Driver")
     private val stopCommandGuard = mockk<StopCommandGuard>().also { justRun { it.validateNotDuplicate(any()) } }
     private val stopService = StopService(mockk(), mockk(), stopCommandGuard)
-    private val facade = AdminStopPriceFacade(IamStopAdminAdapter(stopService, mockk(), mockk(), mockk(), mockk(), mockk()))
+    private val auditLogService = mockk<AuditLogService>(relaxUnitFun = true)
+    private val facade = AdminStopPriceFacade(IamStopAdminAdapter(stopService, mockk(), mockk(), mockk(), mockk()), auditLogService)
 
     @AfterEach
     fun unregisterDatabase() {

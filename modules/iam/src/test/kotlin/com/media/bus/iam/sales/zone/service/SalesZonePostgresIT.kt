@@ -1,6 +1,7 @@
 package com.media.bus.iam.sales.zone.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.test.PostgresTestDatabase
 import com.media.bus.iam.sales.entity.SalesAgencyEntity
 import com.media.bus.iam.sales.zone.entity.SalesZoneDistrictTable
 import com.media.bus.iam.sales.zone.entity.SalesZoneTable
@@ -8,10 +9,6 @@ import com.media.bus.iam.sales.zone.entity.enums.ZoneType
 import com.media.bus.iam.sales.zone.insertZone
 import com.media.bus.iam.sales.zone.rejectionOf
 import com.media.bus.iam.sales.zone.salesZoneService
-import liquibase.Liquibase
-import liquibase.database.DatabaseFactory
-import liquibase.database.jvm.JdbcConnection
-import liquibase.resource.ClassLoaderResourceAccessor
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.core.DatabaseConfig
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -26,6 +23,7 @@ import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.SQLException
 import java.time.Duration
@@ -45,25 +43,19 @@ import java.util.concurrent.TimeoutException
 class SalesZonePostgresIT {
 
     private lateinit var db: Database
-    private lateinit var url: String
-    private val user = System.getenv("IAM_IT_DB_USER") ?: "postgres"
-    private val password = System.getenv("IAM_IT_DB_PASSWORD") ?: "it"
+    private lateinit var database: PostgresTestDatabase
     private val adminId = UUID.randomUUID()
     private val start = LocalDate.of(2090, 3, 15)
     private val service = salesZoneService()
 
     @BeforeAll
     fun setUp() {
-        url = System.getenv("IAM_IT_JDBC_URL")
-        DriverManager.getConnection(url, user, password).use { connection ->
-            val database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
-            Liquibase("db/changelog/iam/db.changelog-master.xml", ClassLoaderResourceAccessor(), database).update("")
-        }
+        database = PostgresTestDatabase.create("IAM", "iam_it_sales_zone", "db/changelog/iam/db.changelog-master.xml")
         db = Database.connect(
-            url = url,
+            url = database.url,
             driver = "org.postgresql.Driver",
-            user = user,
-            password = password,
+            user = database.user,
+            password = database.password,
             databaseConfig = DatabaseConfig { defaultMaxAttempts = 1 },
         )
     }
@@ -137,6 +129,43 @@ class SalesZonePostgresIT {
         assertThat(storedDistricts()).containsExactly(zoneIds[winner] to codes[winner % codes.size])
     }
 
+    @Test
+    fun `한 구역의 이름 바꾸기 여러 건과 여러 구역의 지역 넣기가 겹쳐도 교착 없이 모두 되고 이전 이름이 차례로 이어진다`() {
+        val zoneIds = transaction(db) { List(4) { insertZone(ZoneType.STAFF, name = "처음 이름-$it") } }
+        val renamedZone = zoneIds[1]
+        val names = List(8) { "새 이름-$it" }
+        val codes = listOf("11110", "11140", "41110", "41130")
+        val ready = CountDownLatch(names.size + codes.size)
+
+        val changes = Executors.newVirtualThreadPerTaskExecutor().use { pool ->
+            val adds = zoneIds.zip(codes).map { (zoneId, code) ->
+                pool.submit(
+                    Callable {
+                        ready.countDown()
+                        ready.await()
+                        add(zoneId, code)
+                    },
+                )
+            }
+            val renames = names.map { name ->
+                pool.submit(
+                    Callable {
+                        ready.countDown()
+                        ready.await()
+                        transaction(db) { service.rename(renamedZone, name, adminId) }
+                    },
+                )
+            }
+            adds.forEach { it.get(30, TimeUnit.SECONDS) }
+            renames.map { it.get(30, TimeUnit.SECONDS) }
+        }
+
+        val lastName = transaction(db) { service.findAll(start) }.single { it.id == renamedZone }.name
+        assertThat(changes.map { it.after.name }).containsExactlyElementsOf(names)
+        assertThat(changes.map { it.before?.name }).containsExactlyInAnyOrderElementsOf(listOf("처음 이름-1") + (names - lastName))
+        assertThat(storedDistricts()).containsExactlyInAnyOrderElementsOf(zoneIds.zip(codes))
+    }
+
     /** first를 넣고 커밋하지 않은 동안 second를 넣는다. second가 끝나거나 잠금을 기다리는 것을 본 뒤 first를 커밋하고, second의 거절을 돌려준다 */
     private fun addWhileUncommitted(first: Pair<UUID, String>, second: Pair<UUID, String>): BusinessException? {
         val added = CountDownLatch(1)
@@ -186,7 +215,9 @@ class SalesZonePostgresIT {
             false
         }
 
-    private fun hasLockWaiter(): Boolean = DriverManager.getConnection(url, user, password).use { connection ->
+    private fun connect(): Connection = DriverManager.getConnection(database.url, database.user, database.password)
+
+    private fun hasLockWaiter(): Boolean = connect().use { connection ->
         connection.createStatement().use { statement ->
             statement.executeQuery(
                 "SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()",
@@ -220,7 +251,7 @@ class SalesZonePostgresIT {
     )
 
     /** SQL을 실행하고, 거절되면 SQLSTATE를 성공하면 null을 돌려준다 */
-    private fun sqlStateOf(sql: String): String? = DriverManager.getConnection(url, user, password).use { connection ->
+    private fun sqlStateOf(sql: String): String? = connect().use { connection ->
         try {
             connection.createStatement().use { it.executeUpdate(sql) }
             null

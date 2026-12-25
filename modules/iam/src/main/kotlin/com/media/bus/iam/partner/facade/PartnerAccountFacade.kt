@@ -8,8 +8,6 @@ import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.partner.dto.CreatePartnerAccountRequest
 import com.media.bus.iam.partner.dto.PartnerAccount
 import com.media.bus.iam.partner.service.PartnerAccountService
-import org.slf4j.LoggerFactory
-import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Service
 import java.util.*
 
@@ -21,8 +19,6 @@ class PartnerAccountFacade(
     private val loginSessionService: LoginSessionService,
     private val auditLogService: AuditLogService,
 ) {
-
-    private val log = LoggerFactory.getLogger(javaClass)
 
     /** 이메일과 전화번호가 나오므로 조회 조건 없이 건수만 감사 기록한다 */
     fun findAccounts(adminId: UUID, agencyId: UUID): List<PartnerAccount> =
@@ -68,9 +64,10 @@ class PartnerAccountFacade(
             memberId,
             "agencyId" to agencyId.toString(),
         )
-        endSessions(memberId)
+        loginSessionService.endAllAfterCommit(memberId, "임시 비밀번호 다시 발급")
     }
 
+    /** 계정을 정지하고 감사 기록을 남긴 뒤 모든 세션을 끝낸다 */
     fun suspend(
         adminId: UUID,
         agencyId: UUID,
@@ -79,6 +76,7 @@ class PartnerAccountFacade(
     ) {
         partnerAccountService.suspend(adminId, agencyId, memberId, reason)
         auditLogService.adminAction(adminId, AuditAction.MEMBER_SUSPEND, AuditTargetType.MEMBER, memberId, "reason" to reason)
+        loginSessionService.endAllAfterCommit(memberId, "정지")
     }
 
     fun unsuspend(
@@ -98,14 +96,5 @@ class PartnerAccountFacade(
     ) {
         partnerAccountService.logout(agencyId, memberId)
         auditLogService.adminAction(adminId, AuditAction.MEMBER_FORCE_LOGOUT, AuditTargetType.MEMBER, memberId)
-    }
-
-    /** 세션 저장소 장애로 끝내지 못하면 ERROR만 남긴다. 남은 세션은 로그인 재확인에서 끊긴다 */
-    private fun endSessions(memberId: UUID) {
-        try {
-            loginSessionService.endAll(memberId)
-        } catch (e: DataAccessException) {
-            log.error("[PartnerAccountFacade] 임시 비밀번호 다시 발급 뒤 세션 끝내기 실패. memberId={}", memberId, e)
-        }
     }
 }

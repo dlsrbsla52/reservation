@@ -18,7 +18,7 @@ class AdminContentImageController(
     private val contentAdminPort: ContentAdminPort,
 ) {
 
-    @Operation(summary = "이미지 업로드 URL 발급", description = "브라우저가 저장소(R2)로 직접 PUT 할 presigned URL을 발급한다.")
+    @Operation(summary = "이미지 업로드 URL 발급", description = "브라우저가 저장소(S3)로 직접 PUT 할 presigned URL을 발급한다.")
     @PostMapping("/upload-url")
     fun issueUploadUrl(@RequestBody @Valid request: AdminImageUploadRequest): ApiResponse<AdminImageUploadTicket> =
         ApiResponse.success(contentAdminPort.issueImageUpload(request))

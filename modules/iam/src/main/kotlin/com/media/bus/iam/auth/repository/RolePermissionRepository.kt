@@ -20,11 +20,6 @@ class RolePermissionRepository {
             .map { it[PermissionTable.name] }
             .toSet()
 
-    /** 역할 ID로 역할-권한 매핑 목록을 조회한다. */
-    fun findByRoleId(roleId: UUID): List<RolePermissionEntity> =
-        RolePermissionEntity.find { RolePermissionTable.roleId eq EntityID(roleId, RoleTable) }
-            .toList()
-
     /** 역할 ID로 매핑된 권한(`PermissionEntity`) 목록을 단일 조인 쿼리로 조회한다. */
     fun findPermissionsByRoleId(roleId: UUID): List<PermissionEntity> =
         PermissionEntity.wrapRows(

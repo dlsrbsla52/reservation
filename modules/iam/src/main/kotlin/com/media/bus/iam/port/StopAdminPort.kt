@@ -51,7 +51,7 @@ interface StopAdminPort {
     /** 정류소 단가 삭제. */
     fun deleteStopPrice(stopId: UUID, changedById: UUID)
 
-    /** 지도 영역 내 정류소 마커 조회. 응답이 비면 오류로 본다. */
+    /** 지도 영역 내 정류소 마커 조회. 좌표가 틀리면 400. */
     fun getStopsInBounds(
         swLat: String,
         swLng: String,
@@ -66,12 +66,6 @@ interface StopAdminPort {
 
     /** 공공 API 전체 정류소 일괄 등록. 이미 실행 중이면 409. */
     fun registerBulk(): StopBulkRegisterInfo
-
-    /** 사용 중인 시도·시군구를 코드순으로 조회한다. level(SIDO | SIGUNGU)이 다르면 400, parentCode가 시도 2자리가 아니면 400. */
-    fun getRegions(level: String?, parentCode: String?): List<RegionInfo>
-
-    /** 코드들로 지역을 조회한다(사용 안 함 포함). 없거나 형식이 다른 코드는 빠진다. */
-    fun getRegionsByCodes(codes: Collection<String>): List<RegionInfo>
 
     /** 부킹할 수 있는 정류장만 이름순으로 조회한다. */
     fun getBookableStopPage(

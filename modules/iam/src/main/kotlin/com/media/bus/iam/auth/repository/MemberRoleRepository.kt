@@ -26,11 +26,6 @@ class MemberRoleRepository {
             .map { it[RoleTable.name] }
             .toSet()
 
-    /** 회원 ID로 MemberRole 목록을 조회한다. */
-    fun findWithRoleByMemberId(memberId: UUID): List<MemberRoleEntity> =
-        MemberRoleEntity.find { MemberRoleTable.memberId eq EntityID(memberId, MemberTable) }
-            .toList()
-
     /** 회원 ID로 MemberRole 단건을 조회한다. */
     fun findByMemberId(memberId: UUID): MemberRoleEntity? =
         MemberRoleEntity.find { MemberRoleTable.memberId eq EntityID(memberId, MemberTable) }

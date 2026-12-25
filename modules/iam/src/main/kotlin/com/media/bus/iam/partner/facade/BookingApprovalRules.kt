@@ -18,22 +18,11 @@ enum class BookingRuleResult(
     override fun httpStatus(): HttpStatus = status
 }
 
-/** 승인 규칙이 보는 값. 미리 묶음으로 읽어 넘기고, 회사나 정류장을 찾지 못했으면 null이다 */
-data class ApprovalFacts(
-    val agency: BookingAgency?,
-    val stop: ManagedStopInfo?,
-)
-
-/** 승인 규칙 목록. 거래 중지(A0063) → 등급(R0015) 순서로 처음 걸린 결과를 쓴다. 상태와 계약은 reservation이 본다 */
+/** 승인 규칙. 상태와 계약은 reservation이 본다 */
 object BookingApprovalRules {
 
-    private val rules: List<(ApprovalFacts) -> Result?> = listOf(
-        { facts -> tradingAgency(facts.agency) },
-        { facts -> gradedStop(facts.stop) },
-    )
-
-    /** 처음 걸린 규칙의 결과. 모두 지나면 null이다 */
-    fun firstFailure(facts: ApprovalFacts): Result? = rules.firstNotNullOfOrNull { it(facts) }
+    /** 거래 중지(A0063) → 등급(R0015) 순서로 처음 걸린 결과. 모두 지나면 null이다. 회사나 정류장을 찾지 못했으면 null을 넘긴다 */
+    fun firstFailure(agency: BookingAgency?, stop: ManagedStopInfo?): Result? = tradingAgency(agency) ?: gradedStop(stop)
 
     /** 회사가 거래 중이 아니면 A0063이다. 확정도 이 규칙을 쓴다 */
     fun tradingAgency(agency: BookingAgency?): Result? = AuthResult.BOOKING_AGENCY_INACTIVE.takeIf { agency?.trading != true }

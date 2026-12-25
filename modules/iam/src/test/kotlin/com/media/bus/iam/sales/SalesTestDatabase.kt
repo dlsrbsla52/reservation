@@ -15,12 +15,13 @@ import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.MemberTable
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.iam.member.repository.MemberRepository
-import com.media.bus.iam.port.StopAdminPort
+import com.media.bus.iam.port.RegionLookupPort
 import com.media.bus.iam.port.dto.stop.RegionInfo
 import com.media.bus.iam.sales.entity.*
 import com.media.bus.iam.sales.repository.*
 import com.media.bus.iam.sales.service.CommissionPolicyQueryService
 import com.media.bus.iam.sales.service.CommissionRateService
+import com.media.bus.iam.sales.service.SalesAgencyRateService
 import com.media.bus.iam.sales.service.SalesCalendar
 import com.media.bus.iam.sales.service.SellerTypeService
 import io.mockk.every
@@ -66,20 +67,18 @@ val TEST_REGIONS: List<RegionInfo> = listOf(
     RegionInfo("GU-9", "구9", RegionInfo.SIGUNGU, "SIDO-A", false),
 )
 
-/** 코드로 지역을 찾으면 regions에서 돌려주는 stop 포트 */
-fun regionPortOf(regions: List<RegionInfo> = TEST_REGIONS): StopAdminPort = mockk {
+/** 코드로 지역을 찾으면 regions에서 돌려주는 지역 조회 포트 */
+fun regionPortOf(regions: List<RegionInfo> = TEST_REGIONS): RegionLookupPort = mockk {
     every { getRegionsByCodes(any()) } answers { firstArg<Collection<String>>().toSet().let { codes -> regions.filter { it.code in codes } } }
 }
 
-/** 저장소를 실제 객체로 묶은 요율 판 서비스. 지역 확인은 regionPort가 한다 */
-fun commissionRateService(calendar: SalesCalendar, regionPort: StopAdminPort = regionPortOf()): CommissionRateService = CommissionRateService(
-    CommissionRateTableRepository(),
-    CommissionPremiumDistrictRepository(),
-    SalesAgencyRepository(),
-    SalesAgencyRateRepository(),
-    calendar,
-    regionPort,
-)
+/** 저장소를 실제 객체로 묶은 요율표·할증 자치구 판 서비스. 지역 확인은 regionPort가 한다 */
+fun commissionRateService(calendar: SalesCalendar, regionPort: RegionLookupPort = regionPortOf()): CommissionRateService =
+    CommissionRateService(CommissionRateTableRepository(), CommissionPremiumDistrictRepository(), calendar, regionPort)
+
+/** 저장소를 실제 객체로 묶은 대행사 요율 판 서비스 */
+fun salesAgencyRateService(calendar: SalesCalendar): SalesAgencyRateService =
+    SalesAgencyRateService(SalesAgencyRepository(), SalesAgencyRateRepository(), calendar)
 
 /** 판매·수수료 테스트용 H2 DB. 테스트마다 이름이 다른 메모리 DB를 쓰고, H2에 없는 PostgreSQL 잠금 함수는 아무 일도 하지 않는 함수로 대신한다 */
 class SalesTestDatabase {

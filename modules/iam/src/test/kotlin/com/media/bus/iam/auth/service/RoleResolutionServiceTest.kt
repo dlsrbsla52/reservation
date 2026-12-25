@@ -2,15 +2,12 @@ package com.media.bus.iam.auth.service
 
 import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.iam.auth.entity.MemberRoleEntity
-import com.media.bus.iam.auth.entity.RoleEntity
 import com.media.bus.iam.auth.repository.MemberRoleRepository
 import com.media.bus.iam.auth.result.AuthResult
 import io.mockk.every
 import io.mockk.impl.annotations.InjectMockKs
 import io.mockk.impl.annotations.MockK
 import io.mockk.junit5.MockKExtension
-import io.mockk.mockk
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
@@ -33,13 +30,7 @@ class RoleResolutionServiceTest {
 
     @Test
     fun `정상 역할 반환`() {
-        val role = mockk<RoleEntity>(relaxUnitFun = true)
-        every { role.name } returns "MEMBER"
-
-        val memberRole = mockk<MemberRoleEntity>(relaxUnitFun = true)
-        every { memberRole.role } returns role
-
-        every { memberRoleRepository.findWithRoleByMemberId(testMemberId) } returns listOf(memberRole)
+        every { memberRoleRepository.findRoleMapByMemberIds(listOf(testMemberId)) } returns mapOf(testMemberId to "MEMBER")
 
         val result = roleResolutionService.resolveMemberType(testMemberId)
 
@@ -48,7 +39,7 @@ class RoleResolutionServiceTest {
 
     @Test
     fun `역할 없음`() {
-        every { memberRoleRepository.findWithRoleByMemberId(testMemberId) } returns emptyList()
+        every { memberRoleRepository.findRoleMapByMemberIds(listOf(testMemberId)) } returns emptyMap()
 
         assertThatThrownBy { roleResolutionService.resolveMemberType(testMemberId) }
             .isInstanceOf(ServiceException::class.java)
@@ -61,13 +52,7 @@ class RoleResolutionServiceTest {
 
     @Test
     fun `ADMIN_MASTER 반환`() {
-        val role = mockk<RoleEntity>(relaxUnitFun = true)
-        every { role.name } returns "ADMIN_MASTER"
-
-        val memberRole = mockk<MemberRoleEntity>(relaxUnitFun = true)
-        every { memberRole.role } returns role
-
-        every { memberRoleRepository.findWithRoleByMemberId(testMemberId) } returns listOf(memberRole)
+        every { memberRoleRepository.findRoleMapByMemberIds(listOf(testMemberId)) } returns mapOf(testMemberId to "ADMIN_MASTER")
 
         val result = roleResolutionService.resolveMemberType(testMemberId)
 

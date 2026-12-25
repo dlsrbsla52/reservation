@@ -1,7 +1,10 @@
 package com.media.bus.app
 
+import com.media.bus.app.adapter.IamContractAdminAdapter
+import com.media.bus.app.adapter.IamContractPricingAdminAdapter
 import com.media.bus.app.adapter.IamExistingSaleAdminAdapter
 import com.media.bus.app.adapter.IamPartnerBookingAdapter
+import com.media.bus.app.adapter.IamRegionLookupAdapter
 import com.media.bus.app.adapter.IamReservationAdminAdapter
 import com.media.bus.app.adapter.IamStopAdminAdapter
 import com.media.bus.app.adapter.IamStopGradeAdminAdapter
@@ -14,7 +17,10 @@ import com.media.bus.app.web.siteHeader
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
+import com.media.bus.iam.port.ContractAdminPort
+import com.media.bus.iam.port.ContractPricingAdminPort
 import com.media.bus.iam.port.ExistingSaleAdminPort
+import com.media.bus.iam.port.RegionLookupPort
 import com.media.bus.iam.port.ReservationAdminPort
 import com.media.bus.iam.port.ReservationPartnerPort
 import com.media.bus.iam.port.StopAdminPort
@@ -108,6 +114,9 @@ class BusApplicationContextTest {
         assertThat(context.getBean(MemberLookupPort::class.java)).isInstanceOf(ReservationMemberLookupAdapter::class.java)
         assertThat(context.getBean(StopAdminPort::class.java)).isInstanceOf(IamStopAdminAdapter::class.java)
         assertThat(context.getBean(StopGradeAdminPort::class.java)).isInstanceOf(IamStopGradeAdminAdapter::class.java)
+        assertThat(context.getBean(RegionLookupPort::class.java)).isInstanceOf(IamRegionLookupAdapter::class.java)
+        assertThat(context.getBean(ContractAdminPort::class.java)).isInstanceOf(IamContractAdminAdapter::class.java)
+        assertThat(context.getBean(ContractPricingAdminPort::class.java)).isInstanceOf(IamContractPricingAdminAdapter::class.java)
         assertThat(context.getBean(ReservationAdminPort::class.java)).isInstanceOf(IamReservationAdminAdapter::class.java)
         assertThat(context.getBean(ExistingSaleAdminPort::class.java)).isInstanceOf(IamExistingSaleAdminAdapter::class.java)
         assertThat(context.getBean(ReservationPartnerPort::class.java)).isInstanceOf(IamPartnerBookingAdapter::class.java)

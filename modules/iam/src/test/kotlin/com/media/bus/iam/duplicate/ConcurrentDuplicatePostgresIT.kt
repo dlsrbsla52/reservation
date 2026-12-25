@@ -1,6 +1,7 @@
 package com.media.bus.iam.duplicate
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.test.PostgresTestDatabase
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.iam.admin.dto.CreateAdminMemberRequest
 import com.media.bus.iam.admin.facade.AdminMemberFacade
@@ -13,10 +14,6 @@ import com.media.bus.iam.sales.zone.dto.CreateSalesZoneRequest
 import com.media.bus.iam.sales.zone.entity.SalesZoneEntity
 import com.media.bus.iam.sales.zone.entity.enums.ZoneType
 import com.media.bus.iam.sales.zone.facade.AdminSalesZoneFacade
-import liquibase.Liquibase
-import liquibase.database.DatabaseFactory
-import liquibase.database.jvm.JdbcConnection
-import liquibase.resource.ClassLoaderResourceAccessor
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.core.DatabaseConfig
 import org.jetbrains.exposed.v1.dao.flushCache
@@ -47,9 +44,7 @@ import java.util.concurrent.TimeoutException
 @DisplayName("동시 중복 등록 PostgreSQL 검증")
 class ConcurrentDuplicatePostgresIT {
 
-    private lateinit var url: String
-    private val user = System.getenv("IAM_IT_DB_USER") ?: "postgres"
-    private val password = System.getenv("IAM_IT_DB_PASSWORD") ?: "it"
+    private lateinit var database: PostgresTestDatabase
     private lateinit var db: Database
     private lateinit var context: AnnotationConfigApplicationContext
     private lateinit var zoneFacade: AdminSalesZoneFacade
@@ -58,19 +53,15 @@ class ConcurrentDuplicatePostgresIT {
 
     @BeforeAll
     fun setUp() {
-        url = System.getenv("IAM_IT_JDBC_URL")
-        DriverManager.getConnection(url, user, password).use { connection ->
-            val database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
-            Liquibase("db/changelog/iam/db.changelog-master.xml", ClassLoaderResourceAccessor(), database).update("")
-        }
+        database = PostgresTestDatabase.create("IAM", "iam_it_duplicate", "db/changelog/iam/db.changelog-master.xml")
         db = Database.connect(
-            url = url,
+            url = database.url,
             driver = "org.postgresql.Driver",
-            user = user,
-            password = password,
+            user = database.user,
+            password = database.password,
             databaseConfig = DatabaseConfig { defaultMaxAttempts = 1 },
         )
-        context = duplicateTestContext(DriverManagerDataSource(url, user, password))
+        context = duplicateTestContext(DriverManagerDataSource(database.url, database.user, database.password))
         zoneFacade = context.getBean(AdminSalesZoneFacade::class.java)
         partnerFacade = context.getBean(PartnerAccountFacade::class.java)
         adminFacade = context.getBean(AdminMemberFacade::class.java)
@@ -421,15 +412,16 @@ class ConcurrentDuplicatePostgresIT {
         )
     } ?: 0
 
-    private fun count(sql: String, vararg params: Any): Int = DriverManager.getConnection(url, user, password).use { connection ->
-        connection.prepareStatement(sql).use { statement ->
-            params.forEachIndexed { index, param -> statement.setObject(index + 1, param) }
-            statement.executeQuery().use { rows ->
-                rows.next()
-                rows.getInt(1)
+    private fun count(sql: String, vararg params: Any): Int =
+        DriverManager.getConnection(database.url, database.user, database.password).use { connection ->
+            connection.prepareStatement(sql).use { statement ->
+                params.forEachIndexed { index, param -> statement.setObject(index + 1, param) }
+                statement.executeQuery().use { rows ->
+                    rows.next()
+                    rows.getInt(1)
+                }
             }
         }
-    }
 
     private fun saveAgency(adminId: UUID): UUID = transaction(db) { SalesAgencyEntity.create("테스트파트너-${UUID.randomUUID()}", adminId).id.value }
 

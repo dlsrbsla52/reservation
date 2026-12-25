@@ -6,9 +6,12 @@ import com.media.bus.app.web.ValkeyTestConfig
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.LoginSite
+import com.media.bus.iam.admin.entity.CommissionRateHistoryTable
+import com.media.bus.iam.admin.entity.ManagerCommissionTable
 import com.media.bus.iam.audit.entity.AuditLogTable
 import com.media.bus.iam.auth.entity.*
 import com.media.bus.iam.member.entity.MemberEntity
+import com.media.bus.iam.member.entity.MemberStatusHistoryTable
 import com.media.bus.iam.member.entity.MemberTable
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.core.eq
@@ -89,6 +92,9 @@ class LoginSessionValkeyTest {
             PermissionTable,
             MemberRoleTable,
             RolePermissionTable,
+            MemberStatusHistoryTable,
+            ManagerCommissionTable,
+            CommissionRateHistoryTable,
             AuditLogTable,
         )
         member = createAccount(MemberType.MEMBER)

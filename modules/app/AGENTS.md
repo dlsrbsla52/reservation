@@ -50,6 +50,7 @@ Base package: `com.media.bus.app` (진입점 `com.media.bus.BusApplication`)
   - Repository·Exposed Entity·Table을 받지 않는다. `@Transactional`을 붙이지 않는다.
   - 호출은 `callProvider { }`로 감싼다: 4xx 예외는 그대로, 5xx 예외 → `ServiceException`(500/`00100`), `BulkheadFullException` → 429/`00270`. 기준은 예외 타입이 아니라 `BaseException.httpStatus`다.
   - 소비자의 문자열 코드값은 `parseCode`/`parseOptionalCode`로 enum 변환한다. `fromName`의 `null`을 필터로 넘기면 전체 조회가 되므로 반드시 400으로 바꾼다.
+  - iam의 관리자 포트는 다루는 대상별로 나뉜다: 계약 `ContractAdminPort`, 예약 `ReservationAdminPort`, 판매 조건 `ContractPricingAdminPort`, 정류장 `StopAdminPort`, 지역 `RegionLookupPort`. 새 메서드는 맞는 포트에 둔다.
   - DTO는 필드별로 명시 변환하고, enum은 `.name`(예전 JSON 직렬화 값)으로 옮긴다. 기본값이 있는 필드는 어댑터 테스트로 유지 여부를 고정한다.
 - **프록시 뒤 클라이언트 IP:** `application.yml`이 `forward-headers-strategy: native`와 `remoteip.internal-proxies: ${TRUSTED_PROXIES:루프백}`를 둔다. 운영은 `docker-compose.yml`이 `TRUSTED_PROXIES`를 Caddy 컨테이너의 고정 IP 하나로 지정한다(사설 대역 전체 금지). 공개 문의 호출 제한이 `request.remoteAddr`를 쓴다.
 - **로컬 저장소 설정:** `application-local.yml`은 운영 `CONTENT_STORAGE_*`·`CAMPAIGN_STORAGE_*`를 읽지 않고 `LOCAL_CONTENT_STORAGE_*`·`LOCAL_CAMPAIGN_STORAGE_*`(기본값은 로컬 RustFS 더미)만 읽는다. `allow-default-credentials: false`라 키를 빈 값으로 주면 미설정으로 보고, 기본 자격 증명 체인(개발자의 실제 AWS 키)을 쓰지 않는다(`LocalStorageProfileTest`).

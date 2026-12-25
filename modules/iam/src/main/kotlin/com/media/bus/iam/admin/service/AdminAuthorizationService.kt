@@ -12,7 +12,6 @@ import com.media.bus.iam.auth.repository.PermissionRepository
 import com.media.bus.iam.auth.repository.RolePermissionRepository
 import com.media.bus.iam.auth.repository.RoleRepository
 import com.media.bus.iam.auth.result.AuthResult
-import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.repository.MemberRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -27,7 +26,7 @@ class AdminAuthorizationService(
     private val rolePermissionRepository: RolePermissionRepository,
     private val memberRoleRepository: MemberRoleRepository,
     private val memberRepository: MemberRepository,
-    private val loginSessionService: LoginSessionService,
+    private val commissionService: AdminCommissionService,
     private val activeMasterGuard: ActiveMasterGuard,
 ) {
 
@@ -123,7 +122,7 @@ class AdminAuthorizationService(
         return MemberRoleResponse.of(memberId, role, permissions)
     }
 
-    /** 회원의 역할을 변경하고 로그아웃시킨다. 기존 역할이 없으면 새로 할당한다. 바꾸기 전 역할의 이름을 돌려준다. */
+    /** 회원의 역할을 바꾸고 바꾸기 전 역할의 이름을 돌려준다. 기존 역할이 없으면 새로 할당하고, 관리자 유형으로 바꾸면 기본 정산 비율도 만든다. */
     @Transactional
     fun changeMemberRole(
         requesterId: UUID,
@@ -132,8 +131,8 @@ class AdminAuthorizationService(
     ): String? {
         if (requesterId == memberId) throw BusinessException(AuthResult.CANNOT_CHANGE_OWN_ROLE)
 
-        val member = memberRepository.findById(memberId)
-            ?: throw BusinessException(AuthResult.MEMBER_ROLE_NOT_FOUND)
+        val member = memberRepository.findByIdForUpdate(memberId)
+            ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
 
         val newRole = roleRepository.findByName(request.roleName)
             ?: throw BusinessException(AuthResult.ROLE_NOT_FOUND)
@@ -155,7 +154,9 @@ class AdminAuthorizationService(
             MemberRoleEntity.create(member, newRole)
         }
 
-        loginSessionService.endAll(memberId)
+        if (MemberType.fromName(newRole.name)?.isAdmin == true) {
+            commissionService.ensureManagerCommission(memberId, requesterId)
+        }
 
         log.info(
             "[AdminAuthorizationService.changeMemberRole] 회원 역할 변경 완료. memberId={}, roleName={}",

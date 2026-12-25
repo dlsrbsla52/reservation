@@ -238,7 +238,7 @@ class AdminMemberPasswordResetSpecTest {
         @Test
         fun `정지된 회원은 초기화되지만 정지는 풀리지 않는다`() {
             val target = api.saveMember(MemberType.MEMBER)
-            api.inTransaction { MemberEntity[target.id].suspend() }
+            api.inTransaction { MemberEntity[target.id].status = MemberStatus.SUSPENDED }
 
             assertReset(reset(target.id))
 
@@ -337,7 +337,7 @@ class AdminMemberPasswordResetSpecTest {
 
     private fun saveWithdrawn(): SavedMember {
         val member = api.saveMember(MemberType.MEMBER)
-        api.inTransaction { MemberEntity[member.id].withdraw() }
+        api.inTransaction { MemberEntity[member.id].status = MemberStatus.WITHDRAWN }
 
         return member
     }

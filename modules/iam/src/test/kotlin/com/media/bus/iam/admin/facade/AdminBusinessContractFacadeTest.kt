@@ -1,6 +1,8 @@
 package com.media.bus.iam.admin.facade
 
 import com.media.bus.common.exceptions.NoAuthorizationException
+import com.media.bus.common.exceptions.ServiceException
+import com.media.bus.common.result.type.CommonResult
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.LoginSite
@@ -9,11 +11,12 @@ import com.media.bus.iam.admin.dto.CreateAdminContractRequest
 import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.iam.member.service.MemberService
-import com.media.bus.iam.port.ReservationAdminPort
+import com.media.bus.iam.port.ContractAdminPort
 import com.media.bus.iam.port.dto.reservation.ContractView
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.time.OffsetDateTime
@@ -21,7 +24,7 @@ import java.util.*
 
 class AdminBusinessContractFacadeTest {
 
-    private val port = mockk<ReservationAdminPort>()
+    private val port = mockk<ContractAdminPort>()
     private val memberService = mockk<MemberService>()
     private val auditLogService = mockk<AuditLogService>(relaxUnitFun = true)
     private val facade = AdminBusinessContractFacade(port, memberService, auditLogService)
@@ -78,6 +81,19 @@ class AdminBusinessContractFacadeTest {
         facade.createContract(admin.copy(memberType = MemberType.ADMIN_MASTER), request.copy(managerId = managerId))
 
         verify(exactly = 1) { port.createContract(match { it.managerId == managerId }) }
+    }
+
+    @Test
+    fun `회원별 계약 조회가 실패하면 열람을 남기지 않는다`() {
+        val memberId = UUID.randomUUID()
+        val failure = ServiceException(CommonResult.ERROR)
+        every { memberService.findByMemberId(memberId.toString()) } returns mockk()
+        every { port.getContractsByMember(memberId, 0, 20) } throws failure
+
+        val thrown = assertThrows<ServiceException> { facade.getContractByMemberId(admin.id, memberId, 0, 20) }
+
+        assertThat(thrown).isSameAs(failure)
+        verify(exactly = 0) { auditLogService.adminAction(any(), any(), any(), any(), *anyVararg()) }
     }
 
     private fun contractView() = ContractView(

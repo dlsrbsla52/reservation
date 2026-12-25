@@ -1,6 +1,6 @@
 package com.media.bus.iam.sales.zone.service
 
-import com.media.bus.iam.port.StopAdminPort
+import com.media.bus.iam.port.RegionLookupPort
 import com.media.bus.iam.port.dto.stop.RegionInfo
 import com.media.bus.iam.sales.SalesTestDatabase
 import com.media.bus.iam.sales.zone.ZONE_TEST_REGIONS
@@ -134,7 +134,7 @@ class SalesZoneRegionParentSpecTest {
         )
 
         /** 코드로 찾기와 단계·상위 코드로 찾기 모두 regions에서 답하는 stop 포트 */
-        fun regionPort(regions: List<RegionInfo>): StopAdminPort = mockk {
+        fun regionPort(regions: List<RegionInfo>): RegionLookupPort = mockk {
             every { getRegionsByCodes(any()) } answers {
                 firstArg<Collection<String>>().toSet().let { codes -> regions.filter { it.code in codes } }
             }

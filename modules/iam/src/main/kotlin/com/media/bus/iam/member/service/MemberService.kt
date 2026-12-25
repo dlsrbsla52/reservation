@@ -2,19 +2,18 @@ package com.media.bus.iam.member.service
 
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.result.type.CommonResult
-import com.media.bus.iam.admin.entity.MemberStatusHistoryEntity
 import com.media.bus.iam.auth.guard.ActiveMasterGuard
 import com.media.bus.iam.auth.result.AuthResult
-import com.media.bus.iam.auth.service.AuthService
+import com.media.bus.iam.auth.service.MemberVerificationStore
 import com.media.bus.iam.auth.service.RoleResolutionService
-import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.dto.FindLoginIdResponse
 import com.media.bus.iam.member.dto.FindMeRequest
 import com.media.bus.iam.member.dto.MemberModifyRequest
 import com.media.bus.iam.member.dto.MemberResponse
 import com.media.bus.iam.member.entity.MemberEntity
-import com.media.bus.iam.member.entity.enumerated.MemberStatus
+import com.media.bus.iam.member.entity.enumerated.MemberStatusAction
 import com.media.bus.iam.member.repository.MemberRepository
+import com.media.bus.iam.support.normalizeEmail
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -24,8 +23,7 @@ import java.util.*
 class MemberService(
     private val memberRepository: MemberRepository,
     private val roleResolutionService: RoleResolutionService,
-    private val authService: AuthService,
-    private val loginSessionService: LoginSessionService,
+    private val memberVerificationStore: MemberVerificationStore,
     private val activeMasterGuard: ActiveMasterGuard,
 ) {
 
@@ -58,14 +56,17 @@ class MemberService(
         return toResponse(member)
     }
 
-    /** 회원이 아이디를 분실했을 경우 처리. */
+    /** 회원이 아이디를 분실했을 경우 처리. 비어 있는 연락처는 조건에서 뺀다. */
     @Transactional(readOnly = true)
     fun findMe(request: FindMeRequest): FindLoginIdResponse {
-        if (request.memberName.isBlank() || (request.phoneNumber.isNullOrBlank() && request.email.isNullOrBlank())) {
+        val phoneNumber = request.phoneNumber?.trim()?.ifEmpty { null }
+        val email = request.email?.trim()?.ifEmpty { null }
+
+        if (request.memberName.isBlank() || (phoneNumber == null && email == null)) {
             throw BusinessException(AuthResult.FIND_ME_KEY_REQUIRED)
         }
 
-        val member = memberRepository.findMe(request)
+        val member = memberRepository.findMe(request.copy(phoneNumber = phoneNumber, email = email))
             ?: throw BusinessException(CommonResult.USER_NOT_FOUND_FAIL)
 
         return FindLoginIdResponse(loginId = member.loginId)
@@ -73,28 +74,18 @@ class MemberService(
 
     /** 회원 탈퇴 처리. */
     @Transactional
-    fun withdraw(memberId: String) {
-        authService.checkVerified(memberId)
-
-        val member = memberRepository.findById(UUID.fromString(memberId))
-            ?: throw BusinessException(CommonResult.USER_NOT_FOUND_FAIL)
-
-        activeMasterGuard.requireAnotherActiveMaster(member.id.value)
-        member.withdraw()
-        loginSessionService.endAll(member.id.value)
-        authService.clearVerification(memberId)
+    fun withdraw(memberId: UUID) {
+        leave(memberId, MemberStatusAction.WITHDRAW, "사용자 본인 탈퇴")
         log.info("[MemberService.withdraw] 회원 탈퇴 처리 완료. memberId={}", memberId)
     }
 
     /** 회원 정보를 수정한다. 이메일은 바꿀 수 없다. */
     @Transactional
-    fun modify(memberId: String, request: MemberModifyRequest) {
-        authService.checkVerified(memberId)
+    fun modify(memberId: UUID, request: MemberModifyRequest) {
+        memberVerificationStore.requireVerified(memberId)
+        val member = memberRepository.findById(memberId) ?: throw BusinessException(CommonResult.USER_NOT_FOUND_FAIL)
 
-        val member = memberRepository.findById(UUID.fromString(memberId))
-            ?: throw BusinessException(CommonResult.USER_NOT_FOUND_FAIL)
-
-        if (request.email != null && request.email != member.email) {
+        if (request.email != null && normalizeEmail(request.email) != normalizeEmail(member.email)) {
             throw BusinessException(AuthResult.EMAIL_CHANGE_NOT_ALLOWED)
         }
 
@@ -104,33 +95,22 @@ class MemberService(
 
     /** 사용자가 스스로 계정을 일시 비활성화한다. */
     @Transactional
-    fun deactivate(memberId: String, reason: String) {
-        authService.checkVerified(memberId)
-
-        val member = memberRepository.findById(UUID.fromString(memberId))
-            ?: throw BusinessException(CommonResult.USER_NOT_FOUND_FAIL)
-
-        if (member.status != MemberStatus.ACTIVE) {
-            throw BusinessException(com.media.bus.iam.auth.result.AuthResult.MEMBER_NOT_ACTIVE)
-        }
-
-        activeMasterGuard.requireAnotherActiveMaster(member.id.value)
-
-        val previousStatus = member.status
-        member.deactivate()
-
-        MemberStatusHistoryEntity.create(
-            member = member,
-            previousStatus = previousStatus,
-            newStatus = MemberStatus.INACTIVE,
-            reason = reason.ifBlank { "사용자 본인 비활성화 요청" },
-            changedBy = member,
-        )
-
-        loginSessionService.endAll(member.id.value)
-        authService.clearVerification(memberId)
-
+    fun deactivate(memberId: UUID, reason: String) {
+        leave(memberId, MemberStatusAction.DEACTIVATE, reason.ifBlank { "사용자 본인 비활성화 요청" })
         log.info("[MemberService.deactivate] 계정 비활성화 완료. memberId={}", memberId)
+    }
+
+    /** 본인 확인을 마친 회원의 행을 잠그고, 활성 최고 관리자가 남는지 확인한 뒤 상태를 바꾼다 */
+    private fun leave(
+        memberId: UUID,
+        action: MemberStatusAction,
+        reason: String,
+    ) {
+        memberVerificationStore.requireVerified(memberId)
+        val member = memberRepository.findByIdForUpdate(memberId) ?: throw BusinessException(CommonResult.USER_NOT_FOUND_FAIL)
+        action.requireAllowed(member.status)
+        activeMasterGuard.requireAnotherActiveMaster(memberId)
+        member.transition(action, reason, member)
     }
 
     /** Member 엔티티를 MemberResponse로 변환한다. */

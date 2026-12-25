@@ -5,7 +5,7 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.*
 
-/** 판매 조건 판 등록 요청 (`ReservationAdminPort` 입력). 납부 방식은 이름 문자열이고 enum 변환은 `app` 어댑터가 한다 */
+/** 판매 조건 판 등록 요청 (`ContractPricingAdminPort` 입력). 납부 방식은 이름 문자열이고 enum 변환은 `app` 어댑터가 한다 */
 data class CreatePricingPolicyRequest(
     val effectiveFrom: LocalDate,
     val shortTermSurchargeMonthly: BigDecimal,
@@ -31,7 +31,7 @@ data class PricingDiscountTier(
     val discountRate: BigDecimal,
 )
 
-/** 판매 조건 판 (`ReservationAdminPort` 응답). 상태는 `SCHEDULED`·`CURRENT`·`SUPERSEDED` */
+/** 판매 조건 판 (`ContractPricingAdminPort` 응답). 상태는 `SCHEDULED`·`CURRENT`·`SUPERSEDED` */
 data class PricingPolicyInfo(
     val id: UUID,
     val effectiveFrom: LocalDate,

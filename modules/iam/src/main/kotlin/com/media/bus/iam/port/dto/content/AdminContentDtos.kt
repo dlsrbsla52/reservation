@@ -125,7 +125,7 @@ data class AdminNoticeRequest(
     val pinned: Boolean? = null,
     @param:Schema(description = "공개 노출 여부(기본 true)")
     val visible: Boolean? = null,
-    @param:Schema(description = "게시일. 비우면 등록 시각")
+    @param:Schema(description = "게시일. 비우면 등록할 때는 지금 시각, 수정할 때는 기존 값 유지")
     val publishedAt: OffsetDateTime? = null,
     @param:Schema(description = "본문 아래 표시할 이미지 키(순서대로, 최대 10장). 생략하면 이미지 없음")
     val imageKeys: List<String>? = null,

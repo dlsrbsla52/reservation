@@ -1,15 +1,12 @@
 package com.media.bus.iam.sales.zone.service
 
+import com.media.bus.common.test.PostgresTestDatabase
 import com.media.bus.iam.sales.zone.entity.SalesZoneDistrictTable
 import com.media.bus.iam.sales.zone.entity.SalesZoneTable
 import com.media.bus.iam.sales.zone.entity.enums.ZoneType
 import com.media.bus.iam.sales.zone.insertZone
 import com.media.bus.iam.sales.zone.rejectionOf
 import com.media.bus.iam.sales.zone.salesZoneService
-import liquibase.Liquibase
-import liquibase.database.DatabaseFactory
-import liquibase.database.jvm.JdbcConnection
-import liquibase.resource.ClassLoaderResourceAccessor
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.core.DatabaseConfig
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -22,7 +19,6 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
-import java.sql.DriverManager
 import java.time.LocalDate
 import java.util.*
 import java.util.concurrent.Callable
@@ -43,14 +39,14 @@ class SalesZoneSingleZonePostgresIT {
 
     @BeforeAll
     fun setUp() {
-        val url = System.getenv("IAM_IT_JDBC_URL")
-        val user = System.getenv("IAM_IT_DB_USER") ?: "postgres"
-        val password = System.getenv("IAM_IT_DB_PASSWORD") ?: "it"
-        DriverManager.getConnection(url, user, password).use { connection ->
-            val database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
-            Liquibase("db/changelog/iam/db.changelog-master.xml", ClassLoaderResourceAccessor(), database).update("")
-        }
-        db = Database.connect(url, "org.postgresql.Driver", user, password, databaseConfig = DatabaseConfig { defaultMaxAttempts = 1 })
+        val database = PostgresTestDatabase.create("IAM", "iam_it_sales_zone_single", "db/changelog/iam/db.changelog-master.xml")
+        db = Database.connect(
+            url = database.url,
+            driver = "org.postgresql.Driver",
+            user = database.user,
+            password = database.password,
+            databaseConfig = DatabaseConfig { defaultMaxAttempts = 1 },
+        )
     }
 
     @BeforeEach

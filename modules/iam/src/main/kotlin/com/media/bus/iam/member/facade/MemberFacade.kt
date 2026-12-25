@@ -1,12 +1,16 @@
 package com.media.bus.iam.member.facade
 
+import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.iam.audit.AuditAction
 import com.media.bus.iam.audit.AuditTargetType
 import com.media.bus.iam.audit.auditDetail
 import com.media.bus.iam.audit.entity.enumerated.AuditActorType
 import com.media.bus.iam.audit.service.AuditLogService
+import com.media.bus.iam.auth.service.MemberVerificationStore
+import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.dto.MemberModifyRequest
 import com.media.bus.iam.member.service.MemberService
+import com.media.bus.iam.support.cleanUpAfterCommit
 import org.springframework.stereotype.Service
 import java.util.*
 
@@ -14,34 +18,44 @@ import java.util.*
 @Service
 class MemberFacade(
     private val memberService: MemberService,
+    private val loginSessionService: LoginSessionService,
+    private val memberVerificationStore: MemberVerificationStore,
     private val auditLogService: AuditLogService,
 ) {
 
-    fun modify(memberId: String, request: MemberModifyRequest) {
-        memberService.modify(memberId, request)
-        record(memberId, AuditAction.MEMBER_MODIFY)
+    fun modify(member: MemberPrincipal, request: MemberModifyRequest) {
+        memberService.modify(member.id, request)
+        record(member, AuditAction.MEMBER_MODIFY)
     }
 
-    fun withdraw(memberId: String) {
-        memberService.withdraw(memberId)
-        record(memberId, AuditAction.MEMBER_WITHDRAW)
+    fun withdraw(member: MemberPrincipal) {
+        memberService.withdraw(member.id)
+        record(member, AuditAction.MEMBER_WITHDRAW)
+        endLogin(member.id, "탈퇴")
     }
 
-    fun deactivate(memberId: String, reason: String) {
-        memberService.deactivate(memberId, reason)
-        record(memberId, AuditAction.MEMBER_DEACTIVATE, auditDetail("reason" to reason.ifBlank { null }))
+    fun deactivate(member: MemberPrincipal, reason: String) {
+        memberService.deactivate(member.id, reason)
+        record(member, AuditAction.MEMBER_DEACTIVATE, auditDetail("reason" to reason.ifBlank { null }))
+        endLogin(member.id, "비활성화")
+    }
+
+    /** 모든 세션을 끝내고 본인 확인 표시를 지운다 */
+    private fun endLogin(memberId: UUID, reason: String) {
+        loginSessionService.endAllAfterCommit(memberId, reason)
+        cleanUpAfterCommit("본인 확인 표시 지우기", memberId) { memberVerificationStore.clear(memberId) }
     }
 
     private fun record(
-        memberId: String,
+        member: MemberPrincipal,
         action: String,
         detail: String? = null,
     ) = auditLogService.success(
-        actorId = UUID.fromString(memberId),
-        actorType = AuditActorType.MEMBER,
+        actorId = member.id,
+        actorType = AuditActorType.of(member.memberType),
         action = action,
         targetType = AuditTargetType.MEMBER,
-        targetId = memberId,
+        targetId = member.id.toString(),
         detail = detail,
     )
 }

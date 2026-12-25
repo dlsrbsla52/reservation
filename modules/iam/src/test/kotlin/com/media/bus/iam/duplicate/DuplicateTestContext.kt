@@ -12,7 +12,7 @@ import com.media.bus.iam.auth.service.RoleResolutionService
 import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.partner.facade.PartnerAccountFacade
 import com.media.bus.iam.partner.service.PartnerAccountService
-import com.media.bus.iam.port.StopAdminPort
+import com.media.bus.iam.port.RegionLookupPort
 import com.media.bus.iam.sales.service.SalesCalendar
 import com.media.bus.iam.sales.zone.facade.AdminSalesZoneFacade
 import com.media.bus.iam.sales.zone.service.SalesZoneService
@@ -43,7 +43,6 @@ import javax.sql.DataSource
         "com.media.bus.iam.partner.repository",
         "com.media.bus.iam.sales.repository",
         "com.media.bus.iam.sales.zone.repository",
-        "com.media.bus.iam.audit.repository",
     ],
 )
 @Import(
@@ -80,7 +79,7 @@ fun duplicateTestContext(dataSource: DataSource): AnnotationConfigApplicationCon
         Supplier<PasswordVerifier> { mockk<PasswordVerifier> { every { encode(any()) } returns "encoded-password" } },
     )
     registerBean(LoginSessionService::class.java, Supplier<LoginSessionService> { mockk<LoginSessionService>() })
-    registerBean(StopAdminPort::class.java, Supplier<StopAdminPort> { mockk<StopAdminPort>() })
+    registerBean(RegionLookupPort::class.java, Supplier<RegionLookupPort> { mockk<RegionLookupPort>() })
     register(DuplicateTestConfig::class.java)
     refresh()
 }

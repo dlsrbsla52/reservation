@@ -19,6 +19,7 @@ import com.media.bus.iam.partner.dto.RevertPartnerBookingConfirmsRequest
 import com.media.bus.iam.partner.dto.UpdatePartnerBookingConfirmNotesRequest
 import com.media.bus.iam.partner.dto.UpdatePartnerBookingConfirmRequest
 import com.media.bus.iam.partner.dto.UpdatePartnerBookingSettingRequest
+import com.media.bus.iam.partner.facade.AdminBookingConfirmFacade
 import com.media.bus.iam.partner.facade.AdminPartnerBookingFacade
 import com.media.bus.iam.port.dto.booking.PartnerBookingSearch
 import com.media.bus.iam.support.ManagersOnly
@@ -41,6 +42,7 @@ import java.util.*
 @RequestMapping("/api/v1/admin/reservation/partner-bookings")
 class AdminPartnerBookingController(
     private val adminPartnerBookingFacade: AdminPartnerBookingFacade,
+    private val adminBookingConfirmFacade: AdminBookingConfirmFacade,
 ) {
 
     @Operation(
@@ -89,7 +91,7 @@ class AdminPartnerBookingController(
     )
     @PostMapping("/confirm/check")
     fun checkConfirm(@RequestBody @Valid request: ConfirmPartnerBookingsRequest): ApiResponse<BookingConfirmResponse> =
-        ApiResponse.success(adminPartnerBookingFacade.checkConfirm(request))
+        ApiResponse.success(adminBookingConfirmFacade.checkConfirm(request))
 
     @Operation(
         summary = "확정",
@@ -100,7 +102,7 @@ class AdminPartnerBookingController(
     fun confirm(
         @CurrentMember principal: MemberPrincipal,
         @RequestBody @Valid request: ConfirmPartnerBookingsRequest,
-    ): ApiResponse<BookingConfirmResponse> = ApiResponse.success(adminPartnerBookingFacade.confirm(principal.id, request))
+    ): ApiResponse<BookingConfirmResponse> = ApiResponse.success(adminBookingConfirmFacade.confirm(principal.id, request))
 
     @Operation(
         summary = "확정 정보 수정",
@@ -110,7 +112,7 @@ class AdminPartnerBookingController(
     fun updateConfirm(
         @CurrentMember principal: MemberPrincipal,
         @RequestBody @Valid request: UpdatePartnerBookingConfirmRequest,
-    ): ApiResponse<BookingConfirmResponse> = ApiResponse.success(adminPartnerBookingFacade.updateConfirm(principal.id, request))
+    ): ApiResponse<BookingConfirmResponse> = ApiResponse.success(adminBookingConfirmFacade.updateConfirm(principal.id, request))
 
     @Operation(summary = "확정 되돌리기", description = "건별로 가부킹 완료로 되돌린다. 정류장은 계속 잡혀 있고 만료는 없다. 사유는 필수다.")
     @PostMapping("/confirm/revert")

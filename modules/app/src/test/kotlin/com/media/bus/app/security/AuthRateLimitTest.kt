@@ -162,7 +162,8 @@ class AuthRateLimitTest {
         }.flatten()
 
         assertThat(responses.map { it.statusCode() }).containsOnly(200)
-        val tokens = redisTemplate.keys("password-reset:*").filter { redisTemplate.opsForValue().get(it) == memberId.toString() }
+        val tokens = redisTemplate.keys("password-reset:*")
+            .filter { redisTemplate.opsForValue().get(it).orEmpty().startsWith("$memberId:") }
         assertThat(tokens).hasSize(2)
     }
 

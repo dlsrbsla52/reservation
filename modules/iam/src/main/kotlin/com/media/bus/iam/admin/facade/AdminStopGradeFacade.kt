@@ -54,7 +54,23 @@ class AdminStopGradeFacade(
         return created
     }
 
-    fun appendGradeRows(tableId: UUID, rows: List<GradeTableRow>): GradeTableRowsResponse = stopGradeAdminPort.appendGradeRows(tableId, rows)
+    fun appendGradeRows(
+        adminId: UUID,
+        tableId: UUID,
+        rows: List<GradeTableRow>,
+    ): GradeTableRowsResponse {
+        val result = stopGradeAdminPort.appendGradeRows(tableId, rows)
+        auditLogService.adminAction(
+            adminId,
+            AuditAction.STOP_GRADE_ROWS_APPEND,
+            AuditTargetType.STOP_GRADE_TABLE,
+            tableId,
+            "receivedCount" to result.receivedCount,
+            "rowCount" to result.rowCount,
+        )
+
+        return result
+    }
 
     fun getGradeReport(tableId: UUID): GradeReport = stopGradeAdminPort.getGradeReport(tableId)
 
