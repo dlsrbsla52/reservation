@@ -1,6 +1,8 @@
 package com.media.bus.iam.admin.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.persistence.SQLSTATE_UNIQUE_VIOLATION
+import com.media.bus.common.persistence.flushTranslating
 import com.media.bus.iam.admin.entity.CommissionRateHistoryEntity
 import com.media.bus.iam.admin.entity.ContractCommissionOverrideEntity
 import com.media.bus.iam.admin.entity.ManagerCommissionEntity
@@ -60,7 +62,7 @@ class AdminCommissionService(
         return entity
     }
 
-    /** 영업사원의 기본 정산 비율을 변경하고 이력을 기록한다. */
+    /** 영업사원의 기본 정산 비율을 변경하고 이력을 기록한다. 같은 비율이면 아무것도 바꾸지 않는다. */
     @Transactional
     fun updateManagerCommissionRate(
         memberId: UUID,
@@ -68,10 +70,13 @@ class AdminCommissionService(
         changedBy: UUID,
         reason: String? = null,
     ): ManagerCommissionEntity {
-        val entity = managerCommissionRepository.findByMemberId(memberId)
+        val entity = managerCommissionRepository.findByMemberIdForUpdate(memberId)
             ?: throw BusinessException(AuthResult.COMMISSION_NOT_FOUND)
 
         val previousRate = entity.commissionRate
+
+        if (previousRate.compareTo(newRate) == 0) return entity
+
         entity.commissionRate = newRate
 
         CommissionRateHistoryEntity.record(
@@ -92,7 +97,7 @@ class AdminCommissionService(
     fun getContractCommissionOverride(contractId: UUID): ContractCommissionOverrideEntity? =
         contractCommissionOverrideRepository.findByContractId(contractId)
 
-    /** 계약별 정산 비율 오버라이드를 등록하거나 수정하고 이력을 기록한다. */
+    /** 계약별 정산 비율 오버라이드를 등록하거나 수정하고 이력을 기록한다. 비율·담당자·저장자가 모두 같으면 아무것도 바꾸지 않는다. */
     @Transactional
     fun upsertContractCommissionOverride(
         contractId: UUID,
@@ -101,23 +106,15 @@ class AdminCommissionService(
         changedBy: UUID,
         reason: String? = null,
     ): ContractCommissionOverrideEntity {
-        val existing = contractCommissionOverrideRepository.findByContractId(contractId)
-        val previousRate: BigDecimal?
+        val existing = contractCommissionOverrideRepository.findByContractIdForUpdate(contractId)
 
-        val entity = if (existing == null) {
-            previousRate = null
-            ContractCommissionOverrideEntity.create(
-                contractId = contractId,
-                memberId = memberId,
-                commissionRate = newRate,
-                updatedBy = changedBy,
-            )
-        } else {
-            previousRate = existing.commissionRate
-            existing.commissionRate = newRate
-            existing.updatedBy = changedBy
-            existing
-        }
+        if (existing != null && existing.isSameAs(memberId, newRate, changedBy)) return existing
+
+        val previousRate = existing?.commissionRate
+        val entity = existing?.apply {
+            commissionRate = newRate
+            updatedBy = changedBy
+        } ?: createContractCommissionOverride(contractId, memberId, newRate, changedBy)
 
         CommissionRateHistoryEntity.record(
             memberId = memberId,
@@ -137,6 +134,30 @@ class AdminCommissionService(
 
         return entity
     }
+
+    /** 계약별 비율을 바로 저장한다. 다른 요청이 같은 계약을 먼저 등록했으면 충돌로 알린다 */
+    private fun createContractCommissionOverride(
+        contractId: UUID,
+        memberId: UUID,
+        rate: BigDecimal,
+        changedBy: UUID,
+    ): ContractCommissionOverrideEntity {
+        val created = ContractCommissionOverrideEntity.create(
+            contractId = contractId,
+            memberId = memberId,
+            commissionRate = rate,
+            updatedBy = changedBy,
+        )
+        flushTranslating(SQLSTATE_UNIQUE_VIOLATION) { BusinessException(AuthResult.CONTRACT_COMMISSION_OVERRIDE_CONFLICT) }
+
+        return created
+    }
+
+    private fun ContractCommissionOverrideEntity.isSameAs(
+        memberId: UUID,
+        rate: BigDecimal,
+        changedBy: UUID,
+    ): Boolean = commissionRate.compareTo(rate) == 0 && this.memberId == memberId && updatedBy == changedBy
 
     /** 계약에 적용할 최종 정산 비율을 결정한다. */
     @Transactional(readOnly = true)
