@@ -58,7 +58,7 @@ app ──► iam, stop, reservation, content, settlement, campaign ──► au
 | **마이그레이션** | Liquibase | 모듈별 changelog를 루트 master가 include |
 | **테스트** | JUnit 5 + MockK 1.13.10 + Kover 0.9.11 | Kotlin 친화적 Mock, 전 모듈 합산 커버리지 |
 | **정적 검사** | forbiddenapis 3.11 + ktlint 1.8.0(전용 규칙 포함) | 금지 API와 코드 규칙을 빌드에서 강제 |
-| **CI** | GitHub Actions | PR·main push마다 lint, 전체 테스트, 실행 JAR, 커버리지 |
+| **CI** | GitHub Actions | PR·main push마다 lint, 전체 테스트, 실행 JAR. 커버리지는 main push에서만 |
 | **빌드/배포** | Gradle 9.9.0 (Kotlin DSL) + Docker BuildKit | 멀티 스테이지 + `--mount=type=cache` 캐시 마운트, 실행 이미지 1개 |
 
 ## 빌드와 실행
@@ -476,7 +476,7 @@ Prometheus, Tempo, Loki, Alloy, Grafana는 현재 Compose 구성에 포함하지
 
 ### 6. CI는 있고 CD는 없다
 
-- GitHub Actions(`.github/workflows/ci.yml`)가 PR과 main push마다 `check`(lint + 실제 PostgreSQL·Valkey를 쓰는 테스트를 포함한 전체 테스트)·실행 JAR·커버리지를 돌린다. PR에서 바뀐 경로에 따라 "확인: ..." 라벨을 붙여 사람이 봐야 하는 변경을 표시한다(`pr-label.yml`)
+- GitHub Actions(`.github/workflows/ci.yml`)가 PR과 main push마다 `check`(lint + 실제 PostgreSQL·Valkey를 쓰는 테스트를 포함한 전체 테스트)·실행 JAR를 서버 4대로 나눠 돌린다. 커버리지는 main push에서만 돈다(`coverage.yml`). PR에서 바뀐 경로에 따라 "확인: ..." 라벨을 붙여 사람이 봐야 하는 변경을 표시한다(`pr-label.yml`)
 - Docker 이미지 빌드와 배포는 파이프라인에 없다. 맥의 `scripts/build-and-push.sh`와 서버의 `scripts/deploy.sh`로 직접 한다. CI 통과를 병합 조건으로 거는 브랜치 규칙도 없다
 
 ### 7. 비밀값은 Secrets Manager, DB는 Aurora 미적용

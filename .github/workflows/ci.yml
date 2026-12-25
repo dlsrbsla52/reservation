@@ -12,10 +12,47 @@ concurrency:
 permissions:
   contents: read
 
+# lint와 테스트를 서버 여러 대로 나눠 동시에 돌린다. 모든 모듈의 결과는 마지막 check 작업이 모아서 확인한다.
 jobs:
-  check:
+  lint:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      # 캐시는 읽기만 한다. 쓰는 곳은 의존성을 모두 받는 coverage.yml 하나다.
+      # cache-provider: basic 은 오픈소스 캐싱이다. 기본값(enhanced)은 private 저장소에서 무료 미리보기라 나중에 제한될 수 있다.
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-read-only: true
+
+      # 테스트를 뺀 check 전체(forbiddenapis·ktlint)와 실행 JAR
+      - name: lint
+        run: ./gradlew check :modules:app:bootJar -x test --console=plain
+
+  test:
+    name: test (${{ matrix.group }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # rest는 다른 묶음의 모듈만 뺀다. 새 모듈은 따로 적지 않아도 rest에서 돈다.
+        include:
+          - group: app
+            tasks: :modules:app:test -PappTestForks=2
+          - group: reservation-stop
+            tasks: :modules:reservation:test :modules:stop:test
+          - group: rest
+            tasks: test -x :modules:app:test -x :modules:reservation:test -x :modules:stop:test
 
     # *PostgresIT 등이 붙는 일회용 서버. 버전은 docker-compose.yml(운영)과 같게 맞춘다.
     services:
@@ -41,7 +78,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
 
-    # 실제 서버를 쓰는 테스트를 켠다. 테스트 작업의 입력이라 단계마다 다르면 coverage 단계가 테스트를 다시 돌린다.
+    # 실제 서버를 쓰는 테스트를 켠다. 변수를 바꾸면 ci.yml과 coverage.yml을 함께 바꾼다.
     # S3·외부 API가 필요한 테스트는 켜지 않는다(.github/scripts/check-skipped-tests.sh의 허용 목록).
     env:
       COMMON_IT_JDBC_URL: jdbc:postgresql://localhost:5432/postgres
@@ -59,29 +96,53 @@ jobs:
           distribution: temurin
           java-version: 25
 
-      # main에서만 캐시를 쓰고 PR은 읽기만 한다(기본값).
+      # 캐시는 읽기만 한다. 쓰는 곳은 의존성을 모두 받는 coverage.yml 하나다.
       # cache-provider: basic 은 오픈소스 캐싱이다. 기본값(enhanced)은 private 저장소에서 무료 미리보기라 나중에 제한될 수 있다.
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
+          cache-read-only: true
 
-      # lint(forbiddenapis·ktlint)와 모든 모듈 테스트. Testcontainers 테스트는 러너의 Docker를 쓴다.
-      - name: check
-        run: ./gradlew check :modules:app:bootJar --console=plain
+      # Testcontainers 테스트는 러너의 Docker를 쓴다.
+      - name: test
+        run: ./gradlew ${{ matrix.tasks }} --continue --console=plain
 
-      # 환경변수 이름이 바뀌거나 서버가 빠져 테스트가 조용히 건너뛰어지면 실패시킨다.
-      - name: skipped tests
-        run: bash .github/scripts/check-skipped-tests.sh
-
-      - name: coverage
-        run: ./gradlew :koverLog :koverXmlReport --console=plain
+      - name: test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-${{ matrix.group }}
+          path: modules/*/build/test-results/test/TEST-*.xml
+          retention-days: 7
 
       - name: test reports
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: test-reports
-          path: |
-            modules/*/build/reports/tests
-            modules/*/build/test-results
+          name: test-reports-${{ matrix.group }}
+          path: modules/*/build/reports/tests
           retention-days: 7
+
+  check:
+    needs: [lint, test]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: lint와 테스트 결과
+        run: |
+          echo "lint: ${{ needs.lint.result }}, test: ${{ needs.test.result }}"
+          [ "${{ needs.lint.result }}" = success ] && [ "${{ needs.test.result }}" = success ]
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: test-results-*
+          path: modules
+          merge-multiple: true
+
+      # 환경변수 이름이 바뀌거나 서버나 묶음이 빠져 테스트가 조용히 건너뛰어지면 실패시킨다.
+      - name: skipped tests
+        run: bash .github/scripts/check-skipped-tests.sh

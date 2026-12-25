@@ -38,10 +38,10 @@ docker stop bus-it-pg bus-it-valkey
 
 1. DB는 `PostgresTestDatabase.create(접두사, 이름, changelog)`(`common`의 testFixtures)로 만든다. 스프링 컨텍스트가 필요한 `app` 테스트는 `PostgresContextInitializer`를 쓴다. 고정된 이름의 DB나 환경변수가 가리키는 DB를 직접 쓰지 않는다. 모듈 테스트가 동시에 돈다.
 2. 파일 이름을 `*IT.kt`로 끝낸다. `check-skipped-tests.sh`가 이 이름으로 찾아, CI에서 한 건도 돌지 않았으면 실패시킨다.
-3. 새 접두사를 쓰면 루트 `build.gradle.kts`의 `serverTestEnvironment`(테스트 작업의 입력)와 `ci.yml`의 `env`에 더한다. 입력에 없으면 변수만 바꿔 다시 돌릴 때 `UP-TO-DATE`로 넘어간다.
+3. 새 접두사를 쓰면 루트 `build.gradle.kts`의 `serverTestEnvironment`(테스트 작업의 입력)와 `ci.yml`·`coverage.yml`의 `env`에 더한다. 입력에 없으면 변수만 바꿔 다시 돌릴 때 `UP-TO-DATE`로 넘어간다.
 
 ## 장치
 
-- **건너뜀 검사** — `.github/scripts/check-skipped-tests.sh`가 CI의 `check` 뒤에 돈다. 허용 목록(위 표에서 "끔"인 셋) 밖에서 건너뛴 테스트가 하나라도 있으면 실패한다. `*IT`가 아닌 테스트도 결과 파일에 건너뜀으로 남으면 잡는다.
+- **건너뜀 검사** — `.github/scripts/check-skipped-tests.sh`가 CI의 마지막 `check` 작업에서, 나눠 돌린 묶음의 결과를 모두 모아 돈다. 묶음이나 모듈이 빠져도 여기서 잡힌다. 허용 목록(위 표에서 "끔"인 셋) 밖에서 건너뛴 테스트가 하나라도 있으면 실패한다. `*IT`가 아닌 테스트도 결과 파일에 건너뜀으로 남으면 잡는다.
 - **빌드 캐시** — 서버를 쓰는 변수가 켜져 있으면 테스트 결과를 빌드 캐시에 넣거나 꺼내지 않는다. 그래서 CI는 매번 모든 모듈의 테스트를 다시 돌린다. 서버 버전이 작업의 입력이 아니기 때문이다. 이름에 `PASSWORD`·`SECRET`·`KEY`가 든 변수는 값 대신 설정 여부만 입력에 넣는다.
 - **changelog 전체 검증** — `app`의 `ChangelogSchemaPostgresIT`가 빈 DB에 루트 master를 적용하고 main의 모든 Exposed Table(클래스패스에서 찾는다)과 칸 이름·null 허용을 대조한다. Table 없이 changelog에만 두는 표는 그 테스트의 예외 목록에 이유와 함께 적는다.

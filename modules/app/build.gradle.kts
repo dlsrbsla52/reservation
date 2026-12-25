@@ -37,6 +37,8 @@ dependencies {
 // 스프링 컨텍스트를 여러 벌 띄워 둔다. 실제 DB 테스트까지 켜면 끝날 때 약 620MB가 남고 힙은 약 1GB까지 커진다(2026-12-25 측정)
 tasks.named<Test>("test") {
     maxHeapSize = "2g"
+    // CI는 app 테스트만 도는 서버에서 JVM 둘로 나눈다(ci.yml의 -PappTestForks). 로컬은 다른 모듈과 함께 돌아 나누면 더 느리다.
+    maxParallelForks = providers.gradleProperty("appTestForks").map(String::toInt).getOrElse(1)
 }
 
 // 통합 OpenAPI 명세. 앱을 openapi 프로필(H2, 127.0.0.1:8090)로 띄운 뒤 내려받는다.
