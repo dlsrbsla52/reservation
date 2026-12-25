@@ -1,7 +1,5 @@
 package com.media.bus.app.security
 
-import com.media.bus.app.support.GradePriceStandIn
-import com.media.bus.app.support.GradePriceStandInConfig
 import com.media.bus.app.support.PartnerApiFixture
 import com.media.bus.app.support.PartnerApiTestConfig
 import com.media.bus.app.support.PartnerBookingAdminFixture
@@ -17,9 +15,9 @@ import org.springframework.context.ApplicationContext
 import org.springframework.context.annotation.Import
 import java.util.*
 
-/** 요청 단가가 자동 단가(확정)나 지금 줄의 단가(확정 정보 수정)와 금액이 같으면 출처를 MANUAL로 바꾸지 않는지 실제 요청과 DB(H2)로 확인한다. 정류장 예외 단가는 DB에 소수 둘째 자리로 저장되고 요청은 정수다. 등급별 단가는 GradePriceStandIn이 준다 */
+/** 요청 단가가 자동 단가(확정)나 지금 줄의 단가(확정 정보 수정)와 금액이 같으면 출처를 MANUAL로 바꾸지 않는지 실제 요청과 DB(H2)로 확인한다. 정류장 예외 단가와 등급별 단가는 DB에 소수 둘째 자리로 저장되고 요청은 정수다 */
 @BusAppContextTest
-@Import(PartnerApiTestConfig::class, GradePriceStandInConfig::class)
+@Import(PartnerApiTestConfig::class)
 @DisplayName("부킹 관리 요청 단가의 출처")
 class AdminPartnerBookingPriceSourceSpecTest {
 
@@ -29,21 +27,15 @@ class AdminPartnerBookingPriceSourceSpecTest {
     @Autowired
     private lateinit var context: ApplicationContext
 
-    @Autowired
-    private lateinit var gradePrices: GradePriceStandIn
-
     private val fx by lazy { PartnerBookingAdminFixture(api, context) }
     private val master by lazy { api.admin() }
 
     @BeforeEach
-    fun setUp() {
-        fx.prepare()
-        gradePrices.clear()
-    }
+    fun setUp() = fx.prepare()
 
     @Test
     fun `확정과 미리 확인은 요청 단가가 자동 단가와 같으면 자동 단가의 출처이고 1원이라도 다르면 MANUAL이다`() {
-        gradePrices.put("SA", fx.today().minusDays(30), GRADE_PRICE)
+        fx.putGradePrice("SA", fx.today().minusDays(30), GRADE_PRICE)
         val agency = fx.agency()
         val stops = listOf(fx.stop(), fx.stop(), fx.stop(), fx.stop(price = null), fx.stop(price = null), fx.stop(price = null))
         val ids = fx.book(agency.id, fx.partner(agency.id).id, *stops.toTypedArray())
@@ -71,7 +63,7 @@ class AdminPartnerBookingPriceSourceSpecTest {
 
     @Test
     fun `확정 정보 수정은 요청 단가가 지금 줄의 단가와 같으면 지금 줄의 출처를 그대로 두고 다르면 MANUAL이다`() {
-        gradePrices.put("SA", fx.today().minusDays(30), GRADE_PRICE)
+        fx.putGradePrice("SA", fx.today().minusDays(30), GRADE_PRICE)
         val agency = fx.agency()
         val stops = listOf(fx.stop(), fx.stop(), fx.stop(price = null), fx.stop(price = null), fx.stop(), fx.stop())
         val ids = fx.book(agency.id, fx.partner(agency.id).id, *stops.toTypedArray())
@@ -82,8 +74,8 @@ class AdminPartnerBookingPriceSourceSpecTest {
         val previous = fx.itemRows(fx.confirmedGroup(fx.confirm(master.headers, ids, items = manualItems)))
         fx.setStopPrice(stops[0], 999_000L)
         fx.setStopPrice(stops[1], STOP_PRICE + 1)
-        gradePrices.clear()
-        gradePrices.put("SA", fx.today().minusDays(30), GRADE_PRICE + 1)
+        fx.clearGradePrices()
+        fx.putGradePrice("SA", fx.today().minusDays(30), GRADE_PRICE + 1)
         val start = fx.periodStart().plusDays(5)
         val requested = mapOf(
             stopSame to STOP_PRICE,

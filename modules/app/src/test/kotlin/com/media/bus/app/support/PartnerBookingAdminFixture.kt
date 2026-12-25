@@ -215,12 +215,13 @@ class PartnerBookingAdminFixture(
     private val nextStop = AtomicInteger()
     private val stopsByBooking = ConcurrentHashMap<UUID, AdminBookingStop>()
 
-    /** 테이블을 만들고 등급표와 판매 구역과 부킹 설정을 비운다. 적용 중인 등급표, 지역 배정, 설정은 DB에 하나씩만 있어야 해서 테스트마다 비운다 */
+    /** 테이블을 만들고 등급표와 등급별 단가와 판매 구역과 부킹 설정을 비운다. 적용 중인 등급표, 지역 배정, 설정은 DB에 하나씩만 있어야 해서 테스트마다 비운다 */
     fun prepare() {
         api.prepareTables()
         api.inTransaction {
             seedTestRegions()
             clearGradeTables()
+            deleteGradePrices()
             SalesZoneDistrictTable.deleteAll()
             SalesZoneTable.deleteAll()
             PartnerBookingSettingTable.deleteAll()
@@ -293,6 +294,16 @@ class PartnerBookingAdminFixture(
     fun changeGrade(stop: AdminBookingStop, grade: String) = api.inTransaction {
         StopGradeTable.update({ StopGradeTable.standardStopId eq stop.stop.stopId }) { it[StopGradeTable.grade] = grade }
     }
+
+    /** 등급별 단가 한 줄을 적용 시작일과 함께 더한다. 같은 등급과 시작일은 한 줄만 넣을 수 있다 */
+    fun putGradePrice(
+        grade: String,
+        effectiveFrom: LocalDate,
+        monthlyPrice: Long,
+    ) = api.inTransaction { saveGradePrice(grade, effectiveFrom, monthlyPrice) }
+
+    /** 등급별 단가를 모두 지운다 */
+    fun clearGradePrices() = api.inTransaction { deleteGradePrices() }
 
     /** 정류장 예외 단가를 바꾼다. null이면 지운다 */
     fun setStopPrice(stop: AdminBookingStop, price: Long?) = api.inTransaction {

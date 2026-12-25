@@ -71,7 +71,7 @@ content.inquiry: rate-limit(5), rate-window(10m), retention(90d, 최소 1d), pur
 | `ContentStorageTest` | presigned URL 서명 헤더(`content-type`·`content-length`), 커밋 후에만 삭제·롤백이면 삭제 안 함 |
 | `ContentStorageErrorTest` | 가짜 S3 서버로 404·403·500·연결 실패·`DeleteObjects` 오류 응답 |
 | `ContentStoragePropertiesTest` | 키를 비우면 기본 자격 증명 체인(로컬처럼 끄면 설정 없음), 공개 주소·한쪽 키만 있으면 설정 없음, region 기본값 |
-| `InquiryPurgeSchedulerTest` | 보관 기간 기준 시각, 예외 격리 |
+| `InquiryPurgeSchedulerTest`·`InquiryPurgeSchedulerWiringTest` | 보관 기간 기준 시각, 예외 격리, 켰을 때 기본 cron으로 등록되고 끄면 등록되지 않음 |
 | `InquiryRateLimiterTest`·`InquiryRateLimitSettingSpecTest` | IP 해시 키, 429, Redis 장애 변환, 0·1초 미만 설정이면 기동 실패 |
 | `ImageKeyOwnershipSpecTest` | 유니크 위반 → `W0019`, 원본·썸네일 교차 사용, `legacyIdx` 재조회 조건, 겹친 수정 `W0021`·404 |
 | `ContentImageVerificationSpecTest` | 형식 검사가 HEAD보다 먼저, 발급한 모든 형식의 키 통과 |

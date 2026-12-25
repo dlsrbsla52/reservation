@@ -1,5 +1,7 @@
 package com.media.bus.app.security
 
+import com.media.bus.app.support.BulkheadProbe
+import com.media.bus.app.support.awaitState
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.app.web.logIn
 import com.media.bus.content.dto.NoticeCommand
@@ -10,6 +12,7 @@ import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.reservation.reservation.entity.ReservationTable
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.github.resilience4j.bulkhead.annotation.Bulkhead
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.jdbc.SchemaUtils
@@ -50,6 +53,9 @@ class PublicContentLoadTest {
     @Qualifier("requestMappingHandlerMapping")
     private lateinit var handlerMapping: RequestMappingHandlerMapping
 
+    @Autowired
+    private lateinit var bulkheadRegistry: BulkheadRegistry
+
     @Value("\${local.server.port}")
     private var port: Int = 0
 
@@ -71,9 +77,11 @@ class PublicContentLoadTest {
             MemberPrincipal(UUID.randomUUID(), MemberType.MEMBER, true, emptySet(), LoginSite.USER),
         )
 
+        val reads = BulkheadProbe(bulkheadRegistry, "publicContent")
+
         val (notices, reservation) = whileNoticeLocked {
             val notices = List(30) { get("/api/v1/content/notice/detail?id=$noticeId") }
-            Thread.sleep(400)
+            awaitState("공지 조회가 자리를 다 채우고 나머지는 밀려난 상태", reads) { reads.decided == notices.size && reads.full }
             notices to get("/api/v1/reservation/me", session).join()
         }
 

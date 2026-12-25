@@ -85,6 +85,7 @@ class ExceptionAdvisorLoggingTest {
         val entries = capture {
             mockMvc.perform(get("/probe/search").param("page", "dummy-phone"))
                 .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.code").value("00260"))
                 .andExpect(jsonPath("$.errors[0].message").value("허용되지 않는 값입니다: dummy-phone"))
         }
 
