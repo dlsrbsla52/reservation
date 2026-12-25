@@ -9,6 +9,7 @@ import com.media.bus.reservation.contract.result.ContractResult
 import com.media.bus.reservation.slot.BookingLockKey
 import com.media.bus.reservation.slot.BookingLockPreparer
 import com.media.bus.reservation.slot.StopSlot
+import io.github.resilience4j.bulkhead.BulkheadFullException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.LocalDate
@@ -41,6 +42,14 @@ class ExistingSaleImportFacade(
 
         try {
             rows.forEach { row -> results += if (row.endDate.isBefore(today)) ended(row) else importOne(row, today) }
+        } catch (e: BulkheadFullException) {
+            log.warn(
+                "[ExistingSaleImportFacade] 동시 요청 한도 초과로 기존 판매분 넣기를 멈춤: rowCount={}, done={}, stopId={}, reason={}",
+                rows.size,
+                results.size,
+                rows[results.size].stopId,
+                e.message,
+            )
         } catch (e: Exception) {
             log.error(
                 "[ExistingSaleImportFacade] 기존 판매분 넣기를 멈춤: rowCount={}, done={}, stopId={}",

@@ -55,7 +55,16 @@ class PartnerBookingCreator(
         }
 
         return when (val lookup = stopResolutionService.lookUpForSale(command.stopIds)) {
-            is StopsForSale.Failed -> PartnerBookingBatch(bookingGroupId, command.stopIds.map { failure(it, lookup.result) })
+            is StopsForSale.Failed -> {
+                log.warn(
+                    "[PartnerBookingCreator] 정류장 조회 실패로 신청 묶음 실패: agencyId={}, stopIds={}, code={}",
+                    command.agencyId,
+                    command.stopIds,
+                    lookup.result.code,
+                )
+
+                PartnerBookingBatch(bookingGroupId, command.stopIds.map { failure(it, lookup.result) })
+            }
 
             is StopsForSale.Found -> PartnerBookingBatch(
                 bookingGroupId,
