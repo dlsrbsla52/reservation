@@ -31,11 +31,15 @@ class AdminContentFacade(
 
     fun getNotice(id: UUID): AdminNotice = contentAdminPort.getNotice(id)
 
+    /** 공지를 등록한다. 이미 있던 글을 돌려받으면 바뀐 것이 없으므로 감사 로그를 남기지 않는다 */
     fun createNotice(adminId: UUID, request: AdminNoticeRequest): AdminNotice {
-        val created = contentAdminPort.createNotice(request)
-        auditLogService.adminAction(adminId, AuditAction.NOTICE_CREATE, AuditTargetType.NOTICE, created.id)
+        val registered = contentAdminPort.createNotice(request)
 
-        return created
+        if (registered.created) {
+            auditLogService.adminAction(adminId, AuditAction.NOTICE_CREATE, AuditTargetType.NOTICE, registered.item.id)
+        }
+
+        return registered.item
     }
 
     fun updateNotice(
@@ -94,11 +98,15 @@ class AdminContentFacade(
 
     fun getPortfolio(id: UUID): AdminPortfolio = contentAdminPort.getPortfolio(id)
 
+    /** 포트폴리오를 등록한다. 이미 있던 항목을 돌려받으면 바뀐 것이 없으므로 감사 로그를 남기지 않는다 */
     fun createPortfolio(adminId: UUID, request: AdminPortfolioRequest): AdminPortfolio {
-        val created = contentAdminPort.createPortfolio(request)
-        auditLogService.adminAction(adminId, AuditAction.PORTFOLIO_CREATE, AuditTargetType.PORTFOLIO, created.id)
+        val registered = contentAdminPort.createPortfolio(request)
 
-        return created
+        if (registered.created) {
+            auditLogService.adminAction(adminId, AuditAction.PORTFOLIO_CREATE, AuditTargetType.PORTFOLIO, registered.item.id)
+        }
+
+        return registered.item
     }
 
     fun updatePortfolio(

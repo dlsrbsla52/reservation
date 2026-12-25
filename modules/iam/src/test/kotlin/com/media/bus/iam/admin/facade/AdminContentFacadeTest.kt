@@ -12,6 +12,7 @@ import com.media.bus.iam.port.dto.content.AdminNotice
 import com.media.bus.iam.port.dto.content.AdminNoticeRequest
 import com.media.bus.iam.port.dto.content.AdminPortfolio
 import com.media.bus.iam.port.dto.content.AdminPortfolioRequest
+import com.media.bus.iam.port.dto.content.AdminRegistered
 import io.mockk.confirmVerified
 import io.mockk.every
 import io.mockk.justRun
@@ -39,7 +40,7 @@ class AdminContentFacadeTest {
     @Test
     fun `공지 등록과 수정과 삭제는 저장이 끝난 뒤 공지 ID만 남긴다`() {
         val notice = mockk<AdminNotice> { every { id } returns itemId }
-        every { port.createNotice(noticeRequest) } returns notice
+        every { port.createNotice(noticeRequest) } returns AdminRegistered(notice, created = true)
         every { port.updateNotice(itemId, noticeRequest) } returns notice
         justRun { port.deleteNotice(itemId) }
 
@@ -89,7 +90,7 @@ class AdminContentFacadeTest {
     fun `포트폴리오 등록과 수정과 삭제는 항목 ID만 남기고 순서 변경은 대상 없이 건수를 남긴다`() {
         val portfolio = mockk<AdminPortfolio> { every { id } returns itemId }
         val ids = listOf(itemId, UUID.randomUUID(), UUID.randomUUID())
-        every { port.createPortfolio(portfolioRequest) } returns portfolio
+        every { port.createPortfolio(portfolioRequest) } returns AdminRegistered(portfolio, created = true)
         every { port.updatePortfolio(itemId, portfolioRequest) } returns portfolio
         justRun { port.deletePortfolio(itemId) }
         justRun { port.reorderPortfolios(ids) }

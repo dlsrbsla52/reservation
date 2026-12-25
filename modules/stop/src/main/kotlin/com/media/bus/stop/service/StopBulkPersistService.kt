@@ -59,8 +59,8 @@ class StopBulkPersistService(
         log.warn(
             "정류장 번호(ARS) 형식이 아니어서 정류장 번호를 비우고 등록합니다 — stopsNo={}, nodeId={}, stopName={}",
             row.stop.stopId,
-            row.droppedNodeId,
-            row.stop.stopName,
+            toLogLine(row.droppedNodeId),
+            toLogLine(row.stop.stopName),
         )
     }
 

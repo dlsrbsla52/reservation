@@ -138,7 +138,15 @@ class PartnerBookingFacade(
     ): ValueChange {
         if (reason != null && reason.length > MAX_REASON_LENGTH) throw BusinessException(CommonResult.VALIDATION_FAIL)
 
-        return partnerBookingService.approve(adminId, bookingId, reason, settingService.findDefaultHoldDays())
+        val holdDays = settingService.findDefaultHoldDays()
+        prepareRevivalLock(bookingId)
+
+        return partnerBookingService.approve(adminId, bookingId, reason, holdDays)
+    }
+
+    /** 만료된 선점이면 서비스가 잠글 거래처 잠금 행을 본 트랜잭션 전에 만들어 둔다. 옛 부킹에는 이 행이 없다 */
+    private fun prepareRevivalLock(bookingId: UUID) {
+        partnerBookingService.findAgencyOfExpiredHold(bookingId)?.let { bookingLockPreparer.prepare(BookingLockKey.agency(it)) }
     }
 
     /** 저장하지 않고 확정과 같은 확인을 한다. 잠그지 않는다. 요청 전체가 어긋나면 예외(400·R0021·R0018·R0019)이고 건별 실패는 Rejected다 */
@@ -275,7 +283,11 @@ class PartnerBookingFacade(
         adminId: UUID,
         bookingId: UUID,
         holdExpiresAt: OffsetDateTime?,
-    ): ValueChange = partnerBookingService.changeHold(adminId, bookingId, holdExpiresAt)
+    ): ValueChange {
+        prepareRevivalLock(bookingId)
+
+        return partnerBookingService.changeHold(adminId, bookingId, holdExpiresAt)
+    }
 
     /** 설정 행이 없으면 기본 유지 기간 없음(만료 없음)으로 돌려준다 */
     fun findSetting(): PartnerBookingSettingView = settingService.find()

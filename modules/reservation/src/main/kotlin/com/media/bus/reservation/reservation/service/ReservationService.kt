@@ -24,10 +24,10 @@ import com.media.bus.reservation.reservation.repository.ReservationRepository
 import com.media.bus.reservation.reservation.result.ReservationResult
 import com.media.bus.reservation.slot.BookingLockKey
 import com.media.bus.reservation.slot.BookingLockRepository
+import com.media.bus.reservation.slot.HoldRevivalLimit
 import com.media.bus.reservation.slot.SlotRef
 import com.media.bus.reservation.slot.StopSlot
 import com.media.bus.reservation.support.ValueChange
-import com.media.bus.reservation.support.startOfDayKst
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -66,7 +66,7 @@ class ReservationService(
 
         bookingLockRepository.lock(BookingLockKey.slot(stopInfo.id, slotNo))
 
-        if (contractService.isSlotOccupiedAt(stopInfo.id, slotNo, request.desiredContractStartDate.startOfDayKst())) {
+        if (contractService.isSlotOccupiedOn(stopInfo.id, slotNo, request.desiredContractStartDate)) {
             throw BusinessException(ReservationResult.STOP_UNDER_CONTRACT)
         }
 
@@ -178,21 +178,25 @@ class ReservationService(
         )
     }
 
-    /** 예약 상태 변경 및 상담 이력(메모) 기록. 만료는 정리 작업이, 완료는 계약 전환([completeToContract])이 맡으므로 R0006으로 거절한다 */
+    /** 예약 상태 변경 및 상담 이력(메모) 기록. 만료는 정리 작업이, 완료는 계약 전환([completeToContract])이 맡으므로 R0006으로 거절한다. 만료된 선점을 계속 잡는 상태로 바꾸면 회원 한도를 다시 본다 */
     @Transactional
     fun updateReservationStatus(
         reservationId: UUID,
         targetStatus: ReservationStatus,
         note: String?,
     ): ReservationChange {
+        val lockedMemberId = if (targetStatus.holdsSlot) lockMemberOfExpiredHold(reservationId) else null
         val reservation = findMemberReservationForUpdate(reservationId)
+        val now = seoulNow()
         val fromStatus = reservation.status
 
         if (targetStatus in NOT_CHANGED_BY_ADMIN || !fromStatus.canTransitionTo(targetStatus)) {
             throw BusinessException(ReservationResult.RESERVATION_INVALID_STATE_TRANSITION)
         }
 
-        transition(reservation, targetStatus, note, seoulNow())
+        if (targetStatus.holdsSlot) checkRevivalLimit(reservation, now, lockedMemberId)
+
+        transition(reservation, targetStatus, note, now)
         log.info(
             "[ReservationService] 예약 상태 변경 완료: reservationId={}, fromStatus={}, toStatus={}",
             reservationId,
@@ -260,20 +264,26 @@ class ReservationService(
         )
     }
 
-    /** 선점 만료 일시를 바꾼다(관리자 연장). */
+    /** 회원 예약이 만료 시각이 지난 선점이면 그 회원. 아니면 null이다. 되살리기 전에 회원 잠금 행을 준비할 때 쓴다 */
+    @Transactional(readOnly = true)
+    fun findMemberOfExpiredHold(reservationId: UUID): UUID? = reservationRepository.findMemberOfExpiredHold(reservationId, seoulNow())
+
+    /** 선점 만료 일시를 바꾼다(관리자 연장). 이미 만료된 선점이면 회원 한도를 다시 본다 */
     @Transactional
     fun extendHold(reservationId: UUID, holdExpiresAt: OffsetDateTime): ValueChange {
-        val now = seoulNow()
-
-        if (!holdExpiresAt.isAfter(now)) {
+        if (!holdExpiresAt.isAfter(seoulNow())) {
             throw BusinessException(ReservationResult.RESERVATION_HOLD_INVALID_EXPIRY)
         }
 
+        val lockedMemberId = lockMemberOfExpiredHold(reservationId)
         val reservation = findMemberReservationForUpdate(reservationId)
+        val now = seoulNow()
 
         if (!reservation.status.holdsSlot) {
             throw BusinessException(ReservationResult.RESERVATION_HOLD_NOT_EXTENDABLE)
         }
+
+        checkRevivalLimit(reservation, now, lockedMemberId)
 
         val previousExpiresAt = reservation.holdExpiresAt
         reservation.extendHold(holdExpiresAt, now)
@@ -323,6 +333,22 @@ class ReservationService(
     private fun findMemberReservationForUpdate(reservationId: UUID): ReservationEntity =
         reservationRepository.findByIdForUpdate(reservationId)?.takeIf { it.channel == BookingChannel.MEMBER }
             ?: throw BusinessException(ReservationResult.RESERVATION_NOT_FOUND)
+
+    /** 만료된 선점이면 예약 행보다 먼저 회원을 기다리지 않고 잠근다. 잠근 회원을 돌려주고, 만료되지 않았거나 잠그지 못했으면 null이다 */
+    private fun lockMemberOfExpiredHold(reservationId: UUID): UUID? =
+        reservationRepository.findMemberOfExpiredHold(reservationId, seoulNow())?.takeIf(reservationRepository::tryLockMember)
+
+    private fun checkRevivalLimit(
+        reservation: ReservationEntity,
+        now: OffsetDateTime,
+        lockedMemberId: UUID?,
+    ) = HoldRevivalLimit.check(
+        reservation,
+        now,
+        lockedMemberId,
+        holdProperties.maxActivePerMember,
+        reservationRepository::countHoldingByMember,
+    )
 
     /** 상태와 이력을 함께 바꾼다. */
     private fun transition(

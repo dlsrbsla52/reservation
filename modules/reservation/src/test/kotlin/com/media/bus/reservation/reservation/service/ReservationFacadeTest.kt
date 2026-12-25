@@ -245,6 +245,7 @@ class ReservationFacadeTest {
     fun `상담 시작은 점유 캐시 유지`() {
         val reservationId = UUID.randomUUID()
         val change = ReservationChange(ValueChange(mapOf("status" to "PENDING"), mapOf("status" to "CONSULTING")), released = null)
+        every { reservationService.findMemberOfExpiredHold(reservationId) } returns null
         every { reservationService.updateReservationStatus(reservationId, ReservationStatus.CONSULTING, null) } returns change
 
         val values = reservationFacade.updateReservationStatus(reservationId, ReservationStatus.CONSULTING, null)

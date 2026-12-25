@@ -29,7 +29,7 @@ class ContentStorageExpirySpecTest {
 
     @Test
     fun `이미지 업로드 URL에는 If-None-Match를 넣지 않는다`() {
-        val upload = ContentStorage(properties).presignUpload("portfolio/a.webp", "image/webp", 1234)
+        val upload = contentStorage(properties).presignUpload("portfolio/a.webp", "image/webp", 1234)
 
         assertThat(query(upload.url).getValue("X-Amz-SignedHeaders").split(';'))
             .contains("content-length", "content-type", "host")
@@ -60,7 +60,7 @@ class ContentStorageExpirySpecTest {
 
     /** 서명한 유효 시간과 응답의 만료 시각이 모두 기대한 초와 같은지 본다 */
     private fun assertExpires(configured: Duration, expectedSeconds: Long) {
-        val upload = ContentStorage(properties.copy(uploadExpiry = configured)).presignUpload("portfolio/a.webp", "image/webp", 1234)
+        val upload = contentStorage(properties.copy(uploadExpiry = configured)).presignUpload("portfolio/a.webp", "image/webp", 1234)
         val query = query(upload.url)
         val signedAt = LocalDateTime.parse(query.getValue("X-Amz-Date"), SIGNED_AT_FORMAT).toInstant(ZoneOffset.UTC)
         val expiresAt: Instant = upload.expiresAt.toInstant().truncatedTo(ChronoUnit.SECONDS)

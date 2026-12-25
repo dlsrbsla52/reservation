@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import java.time.OffsetDateTime
 
-/** 점유 계약을 찾는 다섯 조회의 상태와 경계. 기간은 시작을 포함하고 끝을 포함하지 않는다 */
+/** 점유 계약을 찾는 네 조회의 상태와 경계. 기간은 시작을 포함하고 끝을 포함하지 않는다 */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @DisplayName("점유 계약 조회")
 class ContractOccupancyQueryTest {
@@ -74,7 +74,7 @@ class ContractOccupancyQueryTest {
         val onOtherSlot = env.tx {
             listOf(
                 repository.existsOccupyingOverlap(stop.id, otherSlot, start, end),
-                repository.existsOccupyingAt(stop.id, otherSlot, start),
+                repository.existsOccupyingOverlap(stop.id, otherSlot, start, start.plusSeconds(1)),
                 repository.findStopIdsOccupiedAfter(listOf(stop.id), otherSlot, start).isNotEmpty(),
                 repository.findStopIdsOccupiedDuring(listOf(stop.id), otherSlot, start, end).isNotEmpty(),
             )
@@ -99,7 +99,7 @@ class ContractOccupancyQueryTest {
     }
 
     private fun occupiedAt(stop: StopInfo, at: OffsetDateTime): Boolean =
-        env.tx { repository.existsOccupyingAt(stop.id, StopSlot.DEFAULT_NO, at) }
+        env.tx { repository.existsOccupyingOverlap(stop.id, StopSlot.DEFAULT_NO, at, at.plusSeconds(1)) }
 
     private fun occupiedAfter(stop: StopInfo, after: OffsetDateTime): Boolean =
         env.tx { repository.findStopIdsOccupiedAfter(listOf(stop.id), StopSlot.DEFAULT_NO, after) == setOf(stop.id) }

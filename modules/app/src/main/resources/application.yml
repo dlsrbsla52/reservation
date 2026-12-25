@@ -119,7 +119,7 @@ content:
     api-call-timeout: 5s # 저장소 호출 1건(재시도 포함) 상한
     api-call-attempt-timeout: 2s # 저장소 호출 1회 시도 상한
   inquiry:
-    rate-limit: 5 # IP당 허용 횟수
+    rate-limit: 5 # IP당 허용 횟수. 1 이상이어야 한다. 0이면 앱이 기동하지 않는다(iam.rate-limit과 달리 "제한 없음"이 아니다)
     rate-window: 10m
     retention: 90d # 처리 완료(DONE) 후 이 기간이 지난 문의는 매일 새벽 3시 30분(KST)에 삭제한다
     purge-enabled: true

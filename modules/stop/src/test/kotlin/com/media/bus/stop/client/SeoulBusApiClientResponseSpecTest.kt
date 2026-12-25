@@ -58,7 +58,7 @@ class SeoulBusApiClientResponseSpecTest {
 
     @Test
     fun `서버가 연결만 받고 응답하지 않으면 제한 시간 뒤 S0011 로 끝난다`() {
-        val client = clientFor { released.await() }
+        val client = clientFor(SHORT_READ_TIMEOUT) { released.await() }
 
         assertFailsInTime(StopResult.SEOUL_API_ERROR) { client.fetchTotalCount() }
         assertFailsInTime(StopResult.SEOUL_API_ERROR) { client.fetchStops(1, 3) }
@@ -66,7 +66,7 @@ class SeoulBusApiClientResponseSpecTest {
 
     @Test
     fun `서버가 본문 일부만 보내고 멈추면 제한 시간 뒤 S0011 로 끝난다`() {
-        val client = clientFor { exchange ->
+        val client = clientFor(SHORT_READ_TIMEOUT) { exchange ->
             val body = bodyOf(totalCount = 1, rows = listOf(rowJson("900000001", "가나 정류장"))).toByteArray()
             exchange.responseHeaders.add("Content-Type", JSON)
             exchange.sendResponseHeaders(200, body.size.toLong())
@@ -115,7 +115,7 @@ class SeoulBusApiClientResponseSpecTest {
     }
 
     /** 모든 요청에 handler로 답하는 가짜 서버를 띄우고 그 서버에 붙은 클라이언트를 만든다 */
-    private fun clientFor(handler: (HttpExchange) -> Unit): SeoulBusApiClient {
+    private fun clientFor(readTimeout: Duration = AMPLE_READ_TIMEOUT, handler: (HttpExchange) -> Unit): SeoulBusApiClient {
         server.executor = executor
         server.createContext("/") { exchange -> handler(exchange) }
         server.start()
@@ -125,7 +125,7 @@ class SeoulBusApiClientResponseSpecTest {
                 key = DUMMY_KEY,
                 baseUrl = "http://$LOOPBACK:${server.address.port}",
                 connectTimeout = Duration.ofSeconds(2),
-                readTimeout = READ_TIMEOUT,
+                readTimeout = readTimeout,
             ),
         )
     }
@@ -160,7 +160,8 @@ class SeoulBusApiClientResponseSpecTest {
         const val LOOPBACK = "127.0.0.1"
         const val DUMMY_KEY = "dummy-seoul-api-key"
         const val JSON = "application/json;charset=UTF-8"
-        val READ_TIMEOUT: Duration = Duration.ofMillis(500)
+        val AMPLE_READ_TIMEOUT: Duration = Duration.ofSeconds(10)
+        val SHORT_READ_TIMEOUT: Duration = Duration.ofMillis(500)
         val TEST_LIMIT: Duration = Duration.ofSeconds(10)
     }
 }

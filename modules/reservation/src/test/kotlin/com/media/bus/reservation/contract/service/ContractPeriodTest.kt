@@ -31,12 +31,12 @@ class ContractPeriodTest {
 
     @Test
     fun `총액을 비우면 한국 날짜로 센 개월 수에 단가를 곱한다`() {
-        val start = OffsetDateTime.parse("2027-03-31T15:00:00Z")
-        val end = OffsetDateTime.parse("2028-04-01T00:00:00+09:00")
+        val start = OffsetDateTime.parse("2027-02-28T15:00:00Z")
+        val end = OffsetDateTime.parse("2027-04-01T00:00:00+09:00")
 
         val contract = env.contracts.createContract(contractRequestOf(pricedStop(), start, end, totalAmount = null))
 
-        assertThat(env.contracts.getContractDetail(contract.id).totalAmount).isEqualByComparingTo(BigDecimal("1200000"))
+        assertThat(env.contracts.getContractDetail(contract.id).totalAmount).isEqualByComparingTo(BigDecimal("100000"))
     }
 
     @Test

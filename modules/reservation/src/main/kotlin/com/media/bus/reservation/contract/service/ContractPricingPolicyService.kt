@@ -18,6 +18,7 @@ import com.media.bus.reservation.contract.repository.ContractPricingPolicyReposi
 import com.media.bus.reservation.contract.result.ContractResult
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
 import java.util.*
@@ -39,8 +40,8 @@ class ContractPricingPolicyService(
         return EffectivePricingRule(policy.id.value, policy.effectiveFrom, rulesOf(listOf(policy)).getValue(policy.id.value))
     }
 
-    /** 모든 판을 적용 시작일이 늦은 순으로 오늘 기준 상태와 함께 조회한다. */
-    @Transactional(readOnly = true)
+    /** 모든 판을 적용 시작일이 늦은 순으로 오늘 기준 상태와 함께 조회한다. 읽는 도중 판이 지워져도 온전하도록 한 스냅숏으로 읽는다. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun findAll(today: LocalDate): List<ContractPricingPolicyView> {
         val policies = repository.findAll()
         val rules = rulesOf(policies)

@@ -48,8 +48,10 @@ class IamContentAdminAdapter(
 
     override fun getPortfolio(id: UUID): AdminPortfolio = callProvider { toAdminPortfolio(portfolioService.get(id)) }
 
-    override fun createPortfolio(request: AdminPortfolioRequest): AdminPortfolio =
-        callProvider { toAdminPortfolio(portfolioService.create(toPortfolioCommand(request))) }
+    override fun createPortfolio(request: AdminPortfolioRequest): AdminRegistered<AdminPortfolio> = callProvider {
+        val registered = portfolioService.register(toPortfolioCommand(request))
+        AdminRegistered(toAdminPortfolio(registered.item), registered.created)
+    }
 
     override fun updatePortfolio(id: UUID, request: AdminPortfolioRequest): AdminPortfolio =
         callProvider { toAdminPortfolio(portfolioService.update(id, toPortfolioCommand(request))) }
@@ -68,8 +70,10 @@ class IamContentAdminAdapter(
 
     override fun getNotice(id: UUID): AdminNotice = callProvider { toAdminNotice(noticeService.get(id)) }
 
-    override fun createNotice(request: AdminNoticeRequest): AdminNotice =
-        callProvider { toAdminNotice(noticeService.create(toNoticeCommand(request))) }
+    override fun createNotice(request: AdminNoticeRequest): AdminRegistered<AdminNotice> = callProvider {
+        val registered = noticeService.register(toNoticeCommand(request))
+        AdminRegistered(toAdminNotice(registered.item), registered.created)
+    }
 
     override fun updateNotice(id: UUID, request: AdminNoticeRequest): AdminNotice =
         callProvider { toAdminNotice(noticeService.update(id, toNoticeCommand(request))) }

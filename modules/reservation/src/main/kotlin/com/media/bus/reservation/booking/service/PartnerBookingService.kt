@@ -32,6 +32,7 @@ import com.media.bus.reservation.reservation.service.HoldExpiry
 import com.media.bus.reservation.reservation.service.ReservationChange
 import com.media.bus.reservation.slot.BookingLockKey
 import com.media.bus.reservation.slot.BookingLockRepository
+import com.media.bus.reservation.slot.HoldRevivalLimit
 import com.media.bus.reservation.slot.SlotRef
 import com.media.bus.reservation.support.ValueChange
 import com.media.bus.reservation.support.startOfDayKst
@@ -230,7 +231,11 @@ class PartnerBookingService(
         )
     }
 
-    /** 가부킹 신청 한 건을 승인한다. 신청 때의 만료는 버리고 [holdDays]로 다시 정한다(null이면 만료 없음). 계약은 보지 않는다 */
+    /** 파트너 부킹이 만료 시각이 지난 선점이면 그 거래처. 아니면 null이다. 되살리기 전에 거래처 잠금 행을 준비할 때 쓴다 */
+    @Transactional(readOnly = true)
+    fun findAgencyOfExpiredHold(bookingId: UUID): UUID? = partnerBookingRepository.findAgencyOfExpiredHold(bookingId, seoulNow())
+
+    /** 가부킹 신청 한 건을 승인한다. 신청 때의 만료는 버리고 [holdDays]로 다시 정한다(null이면 만료 없음). 이미 만료된 신청이면 거래처 한도를 다시 본다. 계약은 보지 않는다 */
     @Transactional
     fun approve(
         adminId: UUID,
@@ -238,8 +243,9 @@ class PartnerBookingService(
         reason: String?,
         holdDays: Int?,
     ): ValueChange {
-        val now = seoulNow()
+        val lockedAgencyId = lockAgencyOfExpiredHold(bookingId)
         val booking = lockBooking(bookingId)
+        val now = seoulNow()
         val before = statusValues(booking)
 
         PartnerBookingTransition.apply(
@@ -250,7 +256,7 @@ class PartnerBookingService(
             now,
             holdExpiresAt = holdDays?.let { now.plusDays(it.toLong()) },
             reason = reason,
-        )
+        ) { checkRevivalLimit(booking, now, lockedAgencyId) }
         log.info("[PartnerBookingService] 가부킹 승인: bookingId={}, adminId={}, holdExpiresAt={}", bookingId, adminId, booking.holdExpiresAt)
 
         return ValueChange(before, statusValues(booking))
@@ -305,21 +311,24 @@ class PartnerBookingService(
         return ReservationChange(ValueChange(before, statusValues(booking)), booking.slot)
     }
 
-    /** 가부킹 신청·완료의 만료 일시를 바꾼다. 상태는 그대로다. null이면 만료 없음, 지금보다 뒤가 아니면 R0011이다 */
+    /** 가부킹 신청·완료의 만료 일시를 바꾼다. 상태는 그대로다. null이면 만료 없음, 지금보다 뒤가 아니면 R0011이다. 이미 만료된 부킹이면 거래처 한도를 다시 본다 */
     @Transactional
     fun changeHold(
         adminId: UUID,
         bookingId: UUID,
         holdExpiresAt: OffsetDateTime?,
     ): ValueChange {
-        val now = seoulNow()
+        val lockedAgencyId = lockAgencyOfExpiredHold(bookingId)
         val booking = lockBooking(bookingId)
+        val now = seoulNow()
         val previous = booking.holdExpiresAt
 
         PartnerBookingTransition.apply(booking, BookingAction.HOLD_CHANGED, BookingActorType.ADMIN, adminId, now, holdExpiresAt) {
             if (holdExpiresAt != null && !holdExpiresAt.isAfter(now)) {
                 throw BusinessException(ReservationResult.RESERVATION_HOLD_INVALID_EXPIRY)
             }
+
+            checkRevivalLimit(booking, now, lockedAgencyId)
         }
 
         log.info("[PartnerBookingService] 부킹 기한 변경: bookingId={}, from={}, to={}", bookingId, previous, holdExpiresAt)
@@ -355,6 +364,23 @@ class PartnerBookingService(
 
     private fun lockBooking(bookingId: UUID): ReservationEntity =
         partnerBookingRepository.findByIdForUpdate(bookingId) ?: throw BusinessException(ReservationResult.BOOKING_NOT_FOUND)
+
+    /** 만료된 선점이면 부킹 행보다 먼저 거래처를 기다리지 않고 잠근다. 잠근 거래처를 돌려주고, 만료되지 않았거나 잠그지 못했으면 null이다 */
+    private fun lockAgencyOfExpiredHold(bookingId: UUID): UUID? =
+        partnerBookingRepository.findAgencyOfExpiredHold(bookingId, seoulNow())
+            ?.takeIf { bookingLockRepository.tryLock(BookingLockKey.agency(it)) }
+
+    private fun checkRevivalLimit(
+        booking: ReservationEntity,
+        now: OffsetDateTime,
+        lockedAgencyId: UUID?,
+    ) = HoldRevivalLimit.check(
+        booking,
+        now,
+        lockedAgencyId,
+        holdProperties.maxActivePerAgency,
+        partnerBookingRepository::countActiveByAgency,
+    )
 
     /** 계약 때문에 잡을 수 없는 정류장. 신청과 정류장 상태가 같이 쓴다. 개월 수가 있으면 [시작일 0시, 시작일.plusMonths(개월 수) 0시)(한국)와 겹치는 점유 계약, 없으면 시작일 0시보다 뒤에 끝나는 점유 계약 */
     private fun contractedStops(

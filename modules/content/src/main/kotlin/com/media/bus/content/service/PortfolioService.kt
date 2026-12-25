@@ -5,6 +5,7 @@ import com.media.bus.common.validation.InputValidator
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.content.dto.PortfolioCommand
 import com.media.bus.content.dto.PortfolioView
+import com.media.bus.content.dto.Registered
 import com.media.bus.content.entity.PortfolioEntity
 import com.media.bus.content.entity.enums.ImagePurpose
 import com.media.bus.content.entity.enums.PortfolioCategory
@@ -60,21 +61,23 @@ class PortfolioService(
     @Transactional(readOnly = true)
     fun get(id: UUID): PortfolioView = toView(find(id))
 
-    /** 목록 맨 앞에 등록한다. 같은 이관 식별자가 있으면 새로 만들지 않고 기존 항목을 돌려준다. */
-    fun create(command: PortfolioCommand): PortfolioView {
+    /** 목록 맨 앞에 등록한다. 같은 이관 식별자가 있으면 새로 만들지 않고 기존 항목을 `created = false`로 돌려준다. */
+    fun register(command: PortfolioCommand): Registered<PortfolioView> {
         InputValidator.validate(command)
-        command.legacyIdx?.let { idx -> portfolioWriter.findByLegacyIdx(idx)?.let { return it } }
+        command.legacyIdx?.let { idx -> portfolioWriter.findByLegacyIdx(idx)?.let { return Registered(it, created = false) } }
         val category = parseCategory(command.category)
         contentImageService.verifyUploaded(ImagePurpose.PORTFOLIO, setOf(command.imageKey, command.thumbnailKey))
 
         return try {
-            portfolioWriter.insert(command, category).also { log.info("[PortfolioService] 포트폴리오 등록: id={}", it.id) }
+            val portfolio = portfolioWriter.insert(command, category)
+            log.info("[PortfolioService] 포트폴리오 등록: id={}", portfolio.id)
+            Registered(portfolio, created = true)
         } catch (e: Exception) {
             if (!e.isDuplicate()) throw e
 
-            command.legacyIdx?.let { portfolioWriter.findByLegacyIdx(it) }
-                ?.also { log.info("[PortfolioService] 먼저 등록된 포트폴리오를 돌려줌: id={}", it.id) }
-                ?: throw e
+            val existing = command.legacyIdx?.let { portfolioWriter.findByLegacyIdx(it) } ?: throw e
+            log.info("[PortfolioService] 먼저 등록된 포트폴리오를 돌려줌: id={}", existing.id)
+            Registered(existing, created = false)
         }
     }
 

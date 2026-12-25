@@ -47,6 +47,19 @@ class PartnerBookingRepository {
     fun findByIdForUpdate(id: UUID): ReservationEntity? =
         ReservationEntity.find { (ReservationTable.id eq id) and isPartner() }.forUpdate().firstOrNull()
 
+    /** 파트너 부킹이 [now]에 만료 시각이 지난 선점이면 그 거래처. 아니거나 회원 예약이면 null이다. 잠그지 않고, 뒤의 잠금 조회와 섞이지 않게 엔티티로 읽지 않는다 */
+    @Transactional(readOnly = true)
+    fun findAgencyOfExpiredHold(id: UUID, now: OffsetDateTime): UUID? =
+        ReservationTable.select(ReservationTable.agencyId)
+            .where {
+                (ReservationTable.id eq id) and
+                    isPartner() and
+                    (ReservationTable.status inList ReservationStatus.HOLDING) and
+                    (ReservationTable.holdExpiresAt less now)
+            }
+            .firstOrNull()
+            ?.get(ReservationTable.agencyId)
+
     @Transactional(readOnly = true)
     fun findByIds(ids: Collection<UUID>): List<ReservationEntity> =
         if (ids.isEmpty()) emptyList() else ReservationEntity.find { (ReservationTable.id inList ids) and isPartner() }.toList()

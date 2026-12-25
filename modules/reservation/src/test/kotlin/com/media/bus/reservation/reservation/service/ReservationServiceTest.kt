@@ -105,7 +105,7 @@ class ReservationServiceTest {
     private fun stubCreatable(holding: Long = 0, occupied: Boolean = false) {
         every { reservationRepository.tryLockMember(memberId) } returns true
         every { reservationRepository.countHoldingByMember(memberId, any()) } returns holding
-        every { contractService.isSlotOccupiedAt(stop.id, StopSlot.DEFAULT_NO, any()) } returns occupied
+        every { contractService.isSlotOccupiedOn(stop.id, StopSlot.DEFAULT_NO, request.desiredContractStartDate) } returns occupied
     }
 
     private fun stubHolder(reservationId: UUID?) {
@@ -114,7 +114,9 @@ class ReservationServiceTest {
         }
     }
 
+    /** 만료되지 않은 예약의 조회 */
     private fun stubFindForUpdate(reservationId: UUID) {
+        every { reservationRepository.findMemberOfExpiredHold(reservationId, any()) } returns null
         every { reservationRepository.findByIdForUpdate(reservationId) } answers { ReservationEntity.findById(reservationId) }
     }
 
@@ -194,6 +196,7 @@ class ReservationServiceTest {
     @Test
     fun `없는 예약의 선점 연장은 RESERVATION_NOT_FOUND 로 거절한다`() {
         val unknownId = UUID.randomUUID()
+        every { reservationRepository.findMemberOfExpiredHold(unknownId, any()) } returns null
         every { reservationRepository.findByIdForUpdate(unknownId) } returns null
 
         assertRejected(ReservationResult.RESERVATION_NOT_FOUND) { service.extendHold(unknownId, OffsetDateTime.now().plusDays(1)) }

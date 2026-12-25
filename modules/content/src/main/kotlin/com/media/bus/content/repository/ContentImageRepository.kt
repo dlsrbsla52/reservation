@@ -7,6 +7,7 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.or
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
@@ -39,5 +40,19 @@ class ContentImageRepository {
             }
             .limit(1)
             .any()
+    }
+
+    /** 이 키 가운데 포트폴리오 원본·썸네일이나 공지 이미지로 쓰이는 것만 돌려준다. */
+    @Transactional(readOnly = true)
+    fun findInUse(keys: Collection<String>): Set<String> {
+        if (keys.isEmpty()) return emptySet()
+        val portfolioKeys = PortfolioTable.select(PortfolioTable.imageKey, PortfolioTable.thumbnailKey)
+            .where { (PortfolioTable.imageKey inList keys) or (PortfolioTable.thumbnailKey inList keys) }
+            .flatMap { listOf(it[PortfolioTable.imageKey], it[PortfolioTable.thumbnailKey]) }
+        val noticeKeys = NoticeImageTable.select(NoticeImageTable.imageKey)
+            .where { NoticeImageTable.imageKey inList keys }
+            .map { it[NoticeImageTable.imageKey] }
+
+        return keys.toSet().intersect((portfolioKeys + noticeKeys).toSet())
     }
 }

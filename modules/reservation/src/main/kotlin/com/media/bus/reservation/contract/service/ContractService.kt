@@ -15,12 +15,14 @@ import com.media.bus.reservation.reservation.dto.response.StopInfo
 import com.media.bus.reservation.slot.BookingLockKey
 import com.media.bus.reservation.slot.BookingLockRepository
 import com.media.bus.reservation.slot.StopSlot
+import com.media.bus.reservation.support.startOfDayKst
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Duration
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
@@ -120,16 +122,16 @@ class ContractService(
 
     private fun seoulTime(at: OffsetDateTime): OffsetDateTime = at.atZoneSameInstant(SEOUL_ZONE).toOffsetDateTime()
 
-    /** 특정 시점에 광고면을 점유 중인 계약(PENDING/ACTIVE)이 있는지 확인한다. */
+    /** 회원 예약의 계약 기준. [date] 하루(한국 시각 0시부터 다음 날 0시 전까지)와 겹치는 점유 계약(PENDING/ACTIVE)이 있는지 확인한다. */
     @Transactional(readOnly = true)
-    fun isSlotOccupiedAt(
+    fun isSlotOccupiedOn(
         stopId: UUID,
         slotNo: Short,
-        at: OffsetDateTime,
+        date: LocalDate,
     ): Boolean =
-        contractRepository.existsOccupyingAt(stopId, slotNo, at)
+        contractRepository.existsOccupyingOverlap(stopId, slotNo, date.startOfDayKst(), date.plusDays(1).startOfDayKst())
 
-    /** 파트너 부킹의 계약 기준. [from]보다 뒤에 끝나는 점유 계약이 있는 정류장을 돌려준다. 회원 예약은 [isSlotOccupiedAt]을 쓴다. */
+    /** 파트너 부킹의 계약 기준. [from]보다 뒤에 끝나는 점유 계약이 있는 정류장을 돌려준다. 회원 예약은 [isSlotOccupiedOn]을 쓴다. */
     @Transactional(readOnly = true)
     fun findStopsContractedAfter(
         stopIds: Collection<UUID>,
