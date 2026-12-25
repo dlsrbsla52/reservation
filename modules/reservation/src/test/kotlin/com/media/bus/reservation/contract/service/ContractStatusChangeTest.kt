@@ -18,7 +18,7 @@ import java.math.BigDecimal
 import java.time.OffsetDateTime
 import java.util.*
 
-/** 관리자가 바꾸는 계약 상태와 납부. 행 잠금은 StopHoldPostgresIT가 본다 */
+/** 관리자가 바꾸는 계약 상태와 납부. 행 잠금은 ContractRowLockPostgresIT가 본다 */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @DisplayName("계약 상태와 납부 변경")
 class ContractStatusChangeTest {

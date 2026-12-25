@@ -80,10 +80,14 @@ content.inquiry: rate-limit(5), rate-window(10m), retention(90d, 최소 1d), pur
 | `ContentStorageExpirySpecTest` | 업로드 URL 만료 1초~7일 보정, `If-None-Match` 없음 |
 | `ContentServiceGapTest` | 공지·FAQ 삭제, 숨긴 포트폴리오, 순서 변경 거절, 검색어 특수문자, 페이지 검증 |
 | `ContentTransactionBoundaryTest` | 업로드 확인은 트랜잭션 밖, 삭제 요청은 안, 거절된 등록은 아무것도 남기지 않음(실제 Spring 프록시) |
+| `ContentImageInUseSpecTest` | 지우기 직전에 다른 글이 쓰기 시작한 이미지는 남김, 쓰는 키 조회(숨긴 글 포함) |
+| `RegisterCreatedSpecTest` | 새 등록과 기존 항목을 가르는 `created`(동시 등록 충돌 포함) |
+| `InquiryPurgeStatusSpecTest` | 처리 시각이 남아 있어도 `RECEIVED` 문의는 파기하지 않음 |
 | `ContentConcurrencyPostgresIT` (기본 비활성) | 동시 등록·수정·삭제·순서 변경 |
 | `NoticeImageOrderPostgresIT` (기본 비활성) | 같은 이미지 여러 장을 반대 순서로 동시에 저장해도 교착 없이 `W0019` |
 | `ImageKeyUniqueMigrationPostgresIT` (기본 비활성) | V002 인덱스, 중복이 있으면 멈춤, 정리 뒤 재실행 |
 | app `IamContentAdminAdapterTest`·`IamContentAdminAdapterMappingTest` | DTO 필드 변환, 생략 Boolean 기본값, 4xx 전달 |
+| app `RowLockSqlSpecTest` | 공지·포트폴리오 수정·삭제와 포트폴리오·FAQ 순서 변경, 정류장 단가 변경의 `FOR UPDATE` |
 
 `*PostgresIT`는 일회용 PostgreSQL에서만 돌린다. 테스트용 DB를 지우고 다시 만든다. 계정은 `CONTENT_IT_DB_USER`·`CONTENT_IT_DB_PASSWORD`로 바꾼다(기본 postgres / it).
 
