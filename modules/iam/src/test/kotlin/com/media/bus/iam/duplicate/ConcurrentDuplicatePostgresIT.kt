@@ -70,6 +70,7 @@ class ConcurrentDuplicatePostgresIT {
     @AfterAll
     fun tearDown() {
         if (::context.isInitialized) context.close()
+        if (::database.isInitialized) database.close()
     }
 
     @Test

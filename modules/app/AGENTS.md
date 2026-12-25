@@ -71,6 +71,8 @@ Base package: `com.media.bus.app` (진입점 `com.media.bus.BusApplication`)
 | `configuration/StartupSettingSpecTest` | 잘못된 설정이면 시작 실패, DB 연결 대기 3초, 벌크헤드 이름과 풀 크기 |
 | `SiteSessionIdResolverTest` | 사이트별 쿠키 선택, 쿠키 속성(`__Host-`·HttpOnly·Secure·Strict), 형식이 다른 세션 ID 거절 |
 | `LoginSessionValkeyTest` | **실제 Valkey(Testcontainers, Docker 필요)** 로 로그인·로그아웃·강제 로그아웃·동시 로그인·장애(503) 확인. Docker가 없으면 건너뛴다 |
+| `migration/ChangelogSchemaPostgresIT` | **실제 PostgreSQL**(`RESERVATION_IT_JDBC_URL`)의 빈 DB에 루트 master changelog 전체를 적용하고, 클래스패스에서 찾은 모든 Exposed Table과 칸 이름·null 허용을 대조. 새 Table은 저절로 들어간다. Table 없이 changelog에만 두는 표는 예외 목록에 이유와 함께 적는다 |
+| `security/*RacePostgresIT`·`AdminMasterLockoutPostgresIT` | 실제 PostgreSQL에서 겹친 요청. DB는 `support/PostgresContextInitializer`가 컨텍스트마다 새로 만든다. 앞의 셋은 컨텍스트와 DB를 함께 쓴다 |
 | `WebSurfaceArchitectureTest` | internal 매핑 0개, 관리자 핸들러 `@Authorize`, 관리자 전용 `@Authorize` 핸들러는 `/api/v1/admin` 하위에만, 신뢰 헤더 `@RequestHeader` 금지, OpenAPI 스키마 이름 중복 금지 |
 | `ModuleBoundaryTest` | 도메인 모듈(iam·stop·reservation·content·settlement·campaign) 사이 Gradle 의존 금지 |
 | `*AdapterTest` | DTO 변환(필드 누락, enum 문자열), 오류 변환. `IamContentAdminAdapterTest`는 content 어댑터(생략 Boolean·List 기본값, 메모 null 유지, 문의 삭제) |
@@ -78,3 +80,6 @@ Base package: `com.media.bus.app` (진입점 `com.media.bus.BusApplication`)
 | `security/MemberAccountProtectionTest` | 비활성·정지·탈퇴 회원의 401과 세션 삭제, 회원 정보 수정(이메일 변경 400, 전화번호 형식), 비밀번호 재설정 요청을 실제 DB(H2)로 확인. Redis·감사 로그는 `web/RedisAuditMockTestConfig`로 목 처리 |
 | `security/PersonalDataPathCoverageTest` | 개인정보 필드를 주고받는 모든 핸들러가 접근 로그 가림 경로(`AccessLoggingFilter`)에 들어 있음. 예외 목록의 낡은 항목도 실패 |
 | `web/RequestBodyDeserializationTest` | Spring이 쓰는 `JsonMapper`로 관리자 content 요청 DTO의 생략 필드 역직렬화, 모든 `@RequestBody` DTO에 null 아닌 기본값 필드가 없는지 검사 |
+
+- **스프링 컨텍스트를 늘리지 않는다.** `@Import` 조합이나 `@TestPropertySource`가 다르면 앱이 한 벌 더 뜨고 끝날 때까지 메모리를 차지한다. 켜지 않으면 통과만 시키는 훅은 `support/PartnerApiTestConfig`에 넣고, 켠 테스트가 `@AfterEach`에서 끈다.
+- 앱이 남기는 모든 로그에서 개인정보를 찾는 검증은 `support/AppLogs.kt`의 `logsOf { }`를 쓴다. 클래스 하나의 로그만 볼 때는 `common`의 `LogCapture`를 쓴다.

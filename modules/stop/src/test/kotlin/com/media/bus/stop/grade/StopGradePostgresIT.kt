@@ -45,7 +45,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** 관리 대상 정류장과 등급표 changelog의 제약과 동시 적용을 실제 PostgreSQL로 확인한다(기본 비활성). 테스트 DB(stop_grade_it)를 지우고 다시 만든다 */
+/** 관리 대상 정류장과 등급표 changelog의 제약과 동시 적용을 실제 PostgreSQL로 확인한다(기본 비활성) */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @DisplayName("등급표 PostgreSQL 검증")
 class StopGradePostgresIT {

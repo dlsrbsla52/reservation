@@ -1,9 +1,6 @@
 package com.media.bus.reservation.migration
 
-import liquibase.Liquibase
-import liquibase.database.DatabaseFactory
-import liquibase.database.jvm.JdbcConnection
-import liquibase.resource.ClassLoaderResourceAccessor
+import com.media.bus.common.test.PostgresTestDatabase
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -19,18 +16,14 @@ import java.sql.DriverManager
 @DisplayName("테스트 예약·계약 정리 changelog PostgreSQL 검증")
 class TestDataCleanupPostgresIT {
 
-    private val adminUrl: String = System.getenv("RESERVATION_IT_JDBC_URL")
-    private val user: String = System.getenv("RESERVATION_IT_DB_USER") ?: "postgres"
-    private val password: String = System.getenv("RESERVATION_IT_DB_PASSWORD") ?: "it"
-
     @Test
     fun `예약이 상한을 넘으면 V004 에서 멈추고 예약과 계약을 지우지 않는다`() {
-        val url = prepare("reservation_cleanup_it_reservation", reservations = RESERVATION_LIMIT + 1, contracts = 1)
+        val database = prepare("reservation_cleanup_it_reservation", reservations = RESERVATION_LIMIT + 1, contracts = 1)
 
-        val ex = assertThrows<Exception> { migrate(url, FULL) }
+        val ex = assertThrows<Exception> { database.migrate(FULL) }
 
         assertThat(messageChain(ex)).contains("테스트 데이터 상한").contains("수동으로 복구")
-        connect(url).use {
+        connect(database).use {
             assertThat(it.counts()).containsExactly(RESERVATION_LIMIT + 1L, RESERVATION_LIMIT + 1L, 1L, 1L)
             assertThat(it.count("SELECT COUNT(*) FROM databasechangelog WHERE id = 'V004-1'")).isZero()
         }
@@ -38,23 +31,23 @@ class TestDataCleanupPostgresIT {
 
     @Test
     fun `계약이 상한을 넘으면 V004 에서 멈추고 예약과 계약을 지우지 않는다`() {
-        val url = prepare("reservation_cleanup_it_contract", reservations = 1, contracts = CONTRACT_LIMIT + 1)
+        val database = prepare("reservation_cleanup_it_contract", reservations = 1, contracts = CONTRACT_LIMIT + 1)
 
-        val ex = assertThrows<Exception> { migrate(url, FULL) }
+        val ex = assertThrows<Exception> { database.migrate(FULL) }
 
         assertThat(messageChain(ex)).contains("테스트 데이터 상한")
-        connect(url).use {
+        connect(database).use {
             assertThat(it.counts()).containsExactly(1L, 1L, CONTRACT_LIMIT + 1L, CONTRACT_LIMIT + 1L)
         }
     }
 
     @Test
     fun `상한 이하이면 예약과 상담 이력과 계약과 계약 상세를 모두 비운다`() {
-        val url = prepare("reservation_cleanup_it_clear", reservations = RESERVATION_LIMIT, contracts = CONTRACT_LIMIT)
+        val database = prepare("reservation_cleanup_it_clear", reservations = RESERVATION_LIMIT, contracts = CONTRACT_LIMIT)
 
-        migrate(url, FULL)
+        database.migrate(FULL)
 
-        connect(url).use {
+        connect(database).use {
             assertThat(it.counts()).containsExactly(0L, 0L, 0L, 0L)
             assertThat(it.count("SELECT COUNT(*) FROM databasechangelog WHERE id = 'V004-1'")).isEqualTo(1)
         }
@@ -65,10 +58,9 @@ class TestDataCleanupPostgresIT {
         name: String,
         reservations: Int,
         contracts: Int,
-    ): String {
-        val url = freshDatabase(name)
-        migrate(url, BEFORE_V004)
-        connect(url).use {
+    ): PostgresTestDatabase {
+        val database = PostgresTestDatabase.create("RESERVATION", name, BEFORE_V004)
+        connect(database).use {
             it.update(
                 "INSERT INTO reservation.reservation (id, member_id, stop_id, consultation_requested_at, desired_contract_start_date, status) " +
                     "SELECT gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), now(), current_date, 'PENDING' FROM generate_series(1, $reservations)",
@@ -86,30 +78,15 @@ class TestDataCleanupPostgresIT {
             )
         }
 
-        return url
+        return database
     }
 
     private fun Connection.counts(): List<Long> =
         listOf("reservation", "reservation_consultation", "contract", "contract_detail")
             .map { count("SELECT COUNT(*) FROM reservation.$it") }
 
-    private fun freshDatabase(name: String): String {
-        connect(adminUrl).use {
-            it.update("DROP DATABASE IF EXISTS $name WITH (FORCE)")
-            it.update("CREATE DATABASE $name")
-        }
-
-        return adminUrl.substringBeforeLast('/') + "/" + name
-    }
-
-    private fun migrate(url: String, changelog: String) {
-        connect(url).use { connection ->
-            val database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
-            Liquibase(changelog, ClassLoaderResourceAccessor(), database).update("")
-        }
-    }
-
-    private fun connect(url: String): Connection = DriverManager.getConnection(url, user, password)
+    private fun connect(database: PostgresTestDatabase): Connection =
+        DriverManager.getConnection(database.url, database.user, database.password)
 
     private fun Connection.update(sql: String) {
         createStatement().use { it.execute(sql) }

@@ -9,7 +9,7 @@
 
 ## 검증
 
-- 검증: `RegionSeedTest`(시드 건수·형식·서울 25개 이름), `RegionServiceTest`(H2), `GradeTableRegionMatchTest`(등급표 원본이 있을 때만, `GRADE_TABLE_RAW_TSV`), `RegionSeedPostgresIT`(V008 적용·CHECK·FK, 테스트 DB `stop_region_it`를 지우고 다시 만든다).
+- 검증: `RegionSeedTest`(시드 건수·형식·서울 25개 이름), `RegionServiceTest`(H2), `GradeTableRegionMatchTest`(등급표 원본이 있을 때만, `GRADE_TABLE_RAW_TSV`), `RegionSeedPostgresIT`(V008 적용·CHECK·FK, 테스트 DB는 새로 만들고 끝나면 지운다).
 
 ```bash
 GRADE_TABLE_RAW_TSV="$HOME/Documents/GitHub/미디어버스/송출리포트_키트/기준자료/등급표_RAW.tsv" \

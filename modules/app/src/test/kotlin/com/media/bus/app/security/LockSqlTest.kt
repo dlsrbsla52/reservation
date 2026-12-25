@@ -3,7 +3,6 @@ package com.media.bus.app.security
 import com.media.bus.app.support.PartnerApiFixture
 import com.media.bus.app.support.PartnerApiTestConfig
 import com.media.bus.app.support.SqlRecordingDataSource
-import com.media.bus.app.support.SqlRecordingPostProcessor
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.iam.admin.entity.ContractCommissionOverrideTable
@@ -23,7 +22,7 @@ import javax.sql.DataSource
 
 /** 잠그고 읽는 저장소 함수가 실제로 `FOR UPDATE` 문장을 만드는지 준비한 SQL로 확인한다 */
 @BusAppContextTest
-@Import(PartnerApiTestConfig::class, SqlRecordingPostProcessor::class)
+@Import(PartnerApiTestConfig::class)
 @DisplayName("행을 잠그는 조회의 SQL")
 class LockSqlTest {
 

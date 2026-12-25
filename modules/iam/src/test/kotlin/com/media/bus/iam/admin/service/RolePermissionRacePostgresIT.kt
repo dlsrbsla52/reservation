@@ -26,13 +26,14 @@ import java.util.*
 @DisplayName("역할 권한 동시 할당 PostgreSQL 검증")
 class RolePermissionRacePostgresIT {
 
+    private lateinit var database: PostgresTestDatabase
     private lateinit var race: LockRace
     private lateinit var context: AnnotationConfigApplicationContext
     private lateinit var service: AdminAuthorizationService
 
     @BeforeAll
     fun setUp() {
-        val database = PostgresTestDatabase.create("IAM", "iam_it_role_permission_race", "db/changelog/iam/db.changelog-master.xml")
+        database = PostgresTestDatabase.create("IAM", "iam_it_role_permission_race", "db/changelog/iam/db.changelog-master.xml")
         race = LockRace(database)
         context = lockRaceContext(database, AdminAuthorizationService::class.java) {
             AdminAuthorizationService(
@@ -51,6 +52,7 @@ class RolePermissionRacePostgresIT {
     @AfterAll
     fun tearDown() {
         if (::context.isInitialized) context.close()
+        if (::database.isInitialized) database.close()
     }
 
     @Test

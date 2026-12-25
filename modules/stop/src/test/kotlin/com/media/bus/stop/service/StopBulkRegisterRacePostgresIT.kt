@@ -23,17 +23,18 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** 적재가 정류소를 조회한 뒤 저장하기 전에 다른 트랜잭션이 같은 정류소를 커밋해도 성공하는지 실제 PostgreSQL로 확인한다(기본 비활성). 테스트 DB(stop_bulk_register_race_it)를 지우고 다시 만든다 */
+/** 적재가 정류소를 조회한 뒤 저장하기 전에 다른 트랜잭션이 같은 정류소를 커밋해도 성공하는지 실제 PostgreSQL로 확인한다(기본 비활성) */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @DisplayName("공공 API 정류소 일괄 등록 동시 저장 PostgreSQL 검증")
 class StopBulkRegisterRacePostgresIT {
 
+    private lateinit var postgres: PostgresTestDatabase
     private lateinit var dataSource: DriverManagerDataSource
     private lateinit var env: StopBulkTestEnv
 
     @BeforeAll
     fun setUp() {
-        val postgres = PostgresTestDatabase.create("STOP", "stop_bulk_register_race_it", "db/changelog/stop/db.changelog-master.xml")
+        postgres = PostgresTestDatabase.create("STOP", "stop_bulk_register_race_it", "db/changelog/stop/db.changelog-master.xml")
         dataSource = DriverManagerDataSource(postgres.url, postgres.user, postgres.password)
         env = StopBulkTestEnv(dataSource)
     }
@@ -41,6 +42,7 @@ class StopBulkRegisterRacePostgresIT {
     @AfterAll
     fun tearDown() {
         if (::env.isInitialized) env.close()
+        if (::postgres.isInitialized) postgres.close()
     }
 
     @BeforeEach

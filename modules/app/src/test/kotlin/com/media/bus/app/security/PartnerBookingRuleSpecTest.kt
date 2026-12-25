@@ -52,7 +52,7 @@ import java.util.*
 
 /** 구역 배정과 상관없는 신청, 검색어, 부킹됨 항목의 칸, 신청 결과의 묶음 번호, 읽기 권한만 있는 파트너를 실제 요청으로 확인한다 */
 @BusAppContextTest
-@Import(PartnerApiTestConfig::class, PartnerPortCreateHook::class)
+@Import(PartnerApiTestConfig::class)
 @DisplayName("파트너 정류장 검색과 신청의 규칙")
 class PartnerBookingRuleSpecTest {
 

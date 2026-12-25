@@ -47,7 +47,7 @@ import java.util.*
 
 /** 파트너의 정류장 검색 상태, 부킹 신청의 정류장별 결과와 기간 규칙, 입력 검증을 실제 요청으로 확인한다. 구역은 신청을 막지 않는다 */
 @BusAppContextTest
-@Import(PartnerApiTestConfig::class, PartnerPortCreateHook::class)
+@Import(PartnerApiTestConfig::class)
 @DisplayName("파트너 정류장 검색과 부킹 신청")
 class PartnerBookingRequestSpecTest {
 

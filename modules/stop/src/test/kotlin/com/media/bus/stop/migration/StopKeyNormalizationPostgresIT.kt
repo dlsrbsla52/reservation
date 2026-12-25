@@ -1,5 +1,6 @@
 package com.media.bus.stop.migration
 
+import com.media.bus.common.test.PostgresTestDatabase
 import com.media.bus.stop.dto.external.PublicApiStop
 import com.media.bus.stop.entity.StopEntity
 import com.media.bus.stop.entity.StopTable
@@ -29,37 +30,32 @@ import java.util.*
 @DisplayName("정류장 표준 ID 정리 changelog PostgreSQL 검증")
 class StopKeyNormalizationPostgresIT {
 
-    private val adminUrl: String = System.getenv("STOP_IT_JDBC_URL")
-    private val user: String = System.getenv("STOP_IT_DB_USER") ?: "postgres"
-    private val password: String = System.getenv("STOP_IT_DB_PASSWORD") ?: "it"
-
-    private lateinit var mainUrl: String
+    private lateinit var main: PostgresTestDatabase
 
     @BeforeAll
     fun setUp() {
-        mainUrl = freshDatabase("stop_key_it")
-        migrate(mainUrl, BEFORE_V005)
-        connect(mainUrl).use { it.insertMainFixture() }
-        migrate(mainUrl, FULL)
+        main = freshDatabase("stop_key_it", BEFORE_V005)
+        connect(main).use { it.insertMainFixture() }
+        main.migrate(FULL)
     }
 
     @Test
     fun `짝 있는 옛 방향 줄만 지우고 새 방향 줄과 고아 줄은 남긴다`() {
-        val ids = connect(mainUrl).use { it.uuids("SELECT id FROM stop.stop") }
+        val ids = connect(main).use { it.uuids("SELECT id FROM stop.stop") }
 
         assertThat(ids).containsExactlyInAnyOrder(NEW_A, NEW_B, NEW_C, ORPHAN_OLD, ORPHAN_NEW, MANUAL, MANUAL_SAME)
     }
 
     @Test
     fun `짝 없는 옛 방향 줄은 같은 UUID로 두 칸을 맞바꿔 남긴다`() {
-        val row = connect(mainUrl).use { it.strings("SELECT stop_id || '/' || ars_no FROM stop.stop WHERE id = '$ORPHAN_OLD'") }
+        val row = connect(main).use { it.strings("SELECT stop_id || '/' || ars_no FROM stop.stop WHERE id = '$ORPHAN_OLD'") }
 
         assertThat(row).containsExactly("100000007/10007")
     }
 
     @Test
     fun `정리 뒤 모든 stop_id 는 9자리이고 칸이 뒤집힌 쌍이 없다`() {
-        connect(mainUrl).use {
+        connect(main).use {
             assertThat(it.count("SELECT COUNT(*) FROM stop.stop WHERE stop_id !~ '^[0-9]{9}$'")).isZero()
             assertThat(
                 it.count("SELECT COUNT(*) FROM stop.stop a JOIN stop.stop b ON a.stop_id = b.ars_no AND a.ars_no = b.stop_id AND a.id <> b.id"),
@@ -70,7 +66,7 @@ class StopKeyNormalizationPostgresIT {
 
     @Test
     fun `stop_id 와 node_id 가 같은 줄은 자기 자신과 짝이 되지 않아 정리를 막지 않고 정류장 번호만 비운다`() {
-        connect(mainUrl).use {
+        connect(main).use {
             assertThat(it.strings("SELECT stop_id FROM stop.stop WHERE id = '$MANUAL_SAME'")).containsExactly("100000010")
             assertThat(it.count("SELECT COUNT(*) FROM stop.stop WHERE id = '$MANUAL_SAME' AND ars_no IS NULL")).isEqualTo(1)
         }
@@ -78,7 +74,7 @@ class StopKeyNormalizationPostgresIT {
 
     @Test
     fun `병합 기록에 지운 줄과 남긴 줄의 짝과 표준 ID를 남긴다`() {
-        val rows = connect(mainUrl).use {
+        val rows = connect(main).use {
             it.strings("SELECT old_id || '>' || new_id || '>' || standard_stop_id FROM stop.stop_merge_map")
         }
 
@@ -91,7 +87,7 @@ class StopKeyNormalizationPostgresIT {
 
     @Test
     fun `지울 줄에만 있던 단가와 단가 이력은 남길 줄로 옮기고 남길 줄의 단가는 그대로 둔다`() {
-        connect(mainUrl).use {
+        connect(main).use {
             assertThat(it.uuids("SELECT stop_id FROM stop.stop_price WHERE id = '$PRICE_A'")).containsExactly(NEW_A)
             assertThat(it.uuids("SELECT stop_id FROM stop.stop_price WHERE id = '$PRICE_B'")).containsExactly(NEW_B)
             assertThat(it.uuids("SELECT stop_id FROM stop.stop_price_history")).containsOnly(NEW_A).hasSize(2)
@@ -101,7 +97,7 @@ class StopKeyNormalizationPostgresIT {
 
     @Test
     fun `변경 이력의 정류장 번호·표준 ID·UUID 문자열은 남길 줄 UUID가 되고 칸 타입은 UUID다`() {
-        connect(mainUrl).use {
+        connect(main).use {
             assertThat(it.uuids("SELECT stop_id FROM stop.stop_update_history WHERE id = '$HISTORY_BY_ARS'")).containsExactly(NEW_C)
             assertThat(it.uuids("SELECT stop_id FROM stop.stop_update_history WHERE id = '$HISTORY_BY_STANDARD_ID'")).containsExactly(NEW_C)
             assertThat(it.uuids("SELECT stop_id FROM stop.stop_update_history WHERE id = '$HISTORY_OF_ORPHAN'")).containsExactly(ORPHAN_OLD)
@@ -112,7 +108,7 @@ class StopKeyNormalizationPostgresIT {
 
     @Test
     fun `옛 방향 줄에서 기록된 변경 이력의 표준 ID 는 그 시점 정류장 번호로 바꾸고 정류장 번호가 아닌 값은 비운다`() {
-        connect(mainUrl).use {
+        connect(main).use {
             assertThat(
                 it.strings("SELECT old_ars_no || '/' || new_ars_no FROM stop.stop_update_history WHERE id = '$HISTORY_BY_ARS'"),
             ).containsExactly("10003/10003")
@@ -133,7 +129,7 @@ class StopKeyNormalizationPostgresIT {
 
     @Test
     fun `예전 JPA가 만든 변경 이력 FK는 없어진다`() {
-        val fkCount = connect(mainUrl).use {
+        val fkCount = connect(main).use {
             it.count("SELECT COUNT(*) FROM pg_constraint WHERE conrelid = 'stop.stop_update_history'::regclass AND contype = 'f'")
         }
 
@@ -142,7 +138,7 @@ class StopKeyNormalizationPostgresIT {
 
     @Test
     fun `node_id 는 ars_no 로 바뀌고 출처는 등록 주체에 따라 채운다`() {
-        connect(mainUrl).use {
+        connect(main).use {
             assertThat(it.strings(columnTypeSql("stop", "node_id"))).isEmpty()
             assertThat(
                 it.strings(
@@ -161,7 +157,7 @@ class StopKeyNormalizationPostgresIT {
 
     @Test
     fun `5자리 stop_id INSERT 는 CHECK 제약으로 실패하고 ars_no 는 비워 둘 수 있다`() {
-        connect(mainUrl).use {
+        connect(main).use {
             val ex = assertThrows<SQLException> { it.insertKeyedStop(UUID.randomUUID(), "12345", "12345") }
             assertThat(ex.sqlState).isEqualTo("23514")
             assertThat(ex.message).contains("ck_stop_stop_id_format")
@@ -174,7 +170,7 @@ class StopKeyNormalizationPostgresIT {
 
     @Test
     fun `5자리가 아닌 ars_no INSERT 는 V007 CHECK 로 실패하고 5자리는 들어간다`() {
-        connect(mainUrl).use {
+        connect(main).use {
             listOf("1234", "123456", "1234a", "", "100000098").forEach { arsNo ->
                 val ex = assertThrows<SQLException> { it.insertKeyedStop(UUID.randomUUID(), "100000098", arsNo) }
                 assertThat(ex.sqlState).isEqualTo("23514")
@@ -189,21 +185,20 @@ class StopKeyNormalizationPostgresIT {
 
     @Test
     fun `V007 사전 검사는 5자리가 아닌 ars_no 가 있으면 건수를 담아 멈추고 아무것도 바꾸지 않는다`() {
-        val url = freshDatabase("stop_key_it_v007_halt")
-        migrate(url, FULL)
-        rollbackThrough(url, "V007-1")
-        connect(url).use {
+        val database = freshDatabase("stop_key_it_v007_halt", FULL)
+        rollbackThrough(database, "V007-1")
+        connect(database).use {
             assertThat(it.count(ARS_NO_CHECK_COUNT_SQL)).isZero()
             it.insertKeyedStop(UUID.randomUUID(), "100000001", "1234")
             it.insertKeyedStop(UUID.randomUUID(), "100000002", "")
             it.insertKeyedStop(UUID.randomUUID(), "100000003", "10003")
         }
-        val before = connect(url).use { it.strings(KEYED_STOP_SNAPSHOT_SQL) }
+        val before = connect(database).use { it.strings(KEYED_STOP_SNAPSHOT_SQL) }
 
-        val ex = assertThrows<Exception> { migrate(url, FULL) }
+        val ex = assertThrows<Exception> { database.migrate(FULL) }
 
         assertThat(messageChain(ex)).contains("V007 사전 검사 실패", "5자리 숫자가 아닌 값 2건")
-        connect(url).use {
+        connect(database).use {
             assertThat(it.strings(KEYED_STOP_SNAPSHOT_SQL)).containsExactlyInAnyOrderElementsOf(before)
             assertThat(it.count(ARS_NO_CHECK_COUNT_SQL)).isZero()
             assertThat(it.count("SELECT COUNT(*) FROM databasechangelog WHERE id LIKE 'V007-%'")).isZero()
@@ -212,20 +207,19 @@ class StopKeyNormalizationPostgresIT {
 
     @Test
     fun `V007 을 롤백하면 ars_no CHECK 만 없어지고 다시 적용할 수 있다`() {
-        val url = freshDatabase("stop_key_it_v007_rollback")
-        migrate(url, FULL)
+        val database = freshDatabase("stop_key_it_v007_rollback", FULL)
 
-        rollbackThrough(url, "V007-1")
+        rollbackThrough(database, "V007-1")
 
-        connect(url).use {
+        connect(database).use {
             assertThat(it.count(ARS_NO_CHECK_COUNT_SQL)).isZero()
             assertThat(it.count("SELECT COUNT(*) FROM pg_constraint WHERE conname = 'ck_stop_stop_id_format'")).isEqualTo(1)
             assertThat(it.count("SELECT COUNT(*) FROM databasechangelog WHERE id LIKE 'V007-%'")).isZero()
         }
 
-        migrate(url, FULL)
+        database.migrate(FULL)
 
-        connect(url).use { assertThat(it.count(ARS_NO_CHECK_COUNT_SQL)).isEqualTo(1) }
+        connect(database).use { assertThat(it.count(ARS_NO_CHECK_COUNT_SQL)).isEqualTo(1) }
     }
 
     @Test
@@ -278,12 +272,11 @@ class StopKeyNormalizationPostgresIT {
 
     @Test
     fun `V006 을 롤백하면 node_id 와 변경 이력 칸과 칸 설명이 예전대로 돌아가고 다시 적용할 수 있다`() {
-        val url = freshDatabase("stop_key_it_rollback")
-        migrate(url, FULL)
+        val database = freshDatabase("stop_key_it_rollback", FULL)
 
-        rollbackThrough(url, "V006-1")
+        rollbackThrough(database, "V006-1")
 
-        connect(url).use {
+        connect(database).use {
             assertThat(it.strings(columnTypeSql("stop", "node_id"))).containsExactly("character varying")
             assertThat(it.strings(nullableSql("stop", "node_id"))).containsExactly("NO")
             assertThat(it.strings(columnTypeSql("stop", "source"))).isEmpty()
@@ -295,9 +288,9 @@ class StopKeyNormalizationPostgresIT {
             assertThat(it.count(ARS_NO_CHECK_COUNT_SQL)).isZero()
         }
 
-        migrate(url, FULL)
+        database.migrate(FULL)
 
-        connect(url).use {
+        connect(database).use {
             assertThat(it.strings(columnTypeSql("stop", "ars_no"))).containsExactly("character varying")
             assertThat(it.count("SELECT COUNT(*) FROM databasechangelog WHERE id LIKE 'V006-%'")).isEqualTo(V006_CHANGESET_COUNT.toLong())
         }
@@ -305,11 +298,11 @@ class StopKeyNormalizationPostgresIT {
 
     @Test
     fun `빈 DB에서는 아무것도 지우지 않고 키 제약만 건다`() {
-        val url = freshDatabase("stop_key_it_empty")
+        val database = freshDatabase("stop_key_it_empty", null)
 
-        migrate(url, FULL)
+        database.migrate(FULL)
 
-        connect(url).use {
+        connect(database).use {
             assertThat(it.count("SELECT COUNT(*) FROM stop.stop_merge_map")).isZero()
             assertThat(it.count("SELECT COUNT(*) FROM pg_constraint WHERE conname = 'ck_stop_stop_id_format'")).isEqualTo(1)
             assertThat(it.count(ARS_NO_CHECK_COUNT_SQL)).isEqualTo(1)
@@ -318,9 +311,8 @@ class StopKeyNormalizationPostgresIT {
 
     @Test
     fun `정리 뒤 코드의 테이블 정의로 공공 API 변경을 감지하면 변경 이력이 저장된다`() {
-        val url = freshDatabase("stop_key_it_code")
-        migrate(url, FULL)
-        val db = Database.connect(url = url, driver = "org.postgresql.Driver", user = user, password = password)
+        val database = freshDatabase("stop_key_it_code", FULL)
+        val db = Database.connect(url = database.url, driver = "org.postgresql.Driver", user = database.user, password = database.password)
 
         val before = PublicApiStop("100000001", "정류장 가", BigDecimal("127.0"), BigDecimal("37.5"), "10001", StopType.CENTER_LANE)
         val stopId = transaction(db) { StopEntity.createFromPublicApi(before).id.value }
@@ -407,14 +399,7 @@ class StopKeyNormalizationPostgresIT {
                 "VALUES ('$id', '$stopId', '$oldNodeId', '$oldNodeId', 'SYSTEM')",
         )
 
-    private fun freshDatabase(name: String): String {
-        connect(adminUrl).use {
-            it.update("DROP DATABASE IF EXISTS $name WITH (FORCE)")
-            it.update("CREATE DATABASE $name")
-        }
-
-        return adminUrl.substringBeforeLast('/') + "/" + name
-    }
+    private fun freshDatabase(name: String, changelog: String?): PostgresTestDatabase = PostgresTestDatabase.create("STOP", name, changelog)
 
     /** V005 이전 상태에 픽스처를 넣고 나머지를 적용하면 [expected] 메시지로 멈추고 정류장·병합 기록·적용 이력이 그대로인지 확인한다. */
     private fun assertHaltsAtV005(
@@ -422,43 +407,34 @@ class StopKeyNormalizationPostgresIT {
         expected: String,
         fixture: Connection.() -> Unit,
     ) {
-        val url = freshDatabase(name)
-        migrate(url, BEFORE_V005)
-        connect(url).use { it.fixture() }
-        val before = connect(url).use { it.strings(STOP_SNAPSHOT_SQL) }
+        val database = freshDatabase(name, BEFORE_V005)
+        connect(database).use { it.fixture() }
+        val before = connect(database).use { it.strings(STOP_SNAPSHOT_SQL) }
 
-        val ex = assertThrows<Exception> { migrate(url, FULL) }
+        val ex = assertThrows<Exception> { database.migrate(FULL) }
 
         assertThat(messageChain(ex)).contains(expected)
-        connect(url).use {
+        connect(database).use {
             assertThat(it.strings(STOP_SNAPSHOT_SQL)).containsExactlyInAnyOrderElementsOf(before)
             assertThat(it.count("SELECT COUNT(*) FROM stop.stop_merge_map")).isZero()
             assertThat(it.strings("SELECT id FROM databasechangelog WHERE id LIKE 'V005-%' OR id LIKE 'V006-%'")).containsExactly("V005-1")
         }
     }
 
-    private fun migrate(url: String, changelog: String) {
-        connect(url).use { liquibase(it, changelog).update("") }
-    }
-
     /** [changeSetId]부터 마지막으로 적용한 changeSet까지 적용 역순으로 되돌린다. 뒤에 changelog가 늘어도 개수를 고치지 않는다. */
-    private fun rollbackThrough(url: String, changeSetId: String) {
-        connect(url).use { connection ->
+    private fun rollbackThrough(database: PostgresTestDatabase, changeSetId: String) {
+        connect(database).use { connection ->
             val count = connection.count(
                 "SELECT COUNT(*) FROM databasechangelog " +
                     "WHERE orderexecuted >= (SELECT orderexecuted FROM databasechangelog WHERE id = '$changeSetId')",
             )
-            liquibase(connection, FULL).rollback(count.toInt(), "")
+            val target = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
+            Liquibase(FULL, ClassLoaderResourceAccessor(), target).rollback(count.toInt(), "")
         }
     }
 
-    private fun liquibase(connection: Connection, changelog: String): Liquibase {
-        val database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
-
-        return Liquibase(changelog, ClassLoaderResourceAccessor(), database)
-    }
-
-    private fun connect(url: String): Connection = DriverManager.getConnection(url, user, password)
+    private fun connect(database: PostgresTestDatabase): Connection =
+        DriverManager.getConnection(database.url, database.user, database.password)
 
     private fun Connection.update(sql: String) {
         createStatement().use { it.execute(sql) }

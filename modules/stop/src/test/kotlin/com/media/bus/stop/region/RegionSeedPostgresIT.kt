@@ -15,7 +15,7 @@ import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.SQLException
 
-/** V008 지역 테이블의 시드·CHECK·FK와 조회를 실제 PostgreSQL로 확인한다(기본 비활성). 테스트 DB(stop_region_it)를 지우고 다시 만든다 */
+/** V008 지역 테이블의 시드·CHECK·FK와 조회를 실제 PostgreSQL로 확인한다(기본 비활성) */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @DisplayName("지역 기준 데이터 PostgreSQL 검증")
 class RegionSeedPostgresIT {

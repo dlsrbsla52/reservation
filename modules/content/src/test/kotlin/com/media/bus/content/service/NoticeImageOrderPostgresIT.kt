@@ -30,13 +30,14 @@ import java.util.concurrent.TimeUnit
 @DisplayName("공지 이미지 저장 순서 PostgreSQL 검증")
 class NoticeImageOrderPostgresIT {
 
+    private lateinit var postgres: PostgresTestDatabase
     private lateinit var context: AnnotationConfigApplicationContext
     private lateinit var notices: NoticeService
     private val storage = mockk<ContentStorage>()
 
     @BeforeAll
     fun setUp() {
-        val postgres = PostgresTestDatabase.create("CONTENT", "content_notice_order_it", "db/changelog/content/db.changelog-master.xml")
+        postgres = PostgresTestDatabase.create("CONTENT", "content_notice_order_it", "db/changelog/content/db.changelog-master.xml")
         context = contentTestContext(DriverManagerDataSource(postgres.url, postgres.user, postgres.password), storage)
         notices = context.getBean(NoticeService::class.java)
         every { storage.publicUrl(any()) } answers { "https://img.test/${firstArg<String>()}" }
@@ -46,6 +47,7 @@ class NoticeImageOrderPostgresIT {
     @AfterAll
     fun tearDown() {
         if (::context.isInitialized) context.close()
+        if (::postgres.isInitialized) postgres.close()
     }
 
     @Test
