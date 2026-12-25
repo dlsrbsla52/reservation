@@ -126,12 +126,15 @@ class LoginSessionService(
         return sessionsOf(memberId).map { it.toResponse(currentId) }.sortedByDescending { it.lastAccessedAt }
     }
 
-    /** 본인의 세션 하나를 로그아웃한다. */
+    /** 본인의 세션 하나를 로그아웃한다. 지운 세션이 없으면 감사 기록을 남기지 않는다. */
     fun revoke(member: MemberPrincipal, displayId: String) {
         val targets = sessionsOf(member.id).filter { it.login.displayId == displayId }
         targets.forEach { sessionRepository.deleteById(it.sessionId) }
 
         log.info("[LoginSessionService.revoke] 세션 로그아웃. memberId={}, sessionId={}, revoked={}", member.id, displayId, targets.size)
+
+        if (targets.isEmpty()) return
+
         auditLogService.success(
             actorId = member.id,
             actorType = AuditActorType.of(member.memberType),
@@ -141,7 +144,7 @@ class LoginSessionService(
         )
     }
 
-    /** 지금 세션을 뺀 본인의 나머지 세션을 모두 로그아웃한다. */
+    /** 지금 세션을 뺀 본인의 나머지 세션을 모두 로그아웃한다. 지운 세션이 없으면 감사 기록을 남기지 않는다. */
     fun revokeOthers(request: HttpServletRequest, member: MemberPrincipal) {
         val currentId = currentDisplayId(request)
         val others = sessionsOf(member.id).filter { it.login.displayId != currentId }
@@ -153,6 +156,9 @@ class LoginSessionService(
             member.id,
             currentId,
         )
+
+        if (others.isEmpty()) return
+
         auditLogService.success(
             actorId = member.id,
             actorType = AuditActorType.of(member.memberType),

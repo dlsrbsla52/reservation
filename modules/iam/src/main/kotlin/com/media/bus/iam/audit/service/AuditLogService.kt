@@ -56,10 +56,11 @@ class AuditLogService(
             )
         } catch (e: Exception) {
             log.error(
-                "[AuditLogService.record] 감사 로그 적재 실패. action={}, actorId={}, targetType={}, result={}",
+                "[AuditLogService.record] 감사 로그 적재 실패. action={}, actorId={}, targetType={}, targetId={}, result={}",
                 action,
                 actorId,
                 targetType,
+                targetId,
                 result,
                 e,
             )
