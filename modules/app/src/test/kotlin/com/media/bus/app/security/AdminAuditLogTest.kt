@@ -288,7 +288,7 @@ class AdminAuditLogTest {
             assertThat(rows[0].detail.path("managerId").asString()).isEqualTo(adminId.toString())
             assertThat(rows[1].before("status") to rows[1].after("status")).isEqualTo("PENDING" to "ACTIVE")
             assertThat(rows[2].before("paymentStatus") to rows[2].after("paymentStatus")).isEqualTo("UNPAID" to "PAID")
-            assertThat(rows[2].before("paidAmount") to rows[2].after("paidAmount")).isEqualTo(null to "900000")
+            assertThat(rows[2].before("paidAmount") to rows[2].after("paidAmount")).isEqualTo(null to "900000.00")
         }
 
         private fun contractBody(stopId: UUID?): String {
