@@ -2,6 +2,7 @@ package com.media.bus.iam.admin.facade
 
 import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.common.result.type.CommonResult
+import com.media.bus.common.time.SEOUL_ZONE
 import com.media.bus.iam.admin.dto.ExistingSaleResponse
 import com.media.bus.iam.admin.dto.ExistingSaleResult
 import com.media.bus.iam.admin.dto.ExistingSaleRow
@@ -53,8 +54,9 @@ class AdminExistingSaleFacade(
 
     private fun respond(rows: List<ExistingSaleRow>, save: (List<ExistingSaleSlotRow>) -> List<ExistingSaleSlotResult>): ExistingSaleResponse {
         val candidates = stopGradeAdminPort.findGradeCandidates(rows.mapNotNull { parseArsNo(it.arsNo) }.toSet())
+        val today = LocalDate.now(SEOUL_ZONE)
         val placed = mutableSetOf<UUID>()
-        val judgements = rows.map { judge(it, candidates, placed) }
+        val judgements = rows.map { judge(it, candidates, today, placed) }
         val slots = judgements.filterIsInstance<Judgement.Slot>()
         val saved = if (slots.isEmpty()) emptyList() else save(slots.map { it.row })
 
@@ -78,10 +80,11 @@ class AdminExistingSaleFacade(
         )
     }
 
-    /** 현재 등급표의 같은 코드 줄에서 이름으로 정류장 하나를 고른다. 같은 정류장이 앞 줄에서 이미 나왔으면 DUPLICATED다 */
+    /** 현재 등급표의 같은 코드 줄에서 이름으로 정류장 하나를 고른다. 같은 정류장이 앞 줄에서 이미 나왔으면 DUPLICATED다. 종료일이 지난 줄은 겹침에 넣지 않는다 */
     private fun judge(
         row: ExistingSaleRow,
         candidates: Map<String, List<GradeCandidateInfo>>,
+        today: LocalDate,
         placed: MutableSet<UUID>,
     ): Judgement {
         val arsNo = parseArsNo(row.arsNo)
@@ -102,7 +105,7 @@ class AdminExistingSaleFacade(
 
         if (sameName.isEmpty() && row.confirmed != true) return Judgement.Decided(ExistingSaleRowOutcome.NAME_DIFFERENT, match)
 
-        if (!placed.add(stopId)) return Judgement.Decided(ExistingSaleRowOutcome.DUPLICATED, match)
+        if (!endDate.isBefore(today) && !placed.add(stopId)) return Judgement.Decided(ExistingSaleRowOutcome.DUPLICATED, match)
 
         return Judgement.Slot(ExistingSaleSlotRow(stopId, normalizeName(match.stopName), endDate), match)
     }
