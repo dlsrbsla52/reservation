@@ -77,6 +77,7 @@ valkey-cli --scan --pattern 'email-verify:*'      # 키의 뒷부분이 토큰, 
 valkey-cli --scan --pattern 'password-reset:*'    # 값은 회원 ID:passwordRevision
 ```
 
+두 토큰 모두 DB에 저장한 뒤에 지운다. 429나 DB 오류로 저장하지 못하면 같은 토큰으로 다시 시도할 수 있다. 재설정이 겹치면 행을 잠그고 `passwordRevision`을 비교해 하나만 저장한다.
 재설정 토큰은 만들 때의 `passwordRevision`을 담는다. 그 뒤 비밀번호가 바뀌었거나 회원이 활성 상태가 아니면 확정할 때 거절한다.
 
 ## 비밀번호 계산

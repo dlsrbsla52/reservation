@@ -16,9 +16,14 @@ class AuthTokenStore(
         redisTemplate.opsForValue().set(EMAIL_KEY_PREFIX + UUID.randomUUID(), memberId.toString(), EMAIL_TTL)
     }
 
-    /** 이메일 인증 토큰을 확인과 동시에 지우고 회원 ID를 돌려준다. 없거나 읽을 수 없으면 null이다 */
-    fun takeEmailToken(token: String): UUID? =
-        redisTemplate.opsForValue().getAndDelete(EMAIL_KEY_PREFIX + token)?.let(::uuidOrNull)
+    /** 이메일 인증 토큰의 회원 ID를 지우지 않고 읽는다. 없거나 읽을 수 없으면 null이다 */
+    fun findEmailMemberId(token: String): UUID? =
+        redisTemplate.opsForValue().get(EMAIL_KEY_PREFIX + token)?.let(::uuidOrNull)
+
+    /** 다 쓴 이메일 인증 토큰을 지운다 */
+    fun deleteEmailToken(token: String) {
+        redisTemplate.delete(EMAIL_KEY_PREFIX + token)
+    }
 
     /** 비밀번호 재설정 토큰을 만들어 저장한다 */
     fun issueResetToken(ticket: PasswordResetTicket) {
@@ -29,9 +34,10 @@ class AuthTokenStore(
     fun findResetTicket(token: String): PasswordResetTicket? =
         redisTemplate.opsForValue().get(RESET_KEY_PREFIX + token)?.let(::ticketOrNull)
 
-    /** 비밀번호 재설정 토큰을 확인과 동시에 지우고 내용을 돌려준다. 없거나 읽을 수 없으면 null이다 */
-    fun takeResetTicket(token: String): PasswordResetTicket? =
-        redisTemplate.opsForValue().getAndDelete(RESET_KEY_PREFIX + token)?.let(::ticketOrNull)
+    /** 다 쓴 비밀번호 재설정 토큰을 지운다 */
+    fun deleteResetToken(token: String) {
+        redisTemplate.delete(RESET_KEY_PREFIX + token)
+    }
 
     private fun PasswordResetTicket.toValue(): String = "$memberId$SEPARATOR$passwordRevision"
 

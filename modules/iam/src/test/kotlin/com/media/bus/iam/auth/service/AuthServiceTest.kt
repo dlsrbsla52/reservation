@@ -8,6 +8,8 @@ import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.iam.audit.AuditAction
+import com.media.bus.iam.audit.AuditTargetType
+import com.media.bus.iam.audit.entity.enumerated.AuditActorType
 import com.media.bus.iam.auth.dto.*
 import com.media.bus.iam.auth.guard.AuthRateLimiter
 import com.media.bus.iam.auth.guard.PasswordResetValidator
@@ -176,7 +178,14 @@ class AuthServiceTest {
 
             assertThat(authService.reactivate(request, LoginSite.USER, CLIENT_IP)).isEqualTo(principal)
             verify(exactly = 1) {
-                auditLogService.success(testMemberId, any(), AuditAction.MEMBER_REACTIVATE, any(), testMemberId.toString(), any())
+                auditLogService.success(
+                    actorId = testMemberId,
+                    actorType = AuditActorType.MEMBER,
+                    action = AuditAction.MEMBER_REACTIVATE,
+                    targetType = AuditTargetType.MEMBER,
+                    targetId = testMemberId.toString(),
+                    detail = null,
+                )
             }
         }
     }
@@ -187,16 +196,38 @@ class AuthServiceTest {
 
         @Test
         fun `정상 인증`() {
-            every { authTokenStore.takeEmailToken("valid-token") } returns testMemberId
+            every { authTokenStore.findEmailMemberId("valid-token") } returns testMemberId
             every { authMemberStore.verifyEmail(testMemberId) } just Runs
 
             assertThatNoException().isThrownBy { authService.verifyEmail("valid-token") }
-            verify { authMemberStore.verifyEmail(testMemberId) }
+            verifyOrder {
+                authMemberStore.verifyEmail(testMemberId)
+                authTokenStore.deleteEmailToken("valid-token")
+            }
+        }
+
+        @Test
+        fun `저장하지 못하면 토큰을 지우지 않는다`() {
+            val failure = NoAuthenticationException(CommonResult.USER_NOT_FOUND_FAIL)
+            every { authTokenStore.findEmailMemberId("valid-token") } returns testMemberId
+            every { authMemberStore.verifyEmail(testMemberId) } throws failure
+
+            assertThatThrownBy { authService.verifyEmail("valid-token") }.isSameAs(failure)
+            verify(exactly = 0) { authTokenStore.deleteEmailToken(any()) }
+        }
+
+        @Test
+        fun `저장한 뒤 토큰을 지우지 못해도 성공으로 끝난다`() {
+            every { authTokenStore.findEmailMemberId("valid-token") } returns testMemberId
+            every { authMemberStore.verifyEmail(testMemberId) } just Runs
+            every { authTokenStore.deleteEmailToken("valid-token") } throws RedisConnectionFailureException("down")
+
+            assertThatNoException().isThrownBy { authService.verifyEmail("valid-token") }
         }
 
         @Test
         fun `유효하지 않은 토큰`() {
-            every { authTokenStore.takeEmailToken("invalid-token") } returns null
+            every { authTokenStore.findEmailMemberId("invalid-token") } returns null
 
             assertThatThrownBy { authService.verifyEmail("invalid-token") }
                 .isInstanceOf(NoAuthenticationException::class.java)
@@ -296,7 +327,6 @@ class AuthServiceTest {
         fun `confirmPasswordReset 정상`() {
             val request = PasswordResetConfirmRequest(token = "reset-token", newPassword = "NewPass123!")
             every { authTokenStore.findResetTicket("reset-token") } returns ticket
-            every { authTokenStore.takeResetTicket("reset-token") } returns ticket
             every { passwordVerifier.encode("NewPass123!") } returns "newEncodedPassword"
             every { authMemberStore.resetPassword(ticket, "newEncodedPassword") } just Runs
 
@@ -304,22 +334,39 @@ class AuthServiceTest {
 
             verifyOrder {
                 passwordVerifier.encode("NewPass123!")
-                authTokenStore.takeResetTicket("reset-token")
                 authMemberStore.resetPassword(ticket, "newEncodedPassword")
+                authTokenStore.deleteResetToken("reset-token")
                 auditLogService.success(testMemberId, any(), AuditAction.PASSWORD_RESET_CONFIRM, any(), any(), any())
                 loginSessionService.endAllAfterCommit(testMemberId, any())
             }
         }
 
         @Test
-        fun `비밀번호를 계산하는 사이에 다른 요청이 토큰을 썼으면 저장하지 않는다`() {
+        fun `비밀번호를 계산하는 사이에 다른 요청이 토큰을 써서 저장이 거절되면 감사 기록도 세션 끊기도 하지 않는다`() {
             every { authTokenStore.findResetTicket("reset-token") } returns ticket
-            every { authTokenStore.takeResetTicket("reset-token") } returns null
             every { passwordVerifier.encode("NewPass123!") } returns "newEncodedPassword"
+            every { authMemberStore.resetPassword(ticket, "newEncodedPassword") } throws
+                BusinessException(AuthResult.PASSWORD_RESET_TOKEN_INVALID)
 
             assertThatThrownBy { authService.confirmPasswordReset(PasswordResetConfirmRequest("reset-token", "NewPass123!"), CLIENT_IP) }
                 .extracting("result").isEqualTo(AuthResult.PASSWORD_RESET_TOKEN_INVALID)
-            verify(exactly = 0) { authMemberStore.resetPassword(any(), any()) }
+            verify(exactly = 0) { authTokenStore.deleteResetToken(any()) }
+            verify { listOf(auditLogService, loginSessionService) wasNot Called }
+        }
+
+        @Test
+        fun `저장한 뒤 토큰을 지우지 못해도 감사 기록을 남기고 세션을 끊는다`() {
+            every { authTokenStore.findResetTicket("reset-token") } returns ticket
+            every { authTokenStore.deleteResetToken("reset-token") } throws RedisConnectionFailureException("down")
+            every { passwordVerifier.encode("NewPass123!") } returns "newEncodedPassword"
+            every { authMemberStore.resetPassword(ticket, "newEncodedPassword") } just Runs
+
+            authService.confirmPasswordReset(PasswordResetConfirmRequest("reset-token", "NewPass123!"), CLIENT_IP)
+
+            verify(exactly = 1) {
+                auditLogService.success(testMemberId, any(), AuditAction.PASSWORD_RESET_CONFIRM, any(), any(), any())
+            }
+            verify(exactly = 1) { loginSessionService.endAllAfterCommit(testMemberId, any()) }
         }
 
         @Test

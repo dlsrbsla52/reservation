@@ -23,16 +23,28 @@ class AuthTokenStoreTest {
     private val ticketValue = "$memberId:${ticket.passwordRevision}"
 
     @Test
-    fun `이메일 인증 토큰은 회원 ID를 24시간 담고 확인과 동시에 지운다`() {
+    fun `이메일 인증 토큰은 회원 ID를 24시간 담는다`() {
         every { valueOps.set(any(), any(), any<Duration>()) } just Runs
-        every { valueOps.getAndDelete("email-verify:token") } returns memberId.toString()
-        every { valueOps.getAndDelete("email-verify:none") } returns null
 
         store.issueEmailToken(memberId)
 
         verify(exactly = 1) { valueOps.set(match { it.startsWith("email-verify:") }, memberId.toString(), Duration.ofHours(24)) }
-        assertThat(store.takeEmailToken("token")).isEqualTo(memberId)
-        assertThat(store.takeEmailToken("none")).isNull()
+    }
+
+    @Test
+    fun `이메일 인증 토큰은 조회할 때는 남기고 지우기를 부를 때만 지운다`() {
+        every { valueOps.get("email-verify:token") } returns memberId.toString()
+        every { valueOps.get("email-verify:none") } returns null
+        every { valueOps.get("email-verify:broken") } returns "not-a-uuid"
+        every { redisTemplate.delete("email-verify:token") } returns true
+
+        assertThat(store.findEmailMemberId("token")).isEqualTo(memberId)
+        assertThat(store.findEmailMemberId("none")).isNull()
+        assertThat(store.findEmailMemberId("broken")).isNull()
+        verify(exactly = 0) { redisTemplate.delete(any<String>()) }
+
+        store.deleteEmailToken("token")
+        verify(exactly = 1) { redisTemplate.delete("email-verify:token") }
     }
 
     @Test
@@ -45,15 +57,15 @@ class AuthTokenStoreTest {
     }
 
     @Test
-    fun `재설정 토큰은 조회할 때는 남기고 꺼낼 때만 지운다`() {
+    fun `재설정 토큰은 조회할 때는 남기고 지우기를 부를 때만 지운다`() {
         every { valueOps.get("password-reset:token") } returns ticketValue
-        every { valueOps.getAndDelete("password-reset:token") } returns ticketValue
+        every { redisTemplate.delete("password-reset:token") } returns true
 
         assertThat(store.findResetTicket("token")).isEqualTo(ticket)
-        verify(exactly = 0) { valueOps.getAndDelete(any()) }
+        verify(exactly = 0) { redisTemplate.delete(any<String>()) }
 
-        assertThat(store.takeResetTicket("token")).isEqualTo(ticket)
-        verify(exactly = 1) { valueOps.getAndDelete("password-reset:token") }
+        store.deleteResetToken("token")
+        verify(exactly = 1) { redisTemplate.delete("password-reset:token") }
     }
 
     @ParameterizedTest
@@ -69,9 +81,7 @@ class AuthTokenStoreTest {
     )
     fun `읽을 수 없는 재설정 토큰 값은 없는 토큰으로 본다`(value: String) {
         every { valueOps.get("password-reset:token") } returns value
-        every { valueOps.getAndDelete("password-reset:token") } returns value
 
         assertThat(store.findResetTicket("token")).isNull()
-        assertThat(store.takeResetTicket("token")).isNull()
     }
 }

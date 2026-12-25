@@ -102,10 +102,11 @@ class AuthService(
     private fun hashLoginId(loginId: String): String =
         MessageDigest.getInstance("SHA-256").digest("$loginIdHashSalt:$loginId".toByteArray()).toHexString().take(16)
 
-    /** 이메일 인증 처리. 토큰은 한 번만 쓰이도록 확인과 동시에 지운다. */
+    /** 이메일 인증 처리. 저장에 실패해도 다시 쓸 수 있도록 토큰은 저장한 뒤에 지운다. 지우지 못한 토큰을 다시 써도 결과가 같다. */
     fun verifyEmail(token: String) {
-        val memberId = authTokenStore.takeEmailToken(token) ?: throw NoAuthenticationException(CommonResult.EMAIL_TOKEN_INVALID_FAIL)
+        val memberId = authTokenStore.findEmailMemberId(token) ?: throw NoAuthenticationException(CommonResult.EMAIL_TOKEN_INVALID_FAIL)
         authMemberStore.verifyEmail(memberId)
+        cleanUpAfterCommit("이메일 인증 토큰 지우기", memberId) { authTokenStore.deleteEmailToken(token) }
 
         log.info("[AuthService.verifyEmail] 이메일 인증 완료. memberId={}", memberId)
     }
@@ -200,14 +201,13 @@ class AuthService(
         detail = auditDetail("reason" to reason),
     )
 
-    /** 비밀번호 초기화 확정. 계산이 밀려 거절돼도 다시 쓸 수 있도록 토큰은 비밀번호를 계산한 뒤에 지우고, 지운 요청 하나만 저장한다. */
+    /** 비밀번호 초기화 확정. 저장에 실패해도 다시 쓸 수 있도록 토큰은 저장한 뒤에 지운다. 저장하면 인증 버전이 바뀌므로 같은 토큰은 한 번만 통한다. */
     fun confirmPasswordReset(request: PasswordResetConfirmRequest, clientIp: String?) {
         authRateLimiter.checkPasswordResetToken(clientIp)
-        authTokenStore.findResetTicket(request.token) ?: throw BusinessException(AuthResult.PASSWORD_RESET_TOKEN_INVALID)
-        val encodedPassword = passwordVerifier.encode(request.newPassword)
-        val ticket = authTokenStore.takeResetTicket(request.token) ?: throw BusinessException(AuthResult.PASSWORD_RESET_TOKEN_INVALID)
+        val ticket = authTokenStore.findResetTicket(request.token) ?: throw BusinessException(AuthResult.PASSWORD_RESET_TOKEN_INVALID)
         val memberId = ticket.memberId
-        authMemberStore.resetPassword(ticket, encodedPassword)
+        authMemberStore.resetPassword(ticket, passwordVerifier.encode(request.newPassword))
+        cleanUpAfterCommit("비밀번호 재설정 토큰 지우기", memberId) { authTokenStore.deleteResetToken(request.token) }
 
         log.info("[AuthService.confirmPasswordReset] 비밀번호 초기화 완료. memberId={}", memberId)
         auditLogService.success(

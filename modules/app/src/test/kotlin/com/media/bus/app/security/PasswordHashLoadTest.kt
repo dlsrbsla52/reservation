@@ -169,7 +169,6 @@ class PasswordHashLoadTest {
     fun `비밀번호를 다루는 API는 계산하는 동안 트랜잭션을 열지 않는다`() {
         val currentTicket = { inTransaction { "$memberId:${MemberEntity[memberId].passwordRevision}" } }
         every { valueOps.get("password-reset:token") } answers { currentTicket() }
-        every { valueOps.getAndDelete("password-reset:token") } answers { currentTicket() }
         val session = session()
 
         val responses = listOf(
