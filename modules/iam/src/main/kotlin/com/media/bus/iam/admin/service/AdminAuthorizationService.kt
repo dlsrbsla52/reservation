@@ -15,6 +15,7 @@ import com.media.bus.iam.auth.repository.RolePermissionRepository
 import com.media.bus.iam.auth.repository.RoleRepository
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.member.repository.MemberRepository
+import com.media.bus.iam.support.lockActiveRequester
 import com.media.bus.iam.support.lockWithActiveRequester
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -66,9 +67,14 @@ class AdminAuthorizationService(
             .map { PermissionResponse.of(it) }
     }
 
-    /** 역할에 권한을 할당하고 그 역할의 이름을 돌려준다. */
+    /** 역할에 권한을 할당하고 그 역할의 이름을 돌려준다. 요청자의 행을 먼저 잠가 정지된 관리자는 할당하지 못한다. */
     @Transactional
-    fun assignPermissionToRole(roleId: UUID, request: AssignPermissionRequest): String {
+    fun assignPermissionToRole(
+        requesterId: UUID,
+        roleId: UUID,
+        request: AssignPermissionRequest,
+    ): String {
+        memberRepository.lockActiveRequester(requesterId)
         val role = roleRepository.findById(roleId)
             ?: throw BusinessException(AuthResult.ROLE_NOT_FOUND)
 
@@ -90,9 +96,14 @@ class AdminAuthorizationService(
         return role.name
     }
 
-    /** 역할에서 권한을 해제하고 그 역할의 이름을 돌려준다. */
+    /** 역할에서 권한을 해제하고 그 역할의 이름을 돌려준다. 요청자의 행을 먼저 잠가 정지된 관리자는 해제하지 못한다. */
     @Transactional
-    fun revokePermissionFromRole(roleId: UUID, permissionName: String): String {
+    fun revokePermissionFromRole(
+        requesterId: UUID,
+        roleId: UUID,
+        permissionName: String,
+    ): String {
+        memberRepository.lockActiveRequester(requesterId)
         val role = roleRepository.findById(roleId)
             ?: throw BusinessException(AuthResult.ROLE_NOT_FOUND)
 

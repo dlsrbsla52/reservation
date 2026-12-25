@@ -23,7 +23,7 @@ class AdminAuthorizationFacade(
         roleId: UUID,
         request: AssignPermissionRequest,
     ) {
-        val roleName = adminAuthorizationService.assignPermissionToRole(roleId, request)
+        val roleName = adminAuthorizationService.assignPermissionToRole(requesterId, roleId, request)
         auditLogService.adminAction(
             requesterId,
             AuditAction.ROLE_PERMISSION_ASSIGN,
@@ -39,7 +39,7 @@ class AdminAuthorizationFacade(
         roleId: UUID,
         permissionName: String,
     ) {
-        val roleName = adminAuthorizationService.revokePermissionFromRole(roleId, permissionName)
+        val roleName = adminAuthorizationService.revokePermissionFromRole(requesterId, roleId, permissionName)
         auditLogService.adminAction(
             requesterId,
             AuditAction.ROLE_PERMISSION_REVOKE,

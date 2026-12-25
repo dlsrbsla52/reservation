@@ -13,7 +13,6 @@ import com.media.bus.iam.auth.repository.RolePermissionRepository
 import com.media.bus.iam.auth.repository.RoleRepository
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.auth.service.RoleResolutionService
-import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.dto.MemberWithRole
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
@@ -50,8 +49,6 @@ class AdminMemberServiceTest {
     @MockK private lateinit var memberRepository: MemberRepository
 
     @MockK private lateinit var roleResolutionService: RoleResolutionService
-
-    @MockK private lateinit var loginSessionService: LoginSessionService
 
     @MockK private lateinit var memberRoleRepository: MemberRoleRepository
 
@@ -225,7 +222,7 @@ class AdminMemberServiceTest {
 
         @ParameterizedTest
         @EnumSource(MemberStatus::class, names = ["ACTIVE"], mode = EnumSource.Mode.EXCLUDE)
-        fun `정지와 해제와 비밀번호 초기화를 거절하고 대상을 바꾸지 않는다`(status: MemberStatus) {
+        fun `정지와 해제와 비밀번호 초기화와 강제 로그아웃을 거절하고 대상을 바꾸지 않는다`(status: MemberStatus) {
             val member = mockMember(status = MemberStatus.SUSPENDED)
             val requester = mockMember(id = requesterId, status = status)
             every { memberRepository.findAllByIdsForUpdate(setOf(targetMemberId, requesterId)) } returns listOf(member, requester)
@@ -257,6 +254,7 @@ class AdminMemberServiceTest {
             { adminMemberService.suspendMember(requesterId, targetMemberId, "사유") },
             { adminMemberService.unsuspendMember(requesterId, targetMemberId, "사유") },
             { adminMemberService.resetPassword(requesterId, targetMemberId, "encoded") },
+            { adminMemberService.requireLogoutAllowed(requesterId, targetMemberId) },
         ).forEach(::assertRejected)
 
         private fun assertRejected(work: () -> Unit) {

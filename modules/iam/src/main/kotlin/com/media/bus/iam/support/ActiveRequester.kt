@@ -22,7 +22,7 @@ fun MemberRepository.lockWithActiveRequester(requesterId: UUID, targetMemberId: 
     return LockedMembers(target, requester)
 }
 
-/** 요청자의 행을 잠그고, 지금 활성이 아니면 거절한다. 다룰 대상이 아직 없는 계정 생성에 쓴다 */
+/** 요청자의 행을 잠그고, 지금 활성이 아니면 거절한다. 대상 회원이 없는 계정 생성과 역할 권한 변경에 쓴다 */
 fun MemberRepository.lockActiveRequester(requesterId: UUID): MemberEntity = findByIdForUpdate(requesterId).requireActiveRequester()
 
 private fun MemberEntity?.requireActiveRequester(): MemberEntity =

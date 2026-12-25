@@ -44,7 +44,10 @@ class AdminAuthorizationController(
     fun getRolePermissions(@PathVariable roleId: UUID): ApiResponse<List<PermissionResponse>> =
         ApiResponse.success(adminAuthorizationService.findPermissionsByRoleId(roleId))
 
-    @Operation(summary = "역할에 권한 할당", description = "지정된 역할에 권한을 할당합니다.")
+    @Operation(
+        summary = "역할에 권한 할당",
+        description = "지정된 역할에 권한을 할당합니다. 요청한 관리자가 활성 상태가 아니면 403 A0069입니다.",
+    )
     @PostMapping("/roles/{roleId}/permissions")
     @ResponseStatus(HttpStatus.CREATED)
     fun assignPermission(
@@ -57,7 +60,8 @@ class AdminAuthorizationController(
 
     @Operation(
         summary = "역할에서 권한 해제",
-        description = "지정된 역할에서 권한을 해제합니다. 최고 관리자 역할의 MANAGE는 해제할 수 없습니다(400 A0066).",
+        description = "지정된 역할에서 권한을 해제합니다. 최고 관리자 역할의 MANAGE는 해제할 수 없습니다(400 A0066). " +
+            "요청한 관리자가 활성 상태가 아니면 403 A0069입니다.",
     )
     @DeleteMapping("/roles/{roleId}/permissions/{permissionName}")
     fun revokePermission(

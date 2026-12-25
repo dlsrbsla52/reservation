@@ -35,7 +35,11 @@ class AdminPartnerAccountController(
         ApiResponse.success(partnerAccountFacade.findAccounts(requester.id, agencyId))
 
     /** 파트너 계정을 만든다 */
-    @Operation(summary = "파트너 계정 만들기", description = "첫 로그인 뒤 비밀번호를 바꾸기 전까지는 비밀번호 변경만 할 수 있다. 응답에 비밀번호는 없다.")
+    @Operation(
+        summary = "파트너 계정 만들기",
+        description = "첫 로그인 뒤 비밀번호를 바꾸기 전까지는 비밀번호 변경만 할 수 있다. 응답에 비밀번호는 없다. " +
+            "요청한 관리자가 활성 상태가 아니면 403 A0069다.",
+    )
     @PostMapping
     fun createAccount(
         @CurrentMember requester: MemberPrincipal,
@@ -45,7 +49,11 @@ class AdminPartnerAccountController(
         ApiResponse.success(partnerAccountFacade.create(requester.id, agencyId, request))
 
     /** 임시 비밀번호를 다시 발급한다 */
-    @Operation(summary = "임시 비밀번호 다시 발급", description = "모든 세션을 끝내고 다음 로그인 때 비밀번호를 바꾸게 한다. 정지 상태는 풀리지 않는다.")
+    @Operation(
+        summary = "임시 비밀번호 다시 발급",
+        description = "모든 세션을 끝내고 다음 로그인 때 비밀번호를 바꾸게 한다. 정지 상태는 풀리지 않는다. " +
+            "요청한 관리자가 활성 상태가 아니면 403 A0069다.",
+    )
     @PostMapping("/{memberId}/temporary-password")
     fun reissuePassword(
         @CurrentMember requester: MemberPrincipal,
@@ -94,7 +102,10 @@ class AdminPartnerAccountController(
     }
 
     /** 파트너 계정을 모든 기기에서 로그아웃시킨다 */
-    @Operation(summary = "파트너 계정 강제 로그아웃", description = "계정은 정지되지 않는다. 이 회사의 파트너 계정이 아니면 A0051이다.")
+    @Operation(
+        summary = "파트너 계정 강제 로그아웃",
+        description = "계정은 정지되지 않는다. 이 회사의 파트너 계정이 아니면 A0051, 요청한 관리자가 활성 상태가 아니면 403 A0069다.",
+    )
     @PostMapping("/{memberId}/logout")
     fun logout(
         @CurrentMember requester: MemberPrincipal,

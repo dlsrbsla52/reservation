@@ -56,7 +56,7 @@ class PartnerAccountFacade(
         memberId: UUID,
         password: String,
     ) {
-        partnerAccountService.reissuePassword(agencyId, memberId, passwordVerifier.encode(password))
+        partnerAccountService.reissuePassword(adminId, agencyId, memberId, passwordVerifier.encode(password))
         auditLogService.adminAction(
             adminId,
             AuditAction.PARTNER_PASSWORD_REISSUE,
@@ -89,12 +89,14 @@ class PartnerAccountFacade(
         auditLogService.adminAction(adminId, AuditAction.MEMBER_UNSUSPEND, AuditTargetType.MEMBER, memberId, "reason" to reason)
     }
 
+    /** 계정을 모든 기기에서 로그아웃시킨 뒤 감사 기록을 남긴다. 세션 저장소 장애면 실패한다 */
     fun logout(
         adminId: UUID,
         agencyId: UUID,
         memberId: UUID,
     ) {
-        partnerAccountService.logout(agencyId, memberId)
+        partnerAccountService.requireLogoutAllowed(adminId, agencyId, memberId)
+        loginSessionService.endAll(memberId)
         auditLogService.adminAction(adminId, AuditAction.MEMBER_FORCE_LOGOUT, AuditTargetType.MEMBER, memberId)
     }
 }
