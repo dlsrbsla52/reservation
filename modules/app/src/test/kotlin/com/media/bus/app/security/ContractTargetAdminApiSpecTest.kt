@@ -1,6 +1,7 @@
 package com.media.bus.app.security
 
 import com.media.bus.app.support.createAdminTestTables
+import com.media.bus.app.support.logsOf
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.app.web.logIn
 import com.media.bus.contract.entity.member.MemberType
@@ -8,13 +9,6 @@ import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.iam.audit.entity.AuditLogTable
-import org.apache.logging.log4j.Level
-import org.apache.logging.log4j.LogManager
-import org.apache.logging.log4j.core.LogEvent
-import org.apache.logging.log4j.core.LoggerContext
-import org.apache.logging.log4j.core.appender.AbstractAppender
-import org.apache.logging.log4j.core.config.Configurator
-import org.apache.logging.log4j.core.layout.PatternLayout
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -37,10 +31,7 @@ import java.net.http.HttpResponse
 import java.time.Duration
 import java.time.OffsetDateTime
 import java.util.*
-import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ThreadLocalRandom
-import java.util.concurrent.TimeUnit
 
 /** 계약 대상 관리 API의 권한, 응답 칸, 사업자등록번호 정리, 검색, 사용 중지, 감사 기록, 접근 로그를 실제 요청과 DB(H2)로 확인한다 */
 @BusAppContextTest
@@ -508,40 +499,8 @@ class ContractTargetAdminApiSpecTest {
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString())
     }
 
-    /** 블록을 실행하는 동안 앱이 남긴 모든 로그를 예외 스택트레이스까지 한 문자열로 모은다 */
-    private fun logsOf(block: () -> Unit): String {
-        val lines = ConcurrentLinkedQueue<String>()
-        val drained = CountDownLatch(1)
-        val layout = PatternLayout.newBuilder().withPattern("%-5level %logger - %msg%n%throwable").build()
-        val appender = object : AbstractAppender("계약대상로그검증", null, layout, false, emptyArray()) {
-            override fun append(event: LogEvent) {
-                if (event.message.formattedMessage == DRAIN_MARKER) drained.countDown()
-                else lines += layout.toSerializable(event)
-            }
-        }
-        val context = LogManager.getContext(false) as LoggerContext
-        appender.start()
-        context.configuration.rootLogger.addAppender(appender, null, null)
-        Configurator.setLevel(APP_LOGGER, Level.DEBUG)
-
-        try {
-            block()
-            LogManager.getLogger(APP_LOGGER).info(DRAIN_MARKER)
-            assertThat(drained.await(5, TimeUnit.SECONDS)).isTrue()
-        } finally {
-            context.configuration.removeLogger(APP_LOGGER)
-            context.configuration.rootLogger.removeAppender(appender.name)
-            context.updateLoggers()
-            appender.stop()
-        }
-
-        return lines.joinToString("")
-    }
-
     private companion object {
 
         val FIELD_NAMES = setOf("name", "businessNo", "address", "memo", "status")
-        const val APP_LOGGER = "com.media.bus"
-        const val DRAIN_MARKER = "계약 대상 로그 수집 끝"
     }
 }

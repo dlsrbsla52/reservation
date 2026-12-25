@@ -25,7 +25,7 @@ import java.util.*
 
 /** 승인·반려·가부킹 취소·확정 되돌리기·기한 변경에서 한 건이 업무 예외가 아닌 예외로 끝나도 나머지를 처리하고 200으로 돌려주는지 실제 요청과 DB(H2)로 확인한다. 예외는 포트를 감싼 PartnerBookingAdminPortHook이 낸다 */
 @BusAppContextTest
-@Import(PartnerApiTestConfig::class, PartnerBookingAdminPortHook::class)
+@Import(PartnerApiTestConfig::class)
 @DisplayName("부킹 관리 건별 처리의 서버 오류")
 class AdminPartnerBookingProcessErrorSpecTest {
 
