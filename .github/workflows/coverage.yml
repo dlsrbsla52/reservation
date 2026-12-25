@@ -1,0 +1,71 @@
+name: coverage
+
+# 전 모듈 합산 커버리지. 모든 테스트를 서버 한 대에서 돌려야 해서 느리므로 PR에서는 돌리지 않는다.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    # *PostgresIT 등이 붙는 일회용 서버. 버전은 docker-compose.yml(운영)과 같게 맞춘다.
+    services:
+      postgres:
+        image: postgres:18.3
+        env:
+          # 이 작업이 끝나면 사라지는 서버의 더미 값이다. 테스트 도우미의 기본값과 같다.
+          POSTGRES_PASSWORD: it
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      valkey:
+        image: valkey/valkey:8.1.6
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    # 실제 서버를 쓰는 테스트를 켠다. 변수를 바꾸면 ci.yml과 coverage.yml을 함께 바꾼다.
+    # S3·외부 API가 필요한 테스트는 켜지 않는다(.github/scripts/check-skipped-tests.sh의 허용 목록).
+    env:
+      COMMON_IT_JDBC_URL: jdbc:postgresql://localhost:5432/postgres
+      IAM_IT_JDBC_URL: jdbc:postgresql://localhost:5432/postgres
+      STOP_IT_JDBC_URL: jdbc:postgresql://localhost:5432/postgres
+      CONTENT_IT_JDBC_URL: jdbc:postgresql://localhost:5432/postgres
+      RESERVATION_IT_JDBC_URL: jdbc:postgresql://localhost:5432/postgres
+      RESERVATION_IT_REDIS_PORT: 6379
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      # ci.yml이 읽을 캐시를 main에서 만든다. 빌드 파일이 바뀐 뒤 첫 실행만 캐시 없이 돈다.
+      # cache-provider: basic 은 오픈소스 캐싱이다. 기본값(enhanced)은 private 저장소에서 무료 미리보기라 나중에 제한될 수 있다.
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      # lint와 실행 JAR까지 함께 돌려, ci.yml의 모든 작업이 쓰는 의존성을 캐시에 담는다.
+      - name: coverage
+        run: ./gradlew check :modules:app:bootJar :koverLog :koverXmlReport --console=plain

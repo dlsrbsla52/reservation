@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 테스트가 조용히 건너뛰어지면 실패한다. ./gradlew check 뒤에 실행한다(.github/workflows/ci.yml).
+# 테스트가 조용히 건너뛰어지면 실패한다. ./gradlew check 뒤에 실행한다. CI는 나눠 돌린 결과를 모아 실행한다(.github/workflows/ci.yml).
 #
 #   bash .github/scripts/check-skipped-tests.sh
 #
