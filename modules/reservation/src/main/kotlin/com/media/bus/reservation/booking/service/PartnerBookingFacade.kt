@@ -138,10 +138,9 @@ class PartnerBookingFacade(
     ): ValueChange {
         if (reason != null && reason.length > MAX_REASON_LENGTH) throw BusinessException(CommonResult.VALIDATION_FAIL)
 
-        val holdDays = settingService.findDefaultHoldDays()
         prepareRevivalLock(bookingId)
 
-        return partnerBookingService.approve(adminId, bookingId, reason, holdDays)
+        return partnerBookingService.approve(adminId, bookingId, reason)
     }
 
     /** 만료된 선점이면 서비스가 잠글 거래처 잠금 행을 본 트랜잭션 전에 만들어 둔다. 옛 부킹에는 이 행이 없다 */
