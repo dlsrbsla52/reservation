@@ -18,7 +18,7 @@ import java.io.InputStreamReader
 
 /** 본문이 1MB를 넘는 요청을 413으로 거절하는 필터. 이미지는 저장소에 직접 올리므로 이 서버에는 JSON만 온다. */
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE + 400)
+@Order(RequestBodyLimitFilter.ORDER)
 class RequestBodyLimitFilter(
     private val errorResponseWriter: ErrorResponseWriter,
 ) : OncePerRequestFilter() {
@@ -34,8 +34,20 @@ class RequestBodyLimitFilter(
             return
         }
 
-        chain.doFilter(if (request.contentLengthLong < 0) CountingRequest(request) else request, response)
+        try {
+            chain.doFilter(if (request.contentLengthLong < 0) CountingRequest(request) else request, response)
+        } catch (e: Exception) {
+            if (response.isCommitted || !isTooLarge(e)) throw e
+
+            errorResponseWriter.write(request, response, HttpStatus.CONTENT_TOO_LARGE, CommonResult.CONTENT_TOO_LARGE_FAIL)
+        }
     }
+
+    /** 컨트롤러에 닿기 전에 본문을 읽던 필터에서 난 크기 초과인지 감싼 예외 안쪽까지 확인한다. 원인이 서로를 가리켜도 끝나게 깊이를 제한한다. */
+    private fun isTooLarge(error: Exception): Boolean =
+        generateSequence<Throwable>(error) { it.cause }
+            .take(MAX_CAUSE_DEPTH)
+            .any { it is BusinessException && it.result == CommonResult.CONTENT_TOO_LARGE_FAIL }
 
     /** 길이를 밝히지 않고 나눠 보낸(chunked) 본문을 읽으면서 세는 요청 */
     private class CountingRequest(
@@ -77,8 +89,10 @@ class RequestBodyLimitFilter(
         }
     }
 
-    private companion object {
+    companion object {
 
-        const val MAX_BYTES = 1024L * 1024
+        const val ORDER = Ordered.HIGHEST_PRECEDENCE + 400
+        private const val MAX_BYTES = 1024L * 1024
+        private const val MAX_CAUSE_DEPTH = 10
     }
 }

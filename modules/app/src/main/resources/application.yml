@@ -28,6 +28,8 @@ spring:
   datasource:
     hikari:
       maximum-pool-size: 20   # 예전 서비스 3개 × 20 → 1개 풀 20
+      connection-timeout: 3000 # ms. DB가 멈췄을 때 벌크헤드 퍼밋을 쥔 채 기본값 30초를 기다리지 않게 한다
+      validation-timeout: 2000 # ms. 응답이 멈춘 연결의 확인도 위 시간 안에 끝나게 더 짧게 둔다(기본값 5초)
       # 부킹 잠금을 얻은 뒤의 조회가 최신 커밋을 보려면 READ COMMITTED여야 한다. DB 서버 기본값에 맡기지 않는다
       transaction-isolation: TRANSACTION_READ_COMMITTED
     # 테이블이 스키마를 명시하므로("auth.member", "stop.stop" 등) ?schema= 가 필요 없다
@@ -40,8 +42,6 @@ spring:
     enabled: true
     # iam → stop → reservation 순서로 각 모듈 master 를 include 한다
     changeLog: classpath:/db/changelog/db.changelog-master.xml
-    parameters:
-      log-level: FINE
   jackson:
     default-property-inclusion: NON_NULL
   threads:

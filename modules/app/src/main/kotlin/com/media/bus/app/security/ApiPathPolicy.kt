@@ -58,6 +58,8 @@ object ApiPathPolicy {
     private const val AUTH_PREFIX = "/api/v1/auth"
     private const val MY_INFO_ENDPOINT = "GET /api/v1/member/me"
 
+    val ADMIN_SITE_PREFIXES = listOf(ADMIN_PREFIX, ADMIN_AUTH_PREFIX, PARTNER_PREFIX)
+
     fun isRoutable(path: String, exposeApiDocs: Boolean): Boolean =
         ROUTED_PREFIXES.any { matchesPrefix(path, it) } || (exposeApiDocs && isApiDoc(path))
 
@@ -90,7 +92,7 @@ object ApiPathPolicy {
         path: String,
         site: LoginSite,
     ): Boolean = when {
-        isAdmin(path) || isPartner(path) || matchesPrefix(path, ADMIN_AUTH_PREFIX) -> site == LoginSite.ADMIN
+        ADMIN_SITE_PREFIXES.any { matchesPrefix(path, it) } -> site == LoginSite.ADMIN
         startsSession(method, path) -> site == LoginSite.USER
         else -> true
     }
