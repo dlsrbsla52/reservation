@@ -3,6 +3,7 @@ package com.media.bus.app.security
 import com.media.bus.app.support.LoggedIn
 import com.media.bus.app.support.PartnerApiFixture
 import com.media.bus.app.support.PartnerApiTestConfig
+import com.media.bus.app.support.PostgresContextInitializer
 import com.media.bus.app.support.SavedMember
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.app.web.answerAsEmptyRedis
@@ -16,14 +17,10 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.util.TestPropertyValues
-import org.springframework.context.ApplicationContextInitializer
-import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.annotation.Import
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.test.context.ContextConfiguration
 import java.net.http.HttpResponse
-import java.sql.DriverManager
 import java.time.Duration
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
@@ -31,10 +28,10 @@ import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import javax.sql.DataSource
 
-/** 정지와 겹친 요청자의 관리 요청, 같은 재설정 토큰의 겹친 확정을 실제 PostgreSQL로 확인한다(기본 비활성). 테스트 DB(requester_status_race_it)를 지우고 다시 만든다 */
+/** 정지와 겹친 요청자의 관리 요청, 같은 재설정 토큰의 겹친 확정을 실제 PostgreSQL로 확인한다(기본 비활성). DB는 설정이 같은 다른 PostgreSQL 테스트와 함께 쓴다 */
 @EnabledIfEnvironmentVariable(named = "RESERVATION_IT_JDBC_URL", matches = ".+")
 @BusAppContextTest
-@ContextConfiguration(initializers = [RequesterStatusRacePostgresIT.PostgresInitializer::class])
+@ContextConfiguration(initializers = [PostgresContextInitializer::class])
 @Import(PartnerApiTestConfig::class)
 @DisplayName("요청한 관리자의 상태와 재설정 토큰 경합 PostgreSQL 검증")
 class RequesterStatusRacePostgresIT {
@@ -200,36 +197,8 @@ class RequesterStatusRacePostgresIT {
     private fun logIn(member: SavedMember, password: String): HttpResponse<String> =
         api.requestLogIn(member.loginId, password, LoginSite.USER)
 
-    /** 빈 테스트 DB를 만들고 H2 설정을 그 DB로 덮어 앱이 시작할 때 changelog를 적용하게 한다 */
-    class PostgresInitializer : ApplicationContextInitializer<ConfigurableApplicationContext> {
-
-        override fun initialize(applicationContext: ConfigurableApplicationContext) {
-            val adminUrl = System.getenv("RESERVATION_IT_JDBC_URL")
-            val user = System.getenv("RESERVATION_IT_DB_USER") ?: "postgres"
-            val password = System.getenv("RESERVATION_IT_DB_PASSWORD") ?: "it"
-
-            DriverManager.getConnection(adminUrl, user, password).use { connection ->
-                connection.createStatement().use {
-                    it.execute("DROP DATABASE IF EXISTS $DATABASE WITH (FORCE)")
-                    it.execute("CREATE DATABASE $DATABASE")
-                }
-            }
-
-            TestPropertyValues.of(
-                mapOf(
-                    "spring.datasource.url" to "${adminUrl.substringBeforeLast('/')}/$DATABASE",
-                    "spring.datasource.driver-class-name" to "org.postgresql.Driver",
-                    "spring.datasource.username" to user,
-                    "spring.datasource.password" to password,
-                    "spring.liquibase.enabled" to "true",
-                ),
-            ).applyTo(applicationContext)
-        }
-    }
-
     private companion object {
 
-        const val DATABASE = "requester_status_race_it"
         const val ROUNDS = 10
         const val REQUESTS = 2
         const val TIMEOUT_SECONDS = 30L

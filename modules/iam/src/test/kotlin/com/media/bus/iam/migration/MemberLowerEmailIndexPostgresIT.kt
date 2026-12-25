@@ -7,6 +7,7 @@ import liquibase.database.jvm.JdbcConnection
 import liquibase.resource.ClassLoaderResourceAccessor
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -25,6 +26,11 @@ class MemberLowerEmailIndexPostgresIT {
     @BeforeEach
     fun setUp() {
         database = PostgresTestDatabase.create("IAM", "iam_it_lower_email", CHANGELOG)
+    }
+
+    @AfterEach
+    fun tearDown() {
+        if (::database.isInitialized) database.close()
     }
 
     @Test

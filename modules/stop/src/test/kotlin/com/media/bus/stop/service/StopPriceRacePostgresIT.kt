@@ -32,7 +32,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** 정류장 단가와 수기 등록이 동시에 겹칠 때의 결과와 이력을 실제 PostgreSQL로 확인한다(기본 비활성). 테스트 DB(stop_price_race_it)를 지우고 다시 만든다. 금액은 지어낸 값이다 */
+/** 정류장 단가와 수기 등록이 동시에 겹칠 때의 결과와 이력을 실제 PostgreSQL로 확인한다(기본 비활성). 금액은 지어낸 값이다 */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @DisplayName("정류장 단가 동시 변경 PostgreSQL 검증")
 class StopPriceRacePostgresIT {

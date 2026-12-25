@@ -40,13 +40,14 @@ import javax.sql.DataSource
 @DisplayName("정산 비율 동시 변경 PostgreSQL 검증")
 class CommissionRacePostgresIT {
 
+    private lateinit var database: PostgresTestDatabase
     private lateinit var race: LockRace
     private lateinit var context: AnnotationConfigApplicationContext
     private lateinit var service: AdminCommissionService
 
     @BeforeAll
     fun setUp() {
-        val database = PostgresTestDatabase.create("IAM", "iam_it_commission_race", "db/changelog/iam/db.changelog-master.xml")
+        database = PostgresTestDatabase.create("IAM", "iam_it_commission_race", "db/changelog/iam/db.changelog-master.xml")
         race = LockRace(database)
         context = lockRaceContext(database, AdminCommissionService::class.java) {
             AdminCommissionService(ManagerCommissionRepository(), ContractCommissionOverrideRepository(), CommissionRateHistoryRepository())
@@ -57,6 +58,7 @@ class CommissionRacePostgresIT {
     @AfterAll
     fun tearDown() {
         if (::context.isInitialized) context.close()
+        if (::database.isInitialized) database.close()
     }
 
     @Test

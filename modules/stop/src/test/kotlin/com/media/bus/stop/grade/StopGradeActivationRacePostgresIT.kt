@@ -35,7 +35,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** 준비 중인 두 등급표를 동시에 적용할 때 하나만 적용 중이 되고 늦은 쪽은 S0025(409)로 준비 중 그대로인지 실제 PostgreSQL로 확인한다(기본 비활성). 테스트 DB(stop_grade_race_it)를 지우고 다시 만든다 */
+/** 준비 중인 두 등급표를 동시에 적용할 때 하나만 적용 중이 되고 늦은 쪽은 S0025(409)로 준비 중 그대로인지 실제 PostgreSQL로 확인한다(기본 비활성) */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @DisplayName("등급표 동시 적용 PostgreSQL 검증")
 class StopGradeActivationRacePostgresIT {

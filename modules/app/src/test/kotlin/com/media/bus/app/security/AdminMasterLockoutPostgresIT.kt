@@ -1,5 +1,6 @@
 package com.media.bus.app.security
 
+import com.media.bus.app.support.PostgresContextInitializer
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.app.web.RedisAuditMockTestConfig
 import com.media.bus.app.web.answerAsEmptyRedis
@@ -25,9 +26,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.boot.test.util.TestPropertyValues
-import org.springframework.context.ApplicationContextInitializer
-import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.annotation.Import
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.data.redis.core.ValueOperations
@@ -40,7 +38,6 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
-import java.sql.DriverManager
 import java.time.Duration
 import java.util.*
 import java.util.concurrent.Callable
@@ -48,10 +45,10 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.sql.DataSource
 
-/** 활성 최고 관리자 두 명의 동시 요청 뒤에도 한 명이 남는지 실제 PostgreSQL로 확인한다(기본 비활성). 테스트 DB(admin_master_lockout_it)를 지우고 다시 만든다 */
+/** 활성 최고 관리자 두 명의 동시 요청 뒤에도 한 명이 남는지 실제 PostgreSQL로 확인한다(기본 비활성) */
 @EnabledIfEnvironmentVariable(named = "RESERVATION_IT_JDBC_URL", matches = ".+")
 @BusAppContextTest
-@ContextConfiguration(initializers = [AdminMasterLockoutPostgresIT.PostgresInitializer::class])
+@ContextConfiguration(initializers = [PostgresContextInitializer::class])
 @Import(RedisAuditMockTestConfig::class)
 @DisplayName("최고 관리자 잠김 방지 PostgreSQL 검증")
 class AdminMasterLockoutPostgresIT {
@@ -223,36 +220,8 @@ class AdminMasterLockoutPostgresIT {
         val session: Map<String, String>,
     )
 
-    /** 빈 테스트 DB를 만들고 H2 설정을 그 DB로 덮어 앱이 시작할 때 changelog를 적용하게 한다 */
-    class PostgresInitializer : ApplicationContextInitializer<ConfigurableApplicationContext> {
-
-        override fun initialize(applicationContext: ConfigurableApplicationContext) {
-            val adminUrl = System.getenv("RESERVATION_IT_JDBC_URL")
-            val user = System.getenv("RESERVATION_IT_DB_USER") ?: "postgres"
-            val password = System.getenv("RESERVATION_IT_DB_PASSWORD") ?: "it"
-
-            DriverManager.getConnection(adminUrl, user, password).use { connection ->
-                connection.createStatement().use {
-                    it.execute("DROP DATABASE IF EXISTS $DATABASE WITH (FORCE)")
-                    it.execute("CREATE DATABASE $DATABASE")
-                }
-            }
-
-            TestPropertyValues.of(
-                mapOf(
-                    "spring.datasource.url" to "${adminUrl.substringBeforeLast('/')}/$DATABASE",
-                    "spring.datasource.driver-class-name" to "org.postgresql.Driver",
-                    "spring.datasource.username" to user,
-                    "spring.datasource.password" to password,
-                    "spring.liquibase.enabled" to "true",
-                ),
-            ).applyTo(applicationContext)
-        }
-    }
-
     private companion object {
 
-        const val DATABASE = "admin_master_lockout_it"
         const val ROUNDS = 20
         const val TIMEOUT_SECONDS = 30L
         const val OVERLAP_WAIT_SECONDS = 10L

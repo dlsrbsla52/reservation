@@ -30,7 +30,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** 같은 등급과 시작일의 단가를 동시에 등록하면 하나만 저장되고 나머지는 S0028(409)인지 실제 PostgreSQL로 확인한다(기본 비활성). 테스트 DB(stop_grade_price_race_it)를 지우고 다시 만든다. 금액은 지어낸 값이다 */
+/** 같은 등급과 시작일의 단가를 동시에 등록하면 하나만 저장되고 나머지는 S0028(409)인지 실제 PostgreSQL로 확인한다(기본 비활성). 금액은 지어낸 값이다 */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @DisplayName("등급별 단가 동시 등록 PostgreSQL 검증")
 class GradePriceRacePostgresIT {

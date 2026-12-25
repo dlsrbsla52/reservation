@@ -39,13 +39,14 @@ class StopHoldRedisPostgresIT {
 
     private val holdProperties = HoldProperties(gateTtl = Duration.ofSeconds(10), occupiedCacheTtl = Duration.ofSeconds(60))
 
+    private lateinit var database: PostgresTestDatabase
     private lateinit var redisConnection: LettuceConnectionFactory
     private lateinit var redis: StringRedisTemplate
     private lateinit var env: BookingTestEnv
 
     @BeforeAll
     fun setUp() {
-        val database = PostgresTestDatabase.create("RESERVATION", "stop_hold_redis", "db/changelog/reservation/db.changelog-master.xml")
+        database = PostgresTestDatabase.create("RESERVATION", "stop_hold_redis", "db/changelog/reservation/db.changelog-master.xml")
         redisConnection = LettuceConnectionFactory("localhost", System.getenv("RESERVATION_IT_REDIS_PORT").toInt())
         redisConnection.afterPropertiesSet()
         redisConnection.start()
@@ -61,6 +62,7 @@ class StopHoldRedisPostgresIT {
     fun tearDown() {
         env.close()
         redisConnection.destroy()
+        database.close()
     }
 
     private fun keyOf(stop: StopInfo): String = StopHoldGate.keyOf(stop.id, StopSlot.DEFAULT_NO)

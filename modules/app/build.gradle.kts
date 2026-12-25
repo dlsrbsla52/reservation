@@ -29,11 +29,12 @@ dependencies {
     // 문서 생성(openapi 프로필)이 bootRun 클래스패스에서 쓴다
     "developmentOnly"("com.h2database:h2")
     testRuntimeOnly("com.h2database:h2")
+    testImplementation(testFixtures(project(":modules:common")))
     // 세션 만료·회원별 삭제처럼 실제 Valkey 에서만 확인되는 동작을 테스트한다
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
 }
 
-// 스프링 컨텍스트를 여러 벌 띄워 두므로 기본 512MB로는 메모리가 모자라 테스트가 멈춘다
+// 스프링 컨텍스트를 여러 벌 띄워 둔다. 실제 DB 테스트까지 켜면 끝날 때 약 620MB가 남고 힙은 약 1GB까지 커진다(2026-12-25 측정)
 tasks.named<Test>("test") {
     maxHeapSize = "2g"
 }
