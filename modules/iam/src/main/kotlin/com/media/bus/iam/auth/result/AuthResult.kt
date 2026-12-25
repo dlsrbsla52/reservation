@@ -70,6 +70,8 @@ enum class AuthResult(
     CANNOT_CHANGE_OWN_ROLE("A0065", "본인의 역할은 변경할 수 없습니다."),
     MASTER_MANAGE_REQUIRED("A0066", "최고 관리자 역할의 관리 권한은 해제할 수 없습니다."),
     LAST_ACTIVE_MASTER("A0067", "활성 상태인 최고 관리자가 한 명 이상 남아 있어야 합니다.", HttpStatus.CONFLICT),
+    CANNOT_UNSUSPEND_SELF("A0068", "자기 자신의 정지는 해제할 수 없습니다."),
+    REQUESTER_NOT_ACTIVE("A0069", "활성 상태인 관리자만 처리할 수 있습니다.", HttpStatus.FORBIDDEN),
     ;
 
     override fun httpStatus(): HttpStatus = httpStatus

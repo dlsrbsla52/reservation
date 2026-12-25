@@ -72,6 +72,17 @@ class MemberStatusSpecTest {
         }
 
         @Test
+        fun `이미 정지된 회원을 다시 정지하면 성공하고 상태와 이력이 그대로다`() {
+            val target = saveMember(MemberStatus.ACTIVE)
+            val first = api.admin()
+            api.assertSuccess(suspendMember(target, first))
+
+            val response = suspendMember(target, api.admin())
+
+            assertChanged(response, target, StatusChange(MemberStatus.ACTIVE, MemberStatus.SUSPENDED, SUSPEND_REASON, first.member.id))
+        }
+
+        @Test
         fun `정지된 회원을 해제하면 활성 상태가 되고 관리자가 처리한 이력이 한 줄 남는다`() {
             val admin = api.admin()
             val target = saveMember(MemberStatus.SUSPENDED)
@@ -132,10 +143,9 @@ class MemberStatusSpecTest {
     @DisplayName("허용하지 않는 상태")
     inner class Rejected {
 
-        @ParameterizedTest
-        @EnumSource(MemberStatus::class, names = ["SUSPENDED", "WITHDRAWN"])
-        fun `이미 정지됐거나 탈퇴한 회원의 정지는 A0013이고 상태와 이력이 그대로다`(before: MemberStatus) =
-            assertRejected(before, "A0013") { suspendMember(it, api.admin()) }
+        @Test
+        fun `탈퇴한 회원의 정지는 A0013이고 상태와 이력이 그대로다`() =
+            assertRejected(MemberStatus.WITHDRAWN, "A0013") { suspendMember(it, api.admin()) }
 
         @ParameterizedTest
         @EnumSource(MemberStatus::class, names = ["ACTIVE", "INACTIVE", "WITHDRAWN"])

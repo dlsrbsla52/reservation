@@ -134,12 +134,14 @@ class InputLimitTest {
 
         @Test
         fun `관리자를 만들 때도 비밀번호와 이름 길이를 검사한다`() {
+            val requester = sessionRepository.logIn(admin.copy(id = saveMaster()))
+
             fun create(password: String = password(72), name: String = "관리자"): Int {
                 val id = "adm_${UUID.randomUUID().toString().take(8)}"
                 val body = """{"loginId":"$id","password":"$password","email":"$id@example.com",
                     "phoneNumber":"01012345678","memberType":"ADMIN_USER","memberName":"$name"}"""
 
-                return send("POST", "/api/v1/admin/members", BodyPublishers.ofString(body), sessionRepository.logIn(admin)).statusCode()
+                return send("POST", "/api/v1/admin/members", BodyPublishers.ofString(body), requester).statusCode()
             }
 
             assertThat(create()).isEqualTo(201)
@@ -168,6 +170,13 @@ class InputLimitTest {
 
             assertThat(response.statusCode()).isEqualTo(400)
             assertThat(response.body()).contains("\"code\":\"00260\"")
+        }
+
+        private fun saveMaster(): UUID = TransactionTemplate(transactionManager).execute {
+            val id = "mst_${UUID.randomUUID().toString().take(8)}"
+            val master = MemberEntity.createAdmin(id, "encoded", "$id@example.com", "01012345678", "최고관리자")
+            MemberRoleEntity.create(master, role(MemberType.ADMIN_MASTER))
+            master.id.value
         }
 
         private fun password(length: Int) = "Pass1!".padEnd(length, 'a')

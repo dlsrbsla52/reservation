@@ -31,6 +31,8 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import java.time.OffsetDateTime
 import java.util.*
 import java.util.function.Consumer
@@ -194,18 +196,71 @@ class AdminMemberServiceTest {
         }
 
         @Test
-        fun `비ACTIVE 회원`() {
+        fun `이미 정지된 회원이면 상태와 이력을 바꾸지 않고 마지막 최고 관리자인지도 보지 않는다`() {
             val member = mockMember(status = MemberStatus.SUSPENDED)
+            val requester = mockMember(id = requesterId)
+            every { memberRepository.findAllByIdsForUpdate(setOf(targetMemberId, requesterId)) } returns listOf(member, requester)
+
+            adminMemberService.suspendMember(requesterId, targetMemberId, "사유")
+
+            verify(exactly = 0) { member.transition(any(), any(), any()) }
+            verify(exactly = 0) { activeMasterGuard.requireAnotherActiveMaster(any()) }
+        }
+
+        @Test
+        fun `탈퇴한 회원`() {
+            val member = mockMember(status = MemberStatus.WITHDRAWN)
             val requester = mockMember(id = requesterId)
             every { memberRepository.findAllByIdsForUpdate(setOf(targetMemberId, requesterId)) } returns listOf(member, requester)
 
             assertThatThrownBy { adminMemberService.suspendMember(requesterId, targetMemberId, "사유") }
                 .isInstanceOf(BusinessException::class.java)
-                .satisfies(
-                    Consumer { ex ->
-                        assertThat((ex as BusinessException).result).isEqualTo(AuthResult.MEMBER_NOT_ACTIVE)
-                    },
-                )
+                .extracting("result").isEqualTo(AuthResult.MEMBER_NOT_ACTIVE)
+        }
+    }
+
+    @Nested
+    @DisplayName("활성이 아닌 요청자")
+    inner class InactiveRequester {
+
+        @ParameterizedTest
+        @EnumSource(MemberStatus::class, names = ["ACTIVE"], mode = EnumSource.Mode.EXCLUDE)
+        fun `정지와 해제와 비밀번호 초기화를 거절하고 대상을 바꾸지 않는다`(status: MemberStatus) {
+            val member = mockMember(status = MemberStatus.SUSPENDED)
+            val requester = mockMember(id = requesterId, status = status)
+            every { memberRepository.findAllByIdsForUpdate(setOf(targetMemberId, requesterId)) } returns listOf(member, requester)
+
+            assertTargetWorksRejected()
+            verify(exactly = 0) { member.transition(any(), any(), any()) }
+            verify(exactly = 0) { member.reissuePassword(any()) }
+        }
+
+        @Test
+        fun `요청자와 대상이 모두 없으면 요청자를 먼저 거절한다`() {
+            every { memberRepository.findAllByIdsForUpdate(setOf(targetMemberId, requesterId)) } returns emptyList()
+
+            assertTargetWorksRejected()
+        }
+
+        @Test
+        fun `관리자 계정 생성은 정지됐거나 없는 요청자면 입력을 보기 전에 거절한다`() {
+            listOf(mockMember(id = requesterId, status = MemberStatus.SUSPENDED), null).forEach { requester ->
+                every { memberRepository.findByIdForUpdate(requesterId) } returns requester
+
+                assertRejected { adminMemberService.createAdminMember(requesterId, mockk(), "encoded") }
+            }
+
+            verify { listOf(adminRegisterRequestValidator, roleRepository, commissionService) wasNot Called }
+        }
+
+        private fun assertTargetWorksRejected() = listOf<() -> Unit>(
+            { adminMemberService.suspendMember(requesterId, targetMemberId, "사유") },
+            { adminMemberService.unsuspendMember(requesterId, targetMemberId, "사유") },
+            { adminMemberService.resetPassword(requesterId, targetMemberId, "encoded") },
+        ).forEach(::assertRejected)
+
+        private fun assertRejected(work: () -> Unit) {
+            assertThatThrownBy { work() }.extracting("result").isEqualTo(AuthResult.REQUESTER_NOT_ACTIVE)
         }
     }
 
@@ -231,6 +286,12 @@ class AdminMemberServiceTest {
 
             assertThatThrownBy { adminMemberService.unsuspendMember(requesterId, targetMemberId, "사유") }
                 .extracting("result").isEqualTo(AuthResult.MEMBER_NOT_FOUND)
+        }
+
+        @Test
+        fun `자기 자신 해제`() {
+            assertThatThrownBy { adminMemberService.unsuspendMember(targetMemberId, targetMemberId, "사유") }
+                .extracting("result").isEqualTo(AuthResult.CANNOT_UNSUSPEND_SELF)
         }
 
         @Test

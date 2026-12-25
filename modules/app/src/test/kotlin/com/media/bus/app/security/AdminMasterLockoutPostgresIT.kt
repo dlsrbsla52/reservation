@@ -41,11 +41,12 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.sql.DriverManager
+import java.time.Duration
 import java.util.*
 import java.util.concurrent.Callable
-import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import javax.sql.DataSource
 
 /** 활성 최고 관리자 두 명의 동시 요청 뒤에도 한 명이 남는지 실제 PostgreSQL로 확인한다(기본 비활성). 테스트 DB(admin_master_lockout_it)를 지우고 다시 만든다 */
 @EnabledIfEnvironmentVariable(named = "RESERVATION_IT_JDBC_URL", matches = ".+")
@@ -63,6 +64,9 @@ class AdminMasterLockoutPostgresIT {
 
     @Autowired
     private lateinit var transactionManager: PlatformTransactionManager
+
+    @Autowired
+    private lateinit var dataSource: DataSource
 
     @Value("\${local.server.port}")
     private var port: Int = 0
@@ -93,7 +97,7 @@ class AdminMasterLockoutPostgresIT {
 
     @Test
     fun `두 최고 관리자가 서로를 동시에 정지하면 하나만 성공하고 한 명이 남는다`() =
-        assertOnlyOneSucceeds(setOf(LAST_MASTER, LOGGED_OUT)) { first, second ->
+        assertOnlyOneSucceeds(setOf(REQUESTER_NOT_ACTIVE, LOGGED_OUT)) { first, second ->
             sendTogether({ suspendMember(second, first) }, { suspendMember(first, second) })
         }
 
@@ -105,7 +109,7 @@ class AdminMasterLockoutPostgresIT {
 
     @Test
     fun `최고 관리자가 상대를 강등하는 동시에 본인이 탈퇴하면 하나만 성공하고 한 명이 남는다`() =
-        assertOnlyOneSucceeds(setOf(LAST_MASTER, LOGGED_OUT)) { first, second ->
+        assertOnlyOneSucceeds(setOf(LAST_MASTER, LOGGED_OUT, REQUESTER_NOT_ACTIVE)) { first, second ->
             sendTogether({ demote(second, first) }, { withdraw(first) })
         }
 
@@ -124,20 +128,43 @@ class AdminMasterLockoutPostgresIT {
         assertThat(outcomes.single { it != SUCCESS }).describedAs(description).isIn(losses)
     }
 
-    /** 두 요청의 출발점을 맞춰 함께 보내고 결과를 "상태 코드" 문자열로 돌려준다 */
+    /** 최고 관리자 역할 행을 잠근 채 요청을 모두 보내고, 전부 DB 잠금을 기다리는 것을 확인한 뒤 풀어 결과를 "상태 코드" 문자열로 돌려준다 */
     private fun sendTogether(vararg requests: () -> HttpResponse<String>): List<String> {
-        val start = CyclicBarrier(requests.size)
+        val sent = dataSource.connection.use { holder ->
+            holder.autoCommit = false
 
-        return requests
-            .map { request ->
-                pool.submit(
-                    Callable {
-                        start.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                        request()
-                    },
-                )
+            try {
+                holder.createStatement().use { it.execute("SELECT id FROM auth.role WHERE name = 'ADMIN_MASTER' FOR UPDATE") }
+                requests.map { pool.submit(Callable { it() }) }.also { awaitBlocked(it.size) }
+            } finally {
+                holder.rollback()
             }
-            .map { outcomeOf(it.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)) }
+        }
+
+        return sent.map { outcomeOf(it.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)) }
+    }
+
+    /** 요청 [count]개가 모두 DB 잠금을 기다릴 때까지 기다린다. 제한 시간 안에 되지 않으면 요청이 겹치지 않은 것이므로 실패한다 */
+    private fun awaitBlocked(count: Int) {
+        val deadline = System.nanoTime() + Duration.ofSeconds(OVERLAP_WAIT_SECONDS).toNanos()
+        var blocked = blockedConnectionCount()
+
+        while (blocked < count && System.nanoTime() < deadline) {
+            Thread.sleep(POLL_MILLIS)
+            blocked = blockedConnectionCount()
+        }
+
+        assertThat(blocked).describedAs("DB 잠금을 기다리는 요청 수").isGreaterThanOrEqualTo(count)
+    }
+
+    private fun blockedConnectionCount(): Int = dataSource.connection.use { connection ->
+        connection.createStatement().use { statement ->
+            statement.executeQuery("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()")
+                .use {
+                    it.next()
+                    it.getInt(1)
+                }
+        }
     }
 
     private fun outcomeOf(response: HttpResponse<String>): String =
@@ -228,9 +255,12 @@ class AdminMasterLockoutPostgresIT {
         const val DATABASE = "admin_master_lockout_it"
         const val ROUNDS = 20
         const val TIMEOUT_SECONDS = 30L
+        const val OVERLAP_WAIT_SECONDS = 10L
+        const val POLL_MILLIS = 10L
         const val SUCCESS = "200"
         const val LAST_MASTER = "409 A0067"
         const val LOGGED_OUT = "401 A0031"
+        const val REQUESTER_NOT_ACTIVE = "403 A0069"
         val CODE = Regex("\"code\":\"(\\w+)\"")
     }
 }

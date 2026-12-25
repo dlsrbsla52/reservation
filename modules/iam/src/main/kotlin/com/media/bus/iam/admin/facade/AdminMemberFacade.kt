@@ -25,7 +25,7 @@ class AdminMemberFacade(
     fun createAdminMember(requesterId: UUID, request: CreateAdminMemberRequest): AdminMemberResponse {
         val encodedPassword = passwordVerifier.encode(request.password)
 
-        return adminMemberService.createAdminMember(request, encodedPassword).also {
+        return adminMemberService.createAdminMember(requesterId, request, encodedPassword).also {
             auditLogService.adminAction(
                 requesterId,
                 AuditAction.ADMIN_CREATE,
@@ -50,7 +50,7 @@ class AdminMemberFacade(
             auditLogService.adminAction(requesterId, AuditAction.MEMBER_VIEW, AuditTargetType.MEMBER, memberId)
         }
 
-    /** 회원을 정지하고 감사 기록을 남긴 뒤 모든 세션을 끝낸다 */
+    /** 회원을 정지하고 감사 기록을 남긴 뒤 모든 세션을 끝낸다. 이미 정지된 회원이면 남은 세션을 다시 끝낸다 */
     fun suspendMember(
         requesterId: UUID,
         targetMemberId: UUID,

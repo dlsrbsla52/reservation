@@ -13,6 +13,7 @@ import com.media.bus.iam.auth.repository.RolePermissionRepository
 import com.media.bus.iam.auth.repository.RoleRepository
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.member.repository.MemberRepository
+import com.media.bus.iam.support.lockWithActiveRequester
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -131,8 +132,7 @@ class AdminAuthorizationService(
     ): String? {
         if (requesterId == memberId) throw BusinessException(AuthResult.CANNOT_CHANGE_OWN_ROLE)
 
-        val member = memberRepository.findByIdForUpdate(memberId)
-            ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
+        val member = memberRepository.lockWithActiveRequester(requesterId, memberId).target
 
         val newRole = roleRepository.findByName(request.roleName)
             ?: throw BusinessException(AuthResult.ROLE_NOT_FOUND)
