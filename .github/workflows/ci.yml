@@ -16,6 +16,41 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
+    # *PostgresIT 등이 붙는 일회용 서버. 버전은 docker-compose.yml(운영)과 같게 맞춘다.
+    services:
+      postgres:
+        image: postgres:18.3
+        env:
+          # 이 작업이 끝나면 사라지는 서버의 더미 값이다. 테스트 도우미의 기본값과 같다.
+          POSTGRES_PASSWORD: it
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      valkey:
+        image: valkey/valkey:8.1.6
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    # 실제 서버를 쓰는 테스트를 켠다. 테스트 작업의 입력이라 단계마다 다르면 coverage 단계가 테스트를 다시 돌린다.
+    # S3·외부 API가 필요한 테스트는 켜지 않는다(.github/scripts/check-skipped-tests.sh의 허용 목록).
+    env:
+      COMMON_IT_JDBC_URL: jdbc:postgresql://localhost:5432/postgres
+      IAM_IT_JDBC_URL: jdbc:postgresql://localhost:5432/postgres
+      STOP_IT_JDBC_URL: jdbc:postgresql://localhost:5432/postgres
+      CONTENT_IT_JDBC_URL: jdbc:postgresql://localhost:5432/postgres
+      RESERVATION_IT_JDBC_URL: jdbc:postgresql://localhost:5432/postgres
+      RESERVATION_IT_REDIS_PORT: 6379
+
     steps:
       - uses: actions/checkout@v7
 
@@ -33,6 +68,10 @@ jobs:
       # lint(forbiddenapis·ktlint)와 모든 모듈 테스트. Testcontainers 테스트는 러너의 Docker를 쓴다.
       - name: check
         run: ./gradlew check :modules:app:bootJar --console=plain
+
+      # 환경변수 이름이 바뀌거나 서버가 빠져 테스트가 조용히 건너뛰어지면 실패시킨다.
+      - name: skipped tests
+        run: bash .github/scripts/check-skipped-tests.sh
 
       - name: coverage
         run: ./gradlew :koverLog :koverXmlReport --console=plain

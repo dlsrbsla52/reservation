@@ -1,9 +1,7 @@
 package com.media.bus.app.migration
 
 import com.media.bus.common.exceptions.BusinessException
-import com.media.bus.reservation.booking.entity.BookingConfirmGroupTable
-import com.media.bus.reservation.booking.entity.BookingConfirmItemTable
-import com.media.bus.reservation.booking.entity.ReservationHistoryTable
+import com.media.bus.common.test.PostgresTestDatabase
 import com.media.bus.reservation.contracttarget.dto.ContractTargetProfile
 import com.media.bus.reservation.contracttarget.dto.ContractTargetSearchCondition
 import com.media.bus.reservation.contracttarget.entity.ContractTargetTable
@@ -11,19 +9,10 @@ import com.media.bus.reservation.contracttarget.entity.enums.ContractTargetStatu
 import com.media.bus.reservation.contracttarget.repository.ContractTargetRepository
 import com.media.bus.reservation.contracttarget.service.ContractTargetFacade
 import com.media.bus.reservation.contracttarget.service.ContractTargetService
-import com.media.bus.reservation.reservation.entity.ReservationTable
 import com.media.bus.reservation.reservation.result.ReservationResult
-import liquibase.Liquibase
-import liquibase.database.DatabaseFactory
-import liquibase.database.jvm.JdbcConnection
-import liquibase.resource.ClassLoaderResourceAccessor
 import org.assertj.core.api.Assertions.assertThat
-import org.jetbrains.exposed.v1.core.inSubQuery
-import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.deleteAll
-import org.jetbrains.exposed.v1.jdbc.deleteWhere
-import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
@@ -42,35 +31,21 @@ import java.util.*
 @DisplayName("계약 대상 PostgreSQL 검증")
 class ContractTargetPostgresIT {
 
+    private lateinit var postgres: PostgresTestDatabase
     private lateinit var db: Database
-    private lateinit var url: String
-    private val user = System.getenv("RESERVATION_IT_DB_USER") ?: "postgres"
-    private val password = System.getenv("RESERVATION_IT_DB_PASSWORD") ?: "it"
     private val service = ContractTargetService(ContractTargetRepository())
     private val facade = ContractTargetFacade(service)
     private val adminId = UUID.randomUUID()
 
     @BeforeAll
     fun setUp() {
-        url = System.getenv("RESERVATION_IT_JDBC_URL")
-        DriverManager.getConnection(url, user, password).use { connection ->
-            val database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
-            Liquibase("db/changelog/reservation/db.changelog-master.xml", ClassLoaderResourceAccessor(), database).update("")
-        }
-        db = Database.connect(url = url, driver = "org.postgresql.Driver", user = user, password = password)
+        postgres = PostgresTestDatabase.create("RESERVATION", "contract_target_it", "db/changelog/reservation/db.changelog-master.xml")
+        db = Database.connect(url = postgres.url, driver = "org.postgresql.Driver", user = postgres.user, password = postgres.password)
     }
 
-    /** 같은 DB에서 먼저 돈 부킹 테스트의 승인 그룹이 계약 대상을 가리키므로(V009 FK) 그룹과 그 부킹부터 지운다 */
     @BeforeEach
     fun clean() {
-        transaction(db) {
-            val grouped = ReservationTable.select(ReservationTable.id).where { ReservationTable.confirmGroupId.isNotNull() }
-            ReservationHistoryTable.deleteWhere { ReservationHistoryTable.reservationId inSubQuery grouped }
-            BookingConfirmItemTable.deleteAll()
-            ReservationTable.deleteWhere { ReservationTable.confirmGroupId.isNotNull() }
-            BookingConfirmGroupTable.deleteAll()
-            ContractTargetTable.deleteAll()
-        }
+        transaction(db) { ContractTargetTable.deleteAll() }
     }
 
     @Test
@@ -161,7 +136,7 @@ class ContractTargetPostgresIT {
 
     private fun insertRaw(businessNo: String?, name: String = "직접 넣은 대상"): UUID {
         val id = UUID.randomUUID()
-        DriverManager.getConnection(url, user, password).use { connection ->
+        DriverManager.getConnection(postgres.url, postgres.user, postgres.password).use { connection ->
             connection.prepareStatement(
                 "INSERT INTO reservation.contract_target (id, name, business_no, status, created_by, updated_by) VALUES (?, ?, ?, 'ACTIVE', ?, ?)",
             ).use {

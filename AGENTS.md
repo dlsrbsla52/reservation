@@ -93,7 +93,8 @@ docker compose -f docker-compose-local.yml up -d database valkey   # 앱은 IDE�
 - 바꾼 모듈마다 `./gradlew :modules:<module>:test`를 실행한다. `:modules:app:test`(아키텍처·보안·어댑터 테스트)와 `:modules:app:bootJar`도 확인한다.
 - 여러 모듈이나 공유 모듈(`common`, `auth-contract`)을 바꿨으면 `./gradlew clean build`로 전체를 확인한다.
 - 커버리지는 `./gradlew :koverLog`(합계)·`:koverHtmlReport`(`build/reports/kover/html`)로 본다. 전체 테스트를 돌린다.
-- GitHub Actions(`.github/workflows/ci.yml`)가 PR과 main push마다 `check`·`:modules:app:bootJar`·커버리지를 돌린다.
+- GitHub Actions(`.github/workflows/ci.yml`)가 PR과 main push마다 `check`·`:modules:app:bootJar`·커버리지를 돌린다. PostgreSQL 18.3·Valkey 8.1.6을 붙여 `*IT`도 모두 돌리고, 허용 목록 밖에서 건너뛴 테스트가 있으면 실패한다.
+- **로컬 `check`는 `{접두사}_IT_*` 환경변수가 없으면 `*IT`를 건너뛴다.** 행 잠금·제약·changelog·Exposed Table을 바꿨으면 `docs/agents/integration-tests.md`대로 일회용 DB를 띄워 돌린다.
 - lint는 `check`에 묶여 있다(`./gradlew check`). 모듈 하나만 볼 때는 `./gradlew :modules:<module>:busLint`, 자동 수정은 `./gradlew ktlintFormat`. 규칙·메시지·우회 방지 장치는 `docs/agents/rules.md`에 있다. lint 위반은 코드를 고쳐 통과시키고 `lint/`·`.editorconfig`·`@Suppress`로 피하지 않는다.
 - Claude Code(`.claude/settings.json`)와 Codex(`.codex/hooks.json`, 이 맥 전용) 모두 같은 hook 스크립트(`.claude/hooks/`)로 편집 후 턴 종료 시 바뀐 모듈의 테스트와 `busLint`를 돌리고 lint 우회를 막는다. 도메인 모듈만 바꾸면 `app` 테스트는 돌지 않으니 직접 실행한다. Codex는 사용자 확인(ask)을 지원하지 않아 우회 시도는 거절된다.
 
@@ -112,6 +113,7 @@ docker compose -f docker-compose-local.yml up -d database valkey   # 앱은 IDE�
 |---|---|---|
 | 규칙 대장 | lint·hook 규칙의 판정 기준, 규칙을 추가·변경할 때 | `docs/agents/rules.md` |
 | 블루그린 DB 마이그레이션 규칙 | changelog나 Exposed Table·enum을 바꿀 때 | `docs/agents/db-migration.md` |
+| 실제 서버를 쓰는 테스트 | `*IT`를 돌리거나 만들 때, CI의 테스트 환경을 고칠 때 | `docs/agents/integration-tests.md` |
 | lint 파일 지도 | `lint/`·`.editorconfig`·hook 스크립트를 고칠 때 | `docs/agents/lint-files.md` |
 | 모듈별 상세 | 각 모듈 `AGENTS.md`의 "참조 문서" 표 | `docs/agents/` |
 

@@ -332,7 +332,7 @@ Prometheus, Tempo, Loki, Alloy, Grafana는 현재 Compose 구성에 포함하지
 
 - 엔티티는 정적 팩토리(`create`)로 만듭니다.
 - 상태는 엔티티 메서드로만 바꿉니다. `ReservationEntity.status`는 `private set`이고 `changeStatus()`가 상태·선점 만료·수정 시각을 함께 바꿉니다. 가능한 전이는 `ReservationStatus.canTransitionTo()`에 있습니다.
-- 경우가 나뉘는 값은 `sealed interface`로 둡니다: 조회 조건 `StopSearchCriteria`(`ByPk`·`ByStopId`·`ByArsNo`·`ByStopName`), 판매자 유형별 수수료 규칙 `StaffRateRule`(`SalariedRule`·`IncentiveRule`·`AgencyRule`), 요율 결정 결과 `RateResolution`(`Resolved`·`OnHold`).
+- 경우가 나뉘는 값은 `sealed interface`로 둡니다: 조회 조건 `StopSearchCriteria`(`ByPk`·`ByStopId`·`ByArsNo`·`ByStopName`), 정책 요율을 찾은 결과 `PolicyRate`(`Found`·`Missing`), 요율 결정 결과 `RateResolution`(`Resolved`·`OnHold`).
 - 코드성 Enum은 `BaseEnum`을 구현하고 `fromName()`을 둡니다.
 
 ### 예외와 결과 코드
@@ -404,7 +404,7 @@ Prometheus, Tempo, Loki, Alloy, Grafana는 현재 Compose 구성에 포함하지
 ## 테스트 현황
 
 > 단위 테스트는 MockK, DB가 필요한 검증은 in-memory H2에 실제로 씁니다. 전 모듈 합산 라인 커버리지는 약 86%입니다(`./gradlew :koverLog`).
-> PostgreSQL 전용 기능(부분 유니크 인덱스, 제외 제약, 잠금, changelog의 정규식·`DO` 블록)은 기본 비활성 `*PostgresIT`로 확인합니다. CI에서는 아직 돌지 않습니다.
+> PostgreSQL 전용 기능(부분 유니크 인덱스, 제외 제약, 잠금, changelog의 정규식·`DO` 블록)은 `*PostgresIT`로 확인합니다. CI는 PostgreSQL·Valkey를 붙여 모두 돌리고, 로컬은 환경변수가 있을 때만 돌립니다([실행 방법](docs/agents/integration-tests.md)).
 
 | 모듈 | 테스트 파일 | 주요 대상 |
 |------|------------|-----------|
@@ -415,7 +415,7 @@ Prometheus, Tempo, Loki, Alloy, Grafana는 현재 Compose 구성에 포함하지
 | `stop` | 25 | Seoul Bus API Client(API 키 노출 방지 포함), Entity 변경 이력, Guard, Service, 지역 기준 데이터, changelog 패턴 |
 | `reservation` | 16 | 예약 서비스·Facade(선점·만료·부분 실패), 계약 금액 계산, 계약 Facade 입력 검증, PostgreSQL IT |
 | `content` | 10 | 공지·FAQ·포트폴리오·문의 서비스, 문의 호출 제한, 이미지 저장소 |
-| `settlement` | 4 | 급여형 순위·요율 결정, 인센티브형·대행사 요율, 원 단위 수수료 계산 |
+| `settlement` | 7 | 판매자·체결 월별 묶음, 급여형 순위·요율 결정, 인센티브형·대행사 요율, 요율 값, 원 단위 수수료 계산 |
 | `campaign` | 3 | 키트 설정 변환, 비공개 저장소 |
 
 ```bash
@@ -476,7 +476,7 @@ Prometheus, Tempo, Loki, Alloy, Grafana는 현재 Compose 구성에 포함하지
 
 ### 6. CI는 있고 CD는 없다
 
-- GitHub Actions(`.github/workflows/ci.yml`)가 PR과 main push마다 `check`(lint + 전체 테스트)·실행 JAR·커버리지를 돌린다. PR에서 바뀐 경로에 따라 "확인: ..." 라벨을 붙여 사람이 봐야 하는 변경을 표시한다(`pr-label.yml`)
+- GitHub Actions(`.github/workflows/ci.yml`)가 PR과 main push마다 `check`(lint + 실제 PostgreSQL·Valkey를 쓰는 테스트를 포함한 전체 테스트)·실행 JAR·커버리지를 돌린다. PR에서 바뀐 경로에 따라 "확인: ..." 라벨을 붙여 사람이 봐야 하는 변경을 표시한다(`pr-label.yml`)
 - Docker 이미지 빌드와 배포는 파이프라인에 없다. 맥의 `scripts/build-and-push.sh`와 서버의 `scripts/deploy.sh`로 직접 한다. CI 통과를 병합 조건으로 거는 브랜치 규칙도 없다
 
 ### 7. 비밀값은 Secrets Manager, DB는 Aurora 미적용
@@ -499,7 +499,7 @@ Prometheus, Tempo, Loki, Alloy, Grafana는 현재 Compose 구성에 포함하지
 ## 로드맵(우선순위)
 
 1. **메모리 실측** — 유휴·일반 요청·정류소 일괄 등록 중 RSS와 `jcmd VM.flags`로 `mem_limit`·`-Xmx` 확정
-2. **CI 보강** — Docker 이미지 빌드 검증, `*PostgresIT`를 CI에서 실행, CI 통과를 병합 조건으로
+2. **CI 보강** — Docker 이미지 빌드 검증, CI 통과를 병합 조건으로
 3. **배포 자동화** — GitHub Actions에서 OIDC 역할로 이미지 푸시와 배포
 4. **부하 시나리오(k6)** — 공유 Bulkhead 퍼밋 아래에서 조회·예약 혼합 부하
 5. **응답 불능 감시** — `restart: unless-stopped`는 프로세스 종료만 복구하므로 외부 업타임 모니터 + 알림

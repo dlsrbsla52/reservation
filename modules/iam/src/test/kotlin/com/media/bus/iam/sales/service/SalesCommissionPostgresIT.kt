@@ -343,7 +343,10 @@ class SalesCommissionPostgresIT {
         val deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos()
 
         while (System.nanoTime() < deadline) {
-            val waiting = query("SELECT pid FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%$table%'")
+            val waiting = query(
+                "SELECT pid FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database() AND query LIKE '%$table%'",
+            )
+
             if (waiting.isNotEmpty()) return true
             Thread.sleep(20)
         }

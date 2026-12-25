@@ -7,6 +7,7 @@ import liquibase.database.jvm.JdbcConnection
 import liquibase.resource.ClassLoaderResourceAccessor
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.catchThrowable
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -27,6 +28,11 @@ class ImageKeyUniqueMigrationPostgresIT {
     @BeforeEach
     fun setUp() {
         postgres = PostgresTestDatabase.create("CONTENT", "content_image_key_migration_it", "db/changelog/content/V001__content_tables.xml")
+    }
+
+    @AfterEach
+    fun tearDown() {
+        if (::postgres.isInitialized) postgres.close()
     }
 
     @Test

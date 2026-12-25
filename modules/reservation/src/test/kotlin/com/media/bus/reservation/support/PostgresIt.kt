@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
 
 const val SQLSTATE_DEADLOCK = "40P01"
 
-/** IT 클래스 하나가 쓰는 PostgreSQL. [name] DB를 새로 만들어 예약 모듈의 changelog를 적용한다. 환경변수가 없으면 건너뛰므로 `@BeforeAll`에서 만든다 */
+/** IT 클래스 하나가 쓰는 PostgreSQL. [name]으로 시작하는 DB를 새로 만들어 예약 모듈의 changelog를 적용하고 [close]에서 지운다. 환경변수가 없으면 건너뛰므로 `@BeforeAll`에서 만든다 */
 class PostgresIt(
     name: String,
 ) : AutoCloseable {
@@ -35,6 +35,7 @@ class PostgresIt(
 
     override fun close() {
         pool.shutdownNow()
+        database.close()
     }
 
     /** 다른 스레드에서 [task]를 시작한다 */
@@ -43,7 +44,7 @@ class PostgresIt(
     /** DB 잠금을 기다리는 이 테스트의 서비스 연결 수 */
     fun lockWaiters(): Int = monitor.connection.use { connection ->
         connection.prepareStatement(
-            "SELECT count(*) FROM pg_stat_activity WHERE application_name = ? AND wait_event_type = 'Lock'",
+            "SELECT count(*) FROM pg_stat_activity WHERE application_name = ? AND wait_event_type = 'Lock' AND datname = current_database()",
         ).use { statement ->
             statement.setString(1, connectionName)
             statement.executeQuery().use { if (it.next()) it.getInt(1) else 0 }

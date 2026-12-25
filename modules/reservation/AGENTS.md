@@ -30,7 +30,7 @@ Base package: `com.media.bus.reservation`
 - **제약 위반 변환** — Exposed DAO는 쓰기를 커밋까지 미루므로, 제약 위반을 409로 돌려주려면 서비스 안에서 `common.persistence.flushTranslating`으로 먼저 내보낸다.
 - **광고면 확장** — 지금은 모든 row가 `StopSlot.DEFAULT_NO`(1)이다. 면이 여러 개가 되면 요청 DTO에서 면 번호를 받아 넘긴다.
 
-검증: 위 동작은 PostgreSQL 기능(부분 유니크 인덱스, 제외 제약, 행 잠금)에 기대므로 목이나 H2로는 확인할 수 없다. `StopHoldPostgresIT`(기본 비활성)가 비어 있는 일회용 PostgreSQL에 Liquibase changelog를 적용하고 실제 서비스를 여러 스레드에서 동시에 호출한다. Spring 컨텍스트 없이 서비스를 직접 만들므로 `@Transactional` 대신 호출마다 Exposed `transaction {}`으로 감싼다.
+검증: 위 동작은 PostgreSQL 기능(부분 유니크 인덱스, 제외 제약, 행 잠금)에 기대므로 목이나 H2로는 확인할 수 없다. `StopHoldPostgresIT`(CI에서 돌고 로컬은 환경변수가 있을 때만)가 새로 만든 DB에 Liquibase changelog를 적용하고 실제 서비스를 여러 스레드에서 동시에 호출한다. Spring 컨텍스트 없이 서비스를 직접 만들므로 `@Transactional` 대신 호출마다 Exposed `transaction {}`으로 감싼다.
 
 ```bash
 docker run -d --rm --name reservation-it-pg -e POSTGRES_PASSWORD=it -p 25433:5432 postgres:18.3
@@ -43,7 +43,7 @@ docker stop reservation-it-pg
 
 같은 방식의 IT: 만료된 선점 되살리기의 한도는 `HoldRevivalLimitPostgresIT`, 계약 행 잠금은 `ContractRowLockPostgresIT`, 계약 기간 제외 제약은 `ContractPeriodConstraintPostgresIT`, 판매 조건 목록의 스냅숏은 `ContractPricingPolicyListPostgresIT`.
 
-접속 계정은 `RESERVATION_IT_DB_USER` / `RESERVATION_IT_DB_PASSWORD`로 바꾼다(기본 postgres / it). 스키마를 만들고 데이터를 쓰므로 개발·운영 DB를 가리키지 않는다.
+접속 계정은 `RESERVATION_IT_DB_USER` / `RESERVATION_IT_DB_PASSWORD`로 바꾼다(기본 postgres / it). DB를 만들고 지우므로 개발·운영 서버를 가리키지 않는다. 모든 IT를 한 번에 돌리는 방법은 `docs/agents/integration-tests.md`.
 
 ## 파트너 부킹 (`booking/`, `contracttarget/` 패키지)
 
@@ -57,7 +57,7 @@ docker stop reservation-it-pg
 - **단가·등급·지역은 확정할 때의 값을 줄에 저장한다.** 나중에 등급표나 단가가 바뀌어도 그대로다.
 - **담당자명·연락처·메일·병원명·사업자등록번호는 로그와 감사 로그에 남기지 않는다.** 파트너 응답에는 단가·등급·계약 대상의 번호와 주소를 넣지 않는다.
 - 기존 판매분 넣기(`ExistingSaleService`)는 납부가 끝난 0원 계약을 만들고 `contract.origin = EXISTING_SALE`로 표시한다. 정산은 이 계약을 실적에서 빼야 한다.
-- 검증: 동시 신청·확정·판매분은 `PartnerBookingPostgresIT`·`ExistingSalePostgresIT`·`BookingConfirmTargetLockPostgresIT` 등(`RESERVATION_IT_JDBC_URL`, 기본 비활성).
+- 검증: 동시 신청·확정·판매분은 `PartnerBookingPostgresIT`·`ExistingSalePostgresIT`·`BookingConfirmTargetLockPostgresIT` 등(`RESERVATION_IT_JDBC_URL`).
 
 ## 판매 조건과 금액 계산
 
@@ -70,7 +70,7 @@ docker stop reservation-it-pg
 - **저장 자릿수** — 금액·할인율은 소수 2자리로 저장하고, 등록 응답도 `PricingRule.normalized()`로 같은 자릿수로 돌려준다.
 - **`ContractPriceCalculator.quote`** — 할인 구간은 "유상 정류장 수 이하인 가장 큰 구간", 할인·보너스 개월·무료 시안 변경은 계약 개월 수가 혜택 범위 안일 때만, 단기 할증은 상한 개월 이하일 때 정류장마다 붙는다. 할인은 정류장별 (정가 월액 + 할증)에 적용해 **원 미만을 버린 뒤**(정책 Q18) 청구 개월을 곱한다. 보너스 개월은 노출 개월에만 더한다. 전부 무상이면 400 `C0016`.
 - **무상 줄** — 정가 월액만 남기고 할증·할인 후 월 금액·정가 합계·판매 합계는 0이다. 그래서 묶음 정가·판매 합계는 줄 합계와 같고, 무상 줄은 할인액에 들어가지 않는다. 할인 개수에서도 뺀다.
-- 검증: 계산 규칙은 `ContractPriceCalculatorTest`·`PricingRuleTest`, 저장·적용 시작일·삭제·CHECK·동시 등록은 `ContractPricingPolicyPostgresIT`(위와 같은 `RESERVATION_IT_JDBC_URL`로 실행, 기본 비활성), API 오류 코드는 app의 `AdminContractPricingApiTest`.
+- 검증: 계산 규칙은 `ContractPriceCalculatorTest`·`PricingRuleTest`, 저장·적용 시작일·삭제·CHECK·동시 등록은 `ContractPricingPolicyPostgresIT`(위와 같은 `RESERVATION_IT_JDBC_URL`로 실행), API 오류 코드는 app의 `AdminContractPricingApiTest`.
 
 ## Database
 

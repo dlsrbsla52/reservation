@@ -28,7 +28,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** 겹치는 노선정류소 묶음을 동시에 올릴 때 늦은 요청이 500이 아니라 S0027(409)로 끝나는지 실제 PostgreSQL로 확인한다(기본 비활성). 테스트 DB(stop_route_import_it)를 지우고 다시 만든다 */
+/** 겹치는 노선정류소 묶음을 동시에 올릴 때 늦은 요청이 500이 아니라 S0027(409)로 끝나는지 실제 PostgreSQL로 확인한다(기본 비활성) */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @DisplayName("노선정류소 동시 올리기 PostgreSQL 검증")
 class RouteFileImportPostgresIT {

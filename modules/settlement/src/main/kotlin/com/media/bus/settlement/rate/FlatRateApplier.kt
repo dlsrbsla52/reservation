@@ -4,25 +4,18 @@ package com.media.bus.settlement.rate
 object FlatRateApplier {
 
     /** 할증 자치구는 할증 요율, 그 밖은 기본 요율, 무상 정류장은 0% */
-    fun apply(items: List<SaleItem>, rule: IncentiveRule): List<AppliedRate> {
-        val baseRate = validRate(rule.baseRate)
-        val premiumRate = validRate(rule.premiumRate)
-
-        return applyEach(items) { item ->
+    fun apply(items: List<SaleItem>, rule: IncentiveRule): List<AppliedRate> =
+        applyEach(items) { item ->
             if (item.premiumDistrict) {
-                AppliedRate(item.contractId, premiumRate, RateBasis.PREMIUM, null)
+                AppliedRate(item.contractId, rule.premiumRate, RateBasis.PREMIUM, null)
             } else {
-                AppliedRate(item.contractId, baseRate, RateBasis.BASE, null)
+                AppliedRate(item.contractId, rule.baseRate, RateBasis.BASE, null)
             }
         }
-    }
 
     /** 자치구와 관계없이 대행사 고정 요율, 무상 정류장은 0% */
-    fun apply(items: List<SaleItem>, rule: AgencyRule): List<AppliedRate> {
-        val rate = validRate(rule.rate)
-
-        return applyEach(items) { item -> AppliedRate(item.contractId, rate, RateBasis.AGENCY, null) }
-    }
+    fun apply(items: List<SaleItem>, rule: AgencyRule): List<AppliedRate> =
+        applyEach(items) { item -> AppliedRate(item.contractId, rule.rate, RateBasis.AGENCY, null) }
 
     private fun applyEach(items: List<SaleItem>, paidRate: (SaleItem) -> AppliedRate): List<AppliedRate> {
         ensureUniqueContracts(items)

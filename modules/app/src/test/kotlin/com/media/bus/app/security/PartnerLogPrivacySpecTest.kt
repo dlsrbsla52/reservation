@@ -12,6 +12,7 @@ import com.media.bus.app.support.PartnerApiTestConfig
 import com.media.bus.app.support.StopSpec
 import com.media.bus.app.support.bookingDetail
 import com.media.bus.app.support.koreaToday
+import com.media.bus.app.support.logsOf
 import com.media.bus.app.support.myBookings
 import com.media.bus.app.support.outcomes
 import com.media.bus.app.support.partnerMe
@@ -20,13 +21,6 @@ import com.media.bus.app.support.requestBookings
 import com.media.bus.app.support.saveStops
 import com.media.bus.app.support.uuid
 import com.media.bus.app.web.BusAppContextTest
-import org.apache.logging.log4j.Level
-import org.apache.logging.log4j.LogManager
-import org.apache.logging.log4j.core.LogEvent
-import org.apache.logging.log4j.core.LoggerContext
-import org.apache.logging.log4j.core.appender.AbstractAppender
-import org.apache.logging.log4j.core.config.Configurator
-import org.apache.logging.log4j.core.layout.PatternLayout
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.core.Op
 import org.junit.jupiter.api.BeforeEach
@@ -37,9 +31,6 @@ import org.springframework.context.annotation.Import
 import java.net.URLEncoder
 import java.net.http.HttpResponse
 import java.util.*
-import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
 /** 로그 수준을 DEBUG로 켠 채 요청을 보내 파트너의 요청 내용과 계정의 개인정보가 로그에 남지 않는지 확인한다 */
@@ -123,40 +114,4 @@ class PartnerLogPrivacySpecTest {
         headers: Map<String, String>,
         body: String,
     ) = api.send("POST", api.accountsPath(agencyId), headers, body)
-
-    /** 블록을 실행하는 동안 앱이 남긴 모든 로그를 예외 스택트레이스까지 한 문자열로 모은다 */
-    private fun logsOf(block: () -> Unit): String {
-        val lines = ConcurrentLinkedQueue<String>()
-        val drained = CountDownLatch(1)
-        val layout = PatternLayout.newBuilder().withPattern("%-5level %logger - %msg%n%throwable").build()
-        val appender = object : AbstractAppender("파트너로그검증", null, layout, false, emptyArray()) {
-            override fun append(event: LogEvent) {
-                if (event.message.formattedMessage == DRAIN_MARKER) drained.countDown()
-                else lines += layout.toSerializable(event)
-            }
-        }
-        val context = LogManager.getContext(false) as LoggerContext
-        appender.start()
-        context.configuration.rootLogger.addAppender(appender, null, null)
-        Configurator.setLevel(APP_LOGGER, Level.DEBUG)
-
-        try {
-            block()
-            LogManager.getLogger(APP_LOGGER).info(DRAIN_MARKER)
-            assertThat(drained.await(5, TimeUnit.SECONDS)).isTrue()
-        } finally {
-            context.configuration.removeLogger(APP_LOGGER)
-            context.configuration.rootLogger.removeAppender(appender.name)
-            context.updateLoggers()
-            appender.stop()
-        }
-
-        return lines.joinToString("")
-    }
-
-    private companion object {
-
-        const val APP_LOGGER = "com.media.bus"
-        const val DRAIN_MARKER = "파트너 로그 수집 끝"
-    }
 }

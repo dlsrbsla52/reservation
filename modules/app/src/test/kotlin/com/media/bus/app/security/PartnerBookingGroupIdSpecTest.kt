@@ -36,7 +36,7 @@ import java.util.*
 
 /** 파트너 부킹 신청 응답에 묶음 번호가 언제 있는지 정류장별 결과와 함께 실제 요청으로 확인한다 */
 @BusAppContextTest
-@Import(PartnerApiTestConfig::class, PartnerPortCreateHook::class)
+@Import(PartnerApiTestConfig::class)
 @DisplayName("파트너 부킹 신청의 묶음 번호")
 class PartnerBookingGroupIdSpecTest {
 

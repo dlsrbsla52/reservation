@@ -19,7 +19,6 @@ import com.media.bus.app.support.newSearchToken
 import com.media.bus.app.support.outcomes
 import com.media.bus.app.support.partnerMe
 import com.media.bus.app.support.prepareBookingTables
-import com.media.bus.app.support.readyPartnerNamed
 import com.media.bus.app.support.requestBookings
 import com.media.bus.app.support.saveStops
 import com.media.bus.app.support.saveZone
@@ -168,8 +167,8 @@ class PartnerBookingFormSpecTest {
     fun `내 정보의 lastContact는 내가 마지막 신청에 쓴 담당자이고 동료나 다른 회사의 담당자는 나오지 않는다`() {
         val agencyId = api.saveAgency()
         val partner = api.readyPartner(agencyId)
-        val colleague = api.readyPartnerNamed(agencyId, "테스트동료")
-        val newcomer = api.readyPartnerNamed(agencyId, "테스트신입")
+        val colleague = api.readyPartner(agencyId, "테스트동료")
+        val newcomer = api.readyPartner(agencyId, "테스트신입")
         val other = api.readyPartner(api.saveAgency())
         val stops = api.inTransaction { saveStops(*(1..4).map { StopSpec("$token 담당자 $it") }.toTypedArray()) }
         val first = contactForm("첫담당", "010-1000-0001", "first@example.com")

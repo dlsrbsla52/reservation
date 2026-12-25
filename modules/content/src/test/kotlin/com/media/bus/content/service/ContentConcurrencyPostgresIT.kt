@@ -87,6 +87,7 @@ class ContentConcurrencyPostgresIT {
     @AfterAll
     fun tearDown() {
         if (::context.isInitialized) context.close()
+        if (::postgres.isInitialized) postgres.close()
     }
 
     @Test
