@@ -10,6 +10,7 @@ import com.media.bus.reservation.slot.BookingLockKey
 import com.media.bus.reservation.slot.BookingLockRepository
 import org.jetbrains.exposed.v1.core.*
 import org.jetbrains.exposed.v1.core.vendors.ForUpdateOption
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Propagation
@@ -63,6 +64,14 @@ class ReservationRepository(
             .where { (ReservationTable.memberId eq memberId) and isActiveHold(now) }
             .count()
 
+    /** 회원 예약이 [now]에 만료 시각이 지난 선점이면 그 회원. 아니거나 파트너 부킹이면 null이다. 잠그지 않고, 뒤의 잠금 조회와 섞이지 않게 엔티티로 읽지 않는다 */
+    @Transactional(readOnly = true)
+    fun findMemberOfExpiredHold(id: UUID, now: OffsetDateTime): UUID? =
+        ReservationTable.select(ReservationTable.memberId)
+            .where { (ReservationTable.id eq id) and (ReservationTable.channel eq BookingChannel.MEMBER) and isExpiredHold(now) }
+            .firstOrNull()
+            ?.get(ReservationTable.memberId)
+
     /** 광고면을 현재 선점 중인 예약을 잠금 조회한다. */
     @Transactional(propagation = Propagation.MANDATORY)
     fun findHolderForUpdate(stopId: UUID, slotNo: Short): ReservationEntity? =
@@ -75,9 +84,7 @@ class ReservationRepository(
     /** 선점 기간이 지난 예약을 만료가 오래된 순으로 잠금 조회한다. */
     @Transactional(propagation = Propagation.MANDATORY)
     fun findExpiredHoldsForUpdate(now: OffsetDateTime, limit: Int): List<ReservationEntity> =
-        ReservationEntity.find {
-            (ReservationTable.status inList ReservationStatus.HOLDING) and (ReservationTable.holdExpiresAt less now)
-        }
+        ReservationEntity.find { isExpiredHold(now) }
             .orderBy(ReservationTable.holdExpiresAt to SortOrder.ASC)
             .limit(limit)
             .forUpdate(ForUpdateOption.PostgreSQL.ForUpdate(ForUpdateOption.PostgreSQL.MODE.SKIP_LOCKED))
@@ -96,6 +103,9 @@ class ReservationRepository(
     @Transactional(readOnly = true)
     fun countAdminReservations(condition: AdminReservationSearchCondition): Long =
         ReservationTable.selectAll().where { adminSearchPredicate(condition) }.count()
+
+    private fun isExpiredHold(now: OffsetDateTime): Op<Boolean> =
+        (ReservationTable.status inList ReservationStatus.HOLDING) and (ReservationTable.holdExpiresAt less now)
 
     private fun adminSearchPredicate(condition: AdminReservationSearchCondition): Op<Boolean> {
         val conditions = mutableListOf<Op<Boolean>>(ReservationTable.channel eq BookingChannel.MEMBER)

@@ -166,6 +166,9 @@ class ReservationFacade(
         note: String?,
     ): ValueChange {
         if (note != null && note.length > MAX_NOTE_LENGTH) throw BusinessException(CommonResult.VALIDATION_FAIL)
+
+        if (targetStatus.holdsSlot) prepareRevivalLock(reservationId)
+
         val change = reservationService.updateReservationStatus(reservationId, targetStatus, note)
         change.released?.let(stopHoldGate::evict)
 
@@ -173,8 +176,16 @@ class ReservationFacade(
     }
 
     /** 선점 기간 연장 (어드민용) */
-    fun extendHold(reservationId: UUID, holdExpiresAt: OffsetDateTime): ValueChange =
-        reservationService.extendHold(reservationId, holdExpiresAt)
+    fun extendHold(reservationId: UUID, holdExpiresAt: OffsetDateTime): ValueChange {
+        prepareRevivalLock(reservationId)
+
+        return reservationService.extendHold(reservationId, holdExpiresAt)
+    }
+
+    /** 만료된 선점이면 서비스가 잠글 회원 잠금 행을 본 트랜잭션 전에 만들어 둔다. 옛 예약에는 이 행이 없다 */
+    private fun prepareRevivalLock(reservationId: UUID) {
+        reservationService.findMemberOfExpiredHold(reservationId)?.let { bookingLockPreparer.prepare(BookingLockKey.member(it)) }
+    }
 
     /** 선점 기간이 지난 예약을 만료시키고 풀린 광고면의 점유 캐시를 지운다. */
     fun expireOverdueHolds(): Int {
