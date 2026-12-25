@@ -43,13 +43,13 @@ class ContentStorageErrorTest {
         apiCallTimeout = Duration.ofSeconds(10),
         apiCallAttemptTimeout = Duration.ofSeconds(5),
     )
-    private val storage = ContentStorage(properties)
+    private val storage = contentStorage(properties)
     private val notConfigured = listOf(
         properties.copy(endpoint = ""),
         properties.copy(bucket = ""),
         properties.copy(secretKey = ""),
         properties.copy(publicBaseUrl = ""),
-    ).map { ContentStorage(it) }
+    ).map { contentStorage(it) }
 
     @AfterEach
     fun stopServer() {
@@ -90,7 +90,7 @@ class ContentStorageErrorTest {
 
     @Test
     fun `저장소에 연결하지 못하면 저장소 오류로 바꾼다`() {
-        val unreachable = ContentStorage(properties.copy(endpoint = closedPortUrl()))
+        val unreachable = contentStorage(properties.copy(endpoint = closedPortUrl()))
 
         assertStorageError { unreachable.exists("portfolio/a.webp") }
     }
@@ -170,7 +170,7 @@ class ContentStorageErrorTest {
 
     @Test
     fun `삭제할 때 저장소에 연결하지 못해도 예외를 내보내지 않는다`() {
-        val unreachable = ContentStorage(properties.copy(endpoint = closedPortUrl()))
+        val unreachable = contentStorage(properties.copy(endpoint = closedPortUrl()))
 
         assertThatCode { unreachable.deleteAfterCommit(listOf("a.webp")) }.doesNotThrowAnyException()
     }
@@ -206,7 +206,7 @@ class ContentStorageErrorTest {
         val expiry = Duration.ofMinutes(7)
         val before = OffsetDateTime.now()
 
-        val upload = ContentStorage(properties.copy(uploadExpiry = expiry)).presignUpload("portfolio/a.webp", "image/webp", 1234)
+        val upload = contentStorage(properties.copy(uploadExpiry = expiry)).presignUpload("portfolio/a.webp", "image/webp", 1234)
 
         val after = OffsetDateTime.now()
         assertThat(upload.url).startsWith("${s3.url}/test-images/portfolio/a.webp?")
@@ -220,15 +220,15 @@ class ContentStorageErrorTest {
     @Test
     fun `공개 URL은 공개 주소 끝 슬래시와 상관없이 슬래시 하나로 키를 붙인다`() {
         listOf("https://img.example.test", "https://img.example.test/", "https://img.example.test//").forEach { baseUrl ->
-            assertThat(ContentStorage(properties.copy(publicBaseUrl = baseUrl)).publicUrl("portfolio/a.webp"))
+            assertThat(contentStorage(properties.copy(publicBaseUrl = baseUrl)).publicUrl("portfolio/a.webp"))
                 .isEqualTo("https://img.example.test/portfolio/a.webp")
         }
     }
 
     @Test
     fun `공개 주소가 없으면 공개 URL은 키 그대로다`() {
-        assertThat(ContentStorage(properties.copy(publicBaseUrl = "")).publicUrl("portfolio/a.webp")).isEqualTo("portfolio/a.webp")
-        assertThat(ContentStorage(ContentStorageProperties()).publicUrl("portfolio/a.webp")).isEqualTo("portfolio/a.webp")
+        assertThat(contentStorage(properties.copy(publicBaseUrl = "")).publicUrl("portfolio/a.webp")).isEqualTo("portfolio/a.webp")
+        assertThat(contentStorage(ContentStorageProperties()).publicUrl("portfolio/a.webp")).isEqualTo("portfolio/a.webp")
     }
 
     private fun assertStorageError(block: () -> Unit) {

@@ -68,6 +68,7 @@ hig:
 S3 호환 저장소를 모듈마다 같은 방식으로 쓴다. 빈이 아니다.
 
 - `ObjectStorage(properties, name, notConfigured, failed)` — presigned PUT·GET, HEAD, 범위 GET, 커밋 뒤 삭제와 오류 변환. 모듈의 저장소 클래스(`ContentStorage`, `CampaignStorage`)가 **`private` 필드로 갖는다. 상속하거나 밖으로 내보내지 않는다** — 키 접두사·크기·만료 검사는 모듈에 있고, `ObjectStorage`를 직접 부르면 그 검사를 비켜 간다(`CampaignStorageErrorTest`).
+- `deleteAfterCommit(keys, findInUse)` — `findInUse`를 주면 묶음(1,000개)마다 삭제 요청 직전에 불러, 돌려준 키는 지우지 않는다. 확인에 실패하면 그 묶음을 지우지 않고 경고만 남긴다. 커밋 뒤 콜백이 아니라 콜백이 시작한 가상 스레드에서 부르므로, DB를 읽으면 자리를 따로 하나 얻는다.
 - `ObjectStorageProperties` — 모듈의 `@ConfigurationProperties`(`content.storage`, `campaign.storage`)가 구현하는 인터페이스. 설정 키를 모듈별로 평평하게 유지한다.
 - `ObjectStorageClientFactory` — `credentialsProvider`(키가 둘 다 비면 `DefaultCredentialsProvider`, 있으면 정적 키), `createClient`(체크섬 `WHEN_REQUIRED`, 호출 타임아웃), `createPresigner`(`browserEndpoint`).
 - 키를 하나만 채우거나, 키가 비었는데 `allowDefaultCredentials`가 `false`(로컬 프로필)면 `configured`가 `false`다. 모듈은 호출 전에 자기 결과 코드로 거절한다(`W0016`, `G0010`).

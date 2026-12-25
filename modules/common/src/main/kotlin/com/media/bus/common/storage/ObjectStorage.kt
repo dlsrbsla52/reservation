@@ -4,6 +4,7 @@ import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.common.logging.MdcContextUtil
 import com.media.bus.common.result.Result
 import com.media.bus.common.time.SEOUL_ZONE
+import io.github.resilience4j.bulkhead.BulkheadFullException
 import org.slf4j.LoggerFactory
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
@@ -175,38 +176,72 @@ class ObjectStorage(
      * 키가 많으면 1,000개씩 나눠 보내고, 한 묶음이 실패해도 나머지를 보낸다. 저장소 설정이 없으면 지우지 않고 경고만 남긴다.
      *
      * **다른 `afterCommit` 콜백 안에서 부르지 않는다.** 그때 등록한 콜백은 실행되지 않아 객체가 지워지지 않는다.
+     *
+     * [findInUse]는 커밋 뒤 콜백 안이 아니라 콜백이 시작한 새 가상 스레드에서 부른다. 그 스레드는 바깥 트랜잭션의 연결과
+     * 벌크헤드 퍼밋을 물려받지 않고, 바깥 트랜잭션도 그 스레드를 기다리지 않는다. 그래서 연결이 겹치지 않고, 확인이 DB를 읽으면
+     * 자리를 따로 하나 얻는다. 자리가 없으면 확인 실패로 본다.
+     *
+     * @param keys 지울 객체 키. 빈 값과 중복은 뺀다
+     * @param findInUse 묶음마다 삭제 요청 직전에 받은 키 가운데 아직 쓰이는 키를 돌려주는 함수. 돌려준 키는 지우지 않는다.
+     * 예외를 던지면 그 묶음을 하나도 지우지 않고 경고를 남긴 뒤 다음 묶음으로 간다. 주지 않으면 모두 지운다
      */
-    fun deleteAfterCommit(keys: Collection<String>) {
+    fun deleteAfterCommit(keys: Collection<String>, findInUse: (List<String>) -> Set<String> = { emptySet() }) {
         val targets = keys.filter { it.isNotBlank() }.distinct()
         if (targets.isEmpty()) return
 
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(
                 object : TransactionSynchronization {
-                    override fun afterCommit() = deleteAsync(targets)
+                    override fun afterCommit() = deleteAsync(targets, findInUse)
                 },
             )
         } else {
-            deleteNow(targets)
+            deleteNow(targets, findInUse)
         }
     }
 
-    private fun deleteAsync(keys: List<String>) {
+    private fun deleteAsync(keys: List<String>, findInUse: (List<String>) -> Set<String>) {
         try {
-            Thread.ofVirtual().name("$name-delete").start(MdcContextUtil.wrap { deleteNow(keys) })
+            Thread.ofVirtual().name("$name-delete").start(MdcContextUtil.wrap { deleteNow(keys, findInUse) })
         } catch (e: RuntimeException) {
             log.warn("[{}] 객체 삭제 시작 실패: keys={}", name, keys, e)
         }
     }
 
-    private fun deleteNow(keys: List<String>) {
+    private fun deleteNow(keys: List<String>, findInUse: (List<String>) -> Set<String>) {
         if (!properties.configured) {
             log.warn("[{}] 저장소 설정이 없어 객체를 지우지 않음: count={}", name, keys.size)
 
             return
         }
 
-        keys.chunked(MAX_DELETE_KEYS).forEach { deleteBatch(it) }
+        keys.chunked(MAX_DELETE_KEYS).forEach { batch ->
+            val unused = unusedKeys(batch, findInUse)
+            if (unused.isNotEmpty()) deleteBatch(unused)
+        }
+    }
+
+    /**
+     * 묶음에서 쓰이는 키를 뺀다. 확인에 실패하면 지울 키가 없는 것으로 본다.
+     *
+     * Exposed의 SQL 예외는 `RuntimeException`이 아니므로 `Exception`을 잡아야 다음 묶음으로 넘어간다.
+     */
+    private fun unusedKeys(keys: List<String>, findInUse: (List<String>) -> Set<String>): List<String> {
+        val inUse = try {
+            findInUse(keys)
+        } catch (e: BulkheadFullException) {
+            log.warn("[{}] DB 자리가 없어 사용 여부를 확인하지 못해 객체를 지우지 않음: keys={}, cause={}", name, keys, e.message)
+
+            return emptyList()
+        } catch (e: Exception) {
+            log.warn("[{}] 사용 여부 확인에 실패해 객체를 지우지 않음: keys={}", name, keys, e)
+
+            return emptyList()
+        }
+        val (kept, unused) = keys.partition { it in inUse }
+        if (kept.isNotEmpty()) log.info("[{}] 쓰이고 있어 객체를 지우지 않음: keys={}", name, kept)
+
+        return unused
     }
 
     private fun deleteBatch(keys: List<String>) {

@@ -36,7 +36,7 @@ class ContentStorageTest {
         apiCallTimeout = Duration.ofSeconds(10),
         apiCallAttemptTimeout = Duration.ofSeconds(5),
     )
-    private val storage = ContentStorage(properties)
+    private val storage = contentStorage(properties)
 
     /** 삭제 요청 하나에 담긴 키를 요청 단위로 모은다 */
     private fun recordDeletion(exchange: HttpExchange) {
