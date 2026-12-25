@@ -5,7 +5,6 @@ import com.media.bus.iam.audit.AuditAction
 import com.media.bus.iam.audit.AuditTargetType
 import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.auth.session.LoginSessionService
-import com.media.bus.iam.partner.service.PartnerAccountService
 import com.media.bus.iam.sales.dto.*
 import com.media.bus.iam.sales.entity.enums.SalesAgencyStatus
 import com.media.bus.iam.sales.service.SalesAgencyService
@@ -22,7 +21,6 @@ class AdminSalesFacade(
     private val sellerTypeService: SellerTypeService,
     private val auditLogService: AuditLogService,
     private val salesCalendar: SalesCalendar,
-    private val partnerAccountService: PartnerAccountService,
     private val loginSessionService: LoginSessionService,
 ) {
 
@@ -57,9 +55,7 @@ class AdminSalesFacade(
             agencyValues(change.after),
         )
 
-        if (change.after.status == SalesAgencyStatus.INACTIVE && change.before?.status != SalesAgencyStatus.INACTIVE) {
-            partnerAccountService.findMemberIds(agencyId).forEach { loginSessionService.endAllAfterCommit(it, "대행사 거래 중지") }
-        }
+        change.stoppedMemberIds.forEach { loginSessionService.endAllAfterCommit(it, "대행사 거래 중지") }
 
         return change.after
     }
@@ -136,8 +132,8 @@ class AdminSalesFacade(
         return SellerTypePeriodCancelResponse(cancelled = change.period, reopened = reopened?.after)
     }
 
-    private fun agencyValues(agency: SalesAgencyResponse?): Map<String, String?> =
-        mapOf("name" to agency?.name, "status" to agency?.status?.name)
+    private fun agencyValues(agency: SalesAgencyResponse): Map<String, String?> =
+        mapOf("name" to agency.name, "status" to agency.status.name)
 
     private fun periodValues(period: SellerTypePeriodResponse): Array<Pair<String, Any?>> = arrayOf(
         "id" to period.id.toString(),

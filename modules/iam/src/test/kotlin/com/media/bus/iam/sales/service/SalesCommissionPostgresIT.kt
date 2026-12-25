@@ -8,6 +8,7 @@ import com.media.bus.iam.auth.entity.RoleEntity
 import com.media.bus.iam.auth.entity.RoleTable
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.member.entity.MemberEntity
+import com.media.bus.iam.partner.repository.SalesAgencyMemberRepository
 import com.media.bus.iam.port.dto.stop.RegionInfo
 import com.media.bus.iam.sales.commissionPolicyQueryService
 import com.media.bus.iam.sales.commissionRateService
@@ -61,7 +62,7 @@ class SalesCommissionPostgresIT {
 
     private val sellerTypeService = sellerTypeService(calendar)
     private val rateService = commissionRateService(calendar)
-    private val agencyService = SalesAgencyService(SalesAgencyRepository())
+    private val agencyService = SalesAgencyService(SalesAgencyRepository(), SalesAgencyMemberRepository())
     private val queryService = commissionPolicyQueryService()
 
     @BeforeAll

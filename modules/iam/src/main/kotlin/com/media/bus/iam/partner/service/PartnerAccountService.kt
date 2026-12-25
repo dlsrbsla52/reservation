@@ -41,10 +41,6 @@ class PartnerAccountService(
         return links.mapNotNull { link -> members[link.memberId]?.let(::toAccount) }
     }
 
-    /** 회사에 연결된 모든 계정의 ID를 돌려준다. 회사가 거래를 중지할 때 세션을 끝낼 대상이다 */
-    @Transactional(readOnly = true)
-    fun findMemberIds(agencyId: UUID): List<UUID> = salesAgencyMemberRepository.findByAgencyId(agencyId).map { it.memberId }
-
     /** 첫 로그인 때 비밀번호를 바꿔야 하는 상태로 계정을 만들어 회사에 연결한다. 기본 수수료 행은 만들지 않는다 */
     @Transactional
     fun create(
