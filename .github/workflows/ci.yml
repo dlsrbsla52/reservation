@@ -27,11 +27,19 @@ jobs:
           java-version: 25
 
       # 캐시는 읽기만 한다. 쓰는 곳은 의존성을 모두 받는 coverage.yml 하나다.
-      # cache-provider: basic 은 오픈소스 캐싱이다. 기본값(enhanced)은 private 저장소에서 무료 미리보기라 나중에 제한될 수 있다.
+      # 빌드 파일이 바뀌어 맞는 캐시가 없으면 가장 최근 캐시를 가져와 달라진 것만 받는다. 모두 새로 받으면 Maven Central이 429로 거절할 수 있다.
+      - name: gradle cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
       - uses: gradle/actions/setup-gradle@v6
         with:
-          cache-provider: basic
-          cache-read-only: true
+          cache-provider: external
 
       # 테스트를 뺀 check 전체(forbiddenapis·ktlint)와 실행 JAR
       - name: lint
@@ -97,11 +105,19 @@ jobs:
           java-version: 25
 
       # 캐시는 읽기만 한다. 쓰는 곳은 의존성을 모두 받는 coverage.yml 하나다.
-      # cache-provider: basic 은 오픈소스 캐싱이다. 기본값(enhanced)은 private 저장소에서 무료 미리보기라 나중에 제한될 수 있다.
+      # 빌드 파일이 바뀌어 맞는 캐시가 없으면 가장 최근 캐시를 가져와 달라진 것만 받는다. 모두 새로 받으면 Maven Central이 429로 거절할 수 있다.
+      - name: gradle cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
       - uses: gradle/actions/setup-gradle@v6
         with:
-          cache-provider: basic
-          cache-read-only: true
+          cache-provider: external
 
       # Testcontainers 테스트는 러너의 Docker를 쓴다.
       - name: test
