@@ -75,7 +75,8 @@ class AdminAuthorizationController(
 
     @Operation(
         summary = "회원 역할 변경",
-        description = "지정된 회원의 역할을 변경합니다. 본인의 역할(400 A0065)과 마지막 활성 최고 관리자의 역할(409 A0067)은 바꿀 수 없습니다.",
+        description = "지정된 회원의 역할을 변경합니다. 본인의 역할(400 A0065)과 마지막 활성 최고 관리자의 역할(409 A0067)은 바꿀 수 없습니다. " +
+            "요청한 관리자가 활성 상태가 아니면 403 A0069입니다.",
     )
     @PutMapping("/members/{memberId}/role")
     fun changeMemberRole(

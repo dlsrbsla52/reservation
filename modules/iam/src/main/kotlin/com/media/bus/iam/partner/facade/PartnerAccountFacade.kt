@@ -67,7 +67,7 @@ class PartnerAccountFacade(
         loginSessionService.endAllAfterCommit(memberId, "임시 비밀번호 다시 발급")
     }
 
-    /** 계정을 정지하고 감사 기록을 남긴 뒤 모든 세션을 끝낸다 */
+    /** 계정을 정지하고 감사 기록을 남긴 뒤 모든 세션을 끝낸다. 이미 정지된 계정이면 남은 세션을 다시 끝낸다 */
     fun suspend(
         adminId: UUID,
         agencyId: UUID,

@@ -64,6 +64,7 @@ class AdminBookingConfirmFacadeTest {
         assertThat(response.confirmed to response.confirmGroupId).isEqualTo(true to groupId)
         assertThat(response.items.single().unitPrice).isEqualTo(BigDecimal("1200"))
         assertThat(response.failures).isEmpty()
+        verify(exactly = 0) { partnerContextService.findNames(any()) }
         verify(exactly = 1) { stopConfirmLookupPort.findConfirmValues(setOf(booking.stopId), today) }
         verify(exactly = 0) { bookingPort.checkConfirm(any()) }
         verify(exactly = 1) {
@@ -74,6 +75,7 @@ class AdminBookingConfirmFacadeTest {
     @Test
     fun `거래 중지된 회사면 미리 확인만 부르고 A0063으로 돌려주며 감사 기록이 없다`() {
         givenBooking(trading = false)
+        every { partnerContextService.findNames(emptySet()) } returns emptyMap()
         every { bookingPort.checkConfirm(any()) } returns BookingConfirmOutcome.Confirmed(null)
 
         val response = facade.confirm(adminId, request())
@@ -113,7 +115,6 @@ class AdminBookingConfirmFacadeTest {
                 unitPriceSource = "GRADE",
             ),
         )
-        every { partnerContextService.findNames(emptySet()) } returns emptyMap()
     }
 
     private fun request(items: List<ConfirmPartnerBookingItem>? = null) = ConfirmPartnerBookingsRequest(

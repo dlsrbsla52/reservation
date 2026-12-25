@@ -1,6 +1,8 @@
 package com.media.bus.iam.admin.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.persistence.SQLSTATE_UNIQUE_VIOLATION
+import com.media.bus.common.persistence.flushTranslating
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.entity.member.Permission
 import com.media.bus.iam.admin.dto.*
@@ -13,6 +15,7 @@ import com.media.bus.iam.auth.repository.RolePermissionRepository
 import com.media.bus.iam.auth.repository.RoleRepository
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.member.repository.MemberRepository
+import com.media.bus.iam.support.lockWithActiveRequester
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -76,6 +79,7 @@ class AdminAuthorizationService(
             ?.let { throw BusinessException(AuthResult.ROLE_PERMISSION_ALREADY_EXISTS) }
 
         RolePermissionEntity.create(role, permission)
+        flushMapping()
 
         log.info(
             "[AdminAuthorizationService.assignPermissionToRole] 역할에 권한 할당 완료. roleId={}, permissionName={}",
@@ -131,8 +135,7 @@ class AdminAuthorizationService(
     ): String? {
         if (requesterId == memberId) throw BusinessException(AuthResult.CANNOT_CHANGE_OWN_ROLE)
 
-        val member = memberRepository.findByIdForUpdate(memberId)
-            ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
+        val member = memberRepository.lockWithActiveRequester(requesterId, memberId).target
 
         val newRole = roleRepository.findByName(request.roleName)
             ?: throw BusinessException(AuthResult.ROLE_NOT_FOUND)
@@ -166,6 +169,10 @@ class AdminAuthorizationService(
 
         return previousRoleName
     }
+
+    /** 중복 검사와 저장 사이에 다른 요청이 같은 권한을 먼저 할당했으면 중복으로 알린다 */
+    private fun flushMapping() =
+        flushTranslating(SQLSTATE_UNIQUE_VIOLATION) { BusinessException(AuthResult.ROLE_PERMISSION_ALREADY_EXISTS) }
 
     private companion object {
 

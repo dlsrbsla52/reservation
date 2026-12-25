@@ -22,11 +22,13 @@ Base package: `com.media.bus.iam`
 - **세션 ID를 밖으로 내보내지 않는다.** 세션 ID만 알면 그 회원으로 로그인된다. 응답·URL·로그·감사 로그에는 `LoginSession.displayId`를 쓴다.
 - 세션에는 JSON 문자열만 담는다(`LoginSession.toAttributes`). 비밀번호·이메일·아이디 같은 개인정보는 담지 않는다.
 - 유지 시간은 `auth.session`(application.yml)이 정한다: 일반 7일(최대 30일), 관리자 30분(최대 12시간). 최대 시간은 로그인할 때 세션에 적어 두고 `findMember`가 확인한다.
-- **로그인을 바로 끊어야 하는 기능은 Facade(트랜잭션 밖)에서 감사 기록을 남긴 뒤 `LoginSessionService.endAllAfterCommit(memberId, 사유)`를 부른다.** 탈퇴·정지·비활성화·비밀번호 변경·재설정·초기화·역할 변경·대행사 거래 중지가 부르고 있다. 세션 저장소 장애면 ERROR만 남기고 업무는 성공으로 끝난다. 강제 로그아웃만 `endAll`을 불러 장애면 실패한다. 빠뜨려도 5분(`recheck-interval`)마다 DB의 상태·역할·권한을 다시 확인해 끊지만, 그동안은 계속 쓸 수 있다.
+- **로그인을 바로 끊어야 하는 기능은 Facade(트랜잭션 밖)에서 감사 기록을 남긴 뒤 `LoginSessionService.endAllAfterCommit(memberId, 사유)`를 부른다.** 탈퇴·정지·비활성화·비밀번호 변경·재설정·초기화·역할 변경·대행사 거래 중지가 부르고 있다. 세션 저장소 장애면 ERROR만 남기고 업무는 성공으로 끝난다. 다만 세션 저장소 장애가 이어지면 처리됐는데 503일 수 있다(응답 직전에 요청자의 세션을 저장하다 실패하는 경우). 503을 받으면 다시 조회해 확인한다. 강제 로그아웃만 `endAll`을 불러 장애면 실패한다. 빠뜨려도 5분(`recheck-interval`)마다 DB의 상태·역할·권한을 다시 확인해 끊지만, 그동안은 계속 쓸 수 있다.
 - 역할의 권한 목록을 바꾸면(회원이 아니라 역할 전체) 최대 5분 늦게 반영된다.
 - **활성 최고 관리자를 줄이는 변경(역할 변경·정지·탈퇴·비활성화)은 같은 트랜잭션에서 상태·역할을 바꾸기 전에 `ActiveMasterGuard`를 부른다.** 마지막 한 명이면 409 `A0067`이다. 본인 역할은 바꿀 수 없고(400 `A0065`), 최고 관리자 역할의 `MANAGE`는 해제할 수 없다(400 `A0066`).
 - **회원 상태는 `MemberEntity.transition(MemberStatusAction, 사유, 바꾼 회원)`으로만 바꾼다.** 허용 상태와 거절 코드는 `MemberStatusAction`이 정하고 이력이 함께 남는다.
-- **상태·비밀번호·역할을 바꾸기 전에 회원 행을 `MemberRepository.findByIdForUpdate`로 잠근다.** 잠금 순서는 회원 행(여러 개면 ID 오름차순 `findAllByIdsForUpdate`) → 최고 관리자 역할 행(`ActiveMasterGuard`)이다. 정지·해제는 대상과 요청자를 한 번에 ID 순서로 잠근다. 따로 잠그면 서로 정지하는 두 요청이 교착한다. 같은 트랜잭션에서 잠그기 전에 그 회원을 읽으면 Exposed가 캐시한 옛 값이 나온다.
+- **상태·비밀번호·역할을 바꾸기 전에 회원 행을 `MemberRepository.findByIdForUpdate`로 잠근다.** 잠금 순서는 회원 행(여러 개면 ID 오름차순 `findAllByIdsForUpdate`) → 최고 관리자 역할 행(`ActiveMasterGuard`)이다. 따로 잠그면 서로 정지하는 두 요청이 교착한다. 잠그며 읽은 엔티티는 먼저 읽어 둔 것이어도 새 값으로 바뀐다. 잠그기 전에 변수로 꺼낸 값(상태, 역할, 비밀번호 버전)은 옛 값이므로 판단은 잠근 뒤에 읽은 값으로 한다.
+- **관리자가 정지·해제·역할 변경·비밀번호 초기화를 할 때는 대상과 요청자 행을 한 번에 ID 순서로 잠그고, 요청자가 지금 `ACTIVE`가 아니면 403 `A0069`로 거절한다.** 관리자 계정 생성도 요청자를 DB로 확인한다. 파트너 계정 생성과 파트너 임시 비밀번호 재발급은 아직 확인하지 않는다. 세션 끊기가 실패하면 정지된 관리자의 세션이 최대 5분 남기 때문이다. 요청자의 역할은 DB로 다시 보지 않는다. 본인 정지(400 `A0011`)와 본인 해제(400 `A0068`)도 거절한다.
+- 정지하면 `passwordRevision`이 바뀐다. 해제해도 정지 전의 세션과 재설정 토큰은 통하지 않는다. 이미 정지된 회원을 다시 정지하면 상태·이력·버전은 그대로 두고 세션만 다시 끊는다(앞서 끊지 못한 세션을 끊는 방법이다).
 - 이메일은 `normalizeEmail()`(공백 제거·소문자)로 저장하고 비교한다. 대소문자만 다른 옛 회원이 여럿이면 입력과 글자가 같은 회원만 고른다(`pickByEmail`).
 - 관리자 계정은 일반 로그인(`/api/v1/auth/login`)과 재활성화를 쓸 수 없다(403 `A0019`). 관리자 로그인은 관리자 계정만 받는다(403 `A0020`).
 - 최고 관리자가 만든 계정과 비밀번호를 초기화한 회원(`POST /api/v1/admin/members/{memberId}/temporary-password`, 일반 회원 포함)은 비밀번호를 바꾸기 전까지 비밀번호 변경·로그아웃·내 정보 말고는 403 `A0034`다(`auth.member.password_change_required`, `ApiPathPolicy.isAllowedBeforePasswordChange`).
@@ -75,6 +77,7 @@ valkey-cli --scan --pattern 'email-verify:*'      # 키의 뒷부분이 토큰, 
 valkey-cli --scan --pattern 'password-reset:*'    # 값은 회원 ID:passwordRevision
 ```
 
+두 토큰 모두 DB에 저장한 뒤에 지운다. 429나 DB 오류로 저장하지 못하면 같은 토큰으로 다시 시도할 수 있다. 재설정이 겹치면 행을 잠그고 `passwordRevision`을 비교해 하나만 저장한다.
 재설정 토큰은 만들 때의 `passwordRevision`을 담는다. 그 뒤 비밀번호가 바뀌었거나 회원이 활성 상태가 아니면 확정할 때 거절한다.
 
 ## 비밀번호 계산

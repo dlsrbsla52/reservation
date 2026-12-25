@@ -17,13 +17,13 @@ import com.media.bus.iam.port.PartnerBookingAdminPort
 import com.media.bus.iam.port.StopConfirmLookupPort
 import com.media.bus.iam.port.dto.booking.BookingConfirmCommand
 import com.media.bus.iam.port.dto.booking.BookingConfirmFailureInfo
+import com.media.bus.iam.port.dto.booking.BookingConfirmGroupInfo
 import com.media.bus.iam.port.dto.booking.BookingConfirmOutcome
 import com.media.bus.iam.port.dto.booking.BookingConfirmOverrideCommand
 import com.media.bus.iam.port.dto.booking.BookingConfirmUpdateCommand
 import com.media.bus.iam.port.dto.booking.BookingConfirmUpdateOutcome
 import com.media.bus.iam.sales.service.SalesCalendar
 import org.springframework.stereotype.Service
-import java.time.LocalDate
 import java.util.*
 
 /** 부킹 확정 Facade. 미리 확인·확정·확정 정보 수정을 묶음 전체로 처리하고, 바꾼 묶음마다 감사 로그를 한 줄 남긴다 */
@@ -90,15 +90,16 @@ class AdminBookingConfirmFacade(
                     AuditTargetType.BOOKING_CONFIRM_GROUP,
                     outcome.groupId,
                     "bookingIds" to command.bookingIds.map(UUID::toString),
-                    "before" to outcome.previousGroups.map {
-                        groupValues(it.groupId, it.contractTargetId, it.contractStartDate, it.contractEndDate, it.paymentType)
-                    },
+                    "before" to outcome.previousGroups.map(::groupValues),
                     "after" to groupValues(
-                        outcome.groupId,
-                        command.contractTargetId,
-                        command.contractStartDate,
-                        command.contractEndDate,
-                        command.paymentType,
+                        BookingConfirmGroupInfo(
+                            groupId = outcome.groupId,
+                            contractTargetId = command.contractTargetId,
+                            bookingDate = command.bookingDate,
+                            contractStartDate = command.contractStartDate,
+                            contractEndDate = command.contractEndDate,
+                            paymentType = command.paymentType,
+                        ),
                     ),
                 )
 
@@ -162,8 +163,10 @@ class AdminBookingConfirmFacade(
         )
     }
 
-    /** 겹친 계약의 계약자는 회원 이름, 회원이 없으면 계약 이름이다 */
+    /** 겹친 계약의 계약자는 회원 이름, 회원이 없으면 계약 이름이다. 커밋된 확정이 실패로 보이지 않게 실패가 없으면 조회하지 않는다 */
     private fun toFailures(failures: List<BookingConfirmFailureInfo>): List<BookingConfirmFailure> {
+        if (failures.isEmpty()) return emptyList()
+
         val names = partnerContextService.findNames(failures.flatMap { failure -> failure.conflicts.mapNotNull { it.memberId } }.toSet())
 
         return failures.map { failure ->
@@ -179,18 +182,13 @@ class AdminBookingConfirmFacade(
         }
     }
 
-    private fun groupValues(
-        groupId: UUID,
-        contractTargetId: UUID,
-        contractStartDate: LocalDate,
-        contractEndDate: LocalDate,
-        paymentType: String,
-    ): Map<String, String> = mapOf(
-        "groupId" to groupId.toString(),
-        "contractTargetId" to contractTargetId.toString(),
-        "contractStartDate" to contractStartDate.toString(),
-        "contractEndDate" to contractEndDate.toString(),
-        "paymentType" to paymentType,
+    private fun groupValues(group: BookingConfirmGroupInfo): Map<String, String> = mapOf(
+        "groupId" to group.groupId.toString(),
+        "contractTargetId" to group.contractTargetId.toString(),
+        "bookingDate" to group.bookingDate.toString(),
+        "contractStartDate" to group.contractStartDate.toString(),
+        "contractEndDate" to group.contractEndDate.toString(),
+        "paymentType" to group.paymentType,
     )
 
     /** 확정 요청에서 채운 명령과 iam이 거절한 건(거래 중지) */

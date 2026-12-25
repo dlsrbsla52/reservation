@@ -7,8 +7,7 @@ import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.audit.service.AuditLogWriter
 import com.media.bus.iam.auth.session.LoginSessionProperties
 import com.media.bus.iam.auth.session.LoginSessionService
-import com.media.bus.iam.partner.service.PartnerAccountService
-import com.media.bus.iam.sales.dto.Change
+import com.media.bus.iam.sales.dto.SalesAgencyChange
 import com.media.bus.iam.sales.dto.SalesAgencyResponse
 import com.media.bus.iam.sales.dto.UpdateSalesAgencyRequest
 import com.media.bus.iam.sales.entity.enums.SalesAgencyStatus
@@ -36,7 +35,6 @@ class AdminSalesFacadeSpecTest {
 
     private val salesAgencyService = mockk<SalesAgencyService>()
     private val sellerTypeService = mockk<SellerTypeService>()
-    private val partnerAccountService = mockk<PartnerAccountService>()
     private val sessionRepository = mockk<FindByIndexNameSessionRepository<MapSession>>()
     private val loginSessionService = LoginSessionService(sessionRepository, mockk(), mockk(), LoginSessionProperties())
     private val auditLogWriter = mockk<AuditLogWriter>()
@@ -45,7 +43,6 @@ class AdminSalesFacadeSpecTest {
         sellerTypeService,
         AuditLogService(auditLogWriter),
         salesCalendarOn(LocalDate.of(2026, 12, 22)),
-        partnerAccountService,
         loginSessionService,
     )
 
@@ -57,8 +54,8 @@ class AdminSalesFacadeSpecTest {
     private val written = mutableListOf<WrittenAudit>()
 
     init {
-        every { salesAgencyService.update(agencyId, AGENCY_NAME, SalesAgencyStatus.INACTIVE, adminId) } returns Change(active, inactive)
-        every { partnerAccountService.findMemberIds(agencyId) } returns partnerIds
+        every { salesAgencyService.update(agencyId, AGENCY_NAME, SalesAgencyStatus.INACTIVE, adminId) } returns
+            SalesAgencyChange(active, inactive, partnerIds)
         every { auditLogWriter.write(any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers {
             written += WrittenAudit(firstArg(), secondArg(), thirdArg(), arg(4), arg(7))
         }

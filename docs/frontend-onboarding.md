@@ -271,6 +271,7 @@ ACTIVE·INACTIVE 회원만 조회하며, SUSPENDED·WITHDRAWN 회원은 회원 �
 정류소 조회·단가 관리·일괄 등록은 ADMIN_MASTER·ADMIN_DEVELOPER + MANAGE 권한을 요구한다.
 회원 생성·조회·정지 등은 ADMIN_MASTER + MANAGE, 역할·권한 관리는 ADMIN_MASTER + MANAGE다.
 메서드별 `@Authorize`가 최종 기준이며, 일반 사이트 로그인으로는 사용할 수 없다.
+관리자 계정 생성, 회원 정지·해제, 역할 변경, 비밀번호 초기화는 요청한 관리자가 그사이 정지됐으면 `403 / A0069`다.
 
 | Method | Path | 설명 |
 |--------|------|------|
@@ -278,9 +279,9 @@ ACTIVE·INACTIVE 회원만 조회하며, SUSPENDED·WITHDRAWN 회원은 회원 �
 | GET  | `/members` | 회원 목록 |
 | GET  | `/members/search` | 회원 검색 |
 | GET  | `/members/{memberId}` | 회원 상세 |
-| PUT  | `/members/{memberId}/suspend` | 회원 정지. 최고 관리자도 다른 최고 관리자가 정지할 수 있다(본인 제외). 마지막 활성 최고 관리자는 `409 / A0067` |
+| PUT  | `/members/{memberId}/suspend` | 회원 정지. 최고 관리자도 다른 최고 관리자가 정지할 수 있다(본인 제외). 마지막 활성 최고 관리자는 `409 / A0067`. 이미 정지된 회원을 다시 정지하면 200이고 남은 세션만 끊는다 |
 | POST | `/members/{memberId}/logout` | 회원을 모든 기기에서 로그아웃 |
-| PUT  | `/members/{memberId}/unsuspend` | 정지 해제 |
+| PUT  | `/members/{memberId}/unsuspend` | 정지 해제. 본인은 `400 / A0068` |
 | GET  | `/members/{memberId}/status-history` | 상태 변경 이력 |
 | GET/POST/PUT/DELETE | `/authorization/...` | 역할/권한 관리. 본인 역할 변경 `400 / A0065`, 최고 관리자 역할의 `MANAGE` 해제 `400 / A0066`, 마지막 활성 최고 관리자의 역할 변경 `409 / A0067` |
 | POST | `/stop/simple` | 정류소 단건 등록 (수동, ADMIN + WRITE) |

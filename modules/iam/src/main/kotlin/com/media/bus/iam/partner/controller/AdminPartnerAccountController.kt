@@ -59,7 +59,11 @@ class AdminPartnerAccountController(
     }
 
     /** 파트너 계정을 정지한다 */
-    @Operation(summary = "파트너 계정 정지", description = "정지하면 모든 세션이 끝난다. 이 회사의 파트너 계정이 아니면 A0051이다.")
+    @Operation(
+        summary = "파트너 계정 정지",
+        description = "정지하면 모든 세션이 끝난다. 이미 정지된 계정이면 200이고 남은 세션만 다시 끊는다. " +
+            "이 회사의 파트너 계정이 아니면 A0051, 요청한 관리자가 활성 상태가 아니면 403 A0069다.",
+    )
     @PutMapping("/{memberId}/suspend")
     fun suspend(
         @CurrentMember requester: MemberPrincipal,
@@ -73,7 +77,10 @@ class AdminPartnerAccountController(
     }
 
     /** 파트너 계정의 정지를 해제한다 */
-    @Operation(summary = "파트너 계정 정지 해제", description = "이 회사의 파트너 계정이 아니면 A0051이다.")
+    @Operation(
+        summary = "파트너 계정 정지 해제",
+        description = "이 회사의 파트너 계정이 아니면 A0051, 요청한 관리자가 활성 상태가 아니면 403 A0069다.",
+    )
     @PutMapping("/{memberId}/unsuspend")
     fun unsuspend(
         @CurrentMember requester: MemberPrincipal,

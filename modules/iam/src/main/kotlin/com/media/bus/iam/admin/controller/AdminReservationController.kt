@@ -67,7 +67,8 @@ class AdminReservationController(
     /** 예약 담당자 지정 */
     @Operation(
         summary = "예약 담당자 배정",
-        description = "특정 예약에 담당 어드민을 배정 또는 변경합니다.",
+        description = "특정 예약에 담당 어드민을 배정 또는 변경합니다. " +
+            "담당자는 활성 상태인 관리자여야 합니다(아니면 400 A0029, 없는 회원이면 404 00256).",
     )
     @PutMapping("/reservations/{reservationId}/assignee")
     fun assignReservation(
@@ -115,7 +116,8 @@ class AdminReservationController(
     /** 예약 완료 및 계약 생성 */
     @Operation(
         summary = "예약 완료 및 계약 생성",
-        description = "예약을 상담 완료(COMPLETED) 처리하고 연계된 광고 계약(Contract)을 신규 생성합니다.",
+        description = "예약을 상담 완료(COMPLETED) 처리하고 연계된 광고 계약(Contract)을 신규 생성합니다. " +
+            "배정된 담당자가 활성 상태인 관리자가 아니면 전환하지 않습니다(400 A0029, 없는 회원이면 404 00256). 배정이 없으면 담당자 없이 전환합니다.",
     )
     @PostMapping("/reservations/{reservationId}/complete-to-contract")
     fun completeReservationToContract(

@@ -14,7 +14,9 @@ import com.media.bus.iam.auth.repository.RolePermissionRepository
 import com.media.bus.iam.auth.repository.RoleRepository
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.member.entity.MemberEntity
+import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.iam.member.repository.MemberRepository
+import io.mockk.Called
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.impl.annotations.InjectMockKs
@@ -30,6 +32,8 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import java.util.*
 import java.util.function.Consumer
 
@@ -281,13 +285,38 @@ class AdminAuthorizationServiceTest {
     @DisplayName("changeMemberRole")
     inner class ChangeMemberRole {
 
+        private fun mockMember(id: UUID, status: MemberStatus = MemberStatus.ACTIVE): MemberEntity {
+            val entityId = mockk<EntityID<UUID>>()
+            every { entityId.value } returns id
+
+            return mockk<MemberEntity> {
+                every { this@mockk.id } returns entityId
+                every { this@mockk.status } returns status
+            }
+        }
+
+        private fun givenLocked(vararg members: MemberEntity) {
+            every { memberRepository.findAllByIdsForUpdate(setOf(testMemberId, requesterId)) } returns members.toList()
+        }
+
+        @ParameterizedTest
+        @EnumSource(MemberStatus::class, names = ["ACTIVE"], mode = EnumSource.Mode.EXCLUDE)
+        fun `요청자가 활성이 아니면 역할을 보지 않고 거절한다`(status: MemberStatus) {
+            givenLocked(mockMember(testMemberId), mockMember(requesterId, status))
+
+            assertThatThrownBy {
+                service.changeMemberRole(requesterId, testMemberId, ChangeMemberRoleRequest("ADMIN_USER"))
+            }.extracting("result").isEqualTo(AuthResult.REQUESTER_NOT_ACTIVE)
+            verify { listOf(roleRepository, memberRoleRepository, activeMasterGuard, commissionService) wasNot Called }
+        }
+
         @Test
         fun `관리자 역할로 바꾸면 요청자 이름으로 기본 정산 비율을 챙기고 바꾸기 전 역할을 돌려준다`() {
             val newRole = mockRole("ADMIN_USER")
             val previousRole = mockRole("MEMBER")
             val memberRole = mockk<MemberRoleEntity>(relaxUnitFun = true)
             every { memberRole.role } returns previousRole
-            every { memberRepository.findByIdForUpdate(testMemberId) } returns mockk<MemberEntity>(relaxUnitFun = true)
+            givenLocked(mockMember(testMemberId), mockMember(requesterId))
             every { roleRepository.findByName("ADMIN_USER") } returns newRole
             every { memberRoleRepository.findByMemberId(testMemberId) } returns memberRole
             every { activeMasterGuard.requireAnotherActiveMaster(testMemberId) } just Runs
@@ -306,7 +335,7 @@ class AdminAuthorizationServiceTest {
             val previousRole = mockRole("ADMIN_USER")
             val memberRole = mockk<MemberRoleEntity>(relaxUnitFun = true)
             every { memberRole.role } returns previousRole
-            every { memberRepository.findByIdForUpdate(testMemberId) } returns mockk<MemberEntity>()
+            givenLocked(mockMember(testMemberId), mockMember(requesterId))
             every { roleRepository.findByName("MEMBER") } returns newRole
             every { memberRoleRepository.findByMemberId(testMemberId) } returns memberRole
             every { activeMasterGuard.requireAnotherActiveMaster(testMemberId) } just Runs
@@ -319,7 +348,7 @@ class AdminAuthorizationServiceTest {
 
         @Test
         fun `회원 없음`() {
-            every { memberRepository.findByIdForUpdate(testMemberId) } returns null
+            givenLocked(mockMember(requesterId))
 
             assertThatThrownBy {
                 service.changeMemberRole(requesterId, testMemberId, ChangeMemberRoleRequest("ADMIN_USER"))
@@ -329,8 +358,7 @@ class AdminAuthorizationServiceTest {
 
         @Test
         fun `역할 없음`() {
-            val member = mockk<MemberEntity>(relaxUnitFun = true)
-            every { memberRepository.findByIdForUpdate(testMemberId) } returns member
+            givenLocked(mockMember(testMemberId), mockMember(requesterId))
             every { roleRepository.findByName("UNKNOWN") } returns null
 
             assertThatThrownBy {

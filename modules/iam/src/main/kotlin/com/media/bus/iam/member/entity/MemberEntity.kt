@@ -71,7 +71,7 @@ class MemberEntity(
         emailVerified = true
     }
 
-    /** 허용한 상태에서만 상태를 바꾸고 이력을 남긴다. 회원 행을 잠그고 읽은 뒤에 부른다 */
+    /** 허용한 상태에서만 상태를 바꾸고 이력을 남긴다. 정지하면 해제한 뒤에도 옛 세션과 재설정 토큰을 쓸 수 없게 인증 버전도 바꾼다. 회원 행을 잠그고 읽은 뒤에 부른다 */
     fun transition(
         action: MemberStatusAction,
         reason: String,
@@ -80,6 +80,7 @@ class MemberEntity(
         action.requireAllowed(status)
         val previousStatus = status
         status = action.to
+        if (action == MemberStatusAction.SUSPEND) passwordRevision = UUID.randomUUID()
         MemberStatusHistoryEntity.create(this, previousStatus, action.to, reason, changedBy)
     }
 

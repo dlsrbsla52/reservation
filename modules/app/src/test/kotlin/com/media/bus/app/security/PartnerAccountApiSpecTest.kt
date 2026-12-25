@@ -281,13 +281,14 @@ class PartnerAccountApiSpecTest {
         }
 
         @Test
-        fun `이미 정지된 계정을 정지하거나 정지되지 않은 계정을 해제하면 회원 정지와 같은 코드로 거절된다`() {
+        fun `정지되지 않은 계정의 해제는 회원 정지와 같은 코드로 거절되고 이미 정지된 계정의 정지는 성공하며 정지된 채로 남는다`() {
             val agencyId = api.saveAgency()
             val partner = api.createPartner(agencyId)
 
             api.assertRejected(unsuspend(agencyId, partner.id), 400, "A0014")
             api.assertSuccess(suspend(agencyId, partner.id))
-            api.assertRejected(suspend(agencyId, partner.id), 400, "A0013")
+            api.assertSuccess(suspend(agencyId, partner.id))
+            assertThat(api.statusOf(partner.id)).isEqualTo(MemberStatus.SUSPENDED)
         }
 
         @Test

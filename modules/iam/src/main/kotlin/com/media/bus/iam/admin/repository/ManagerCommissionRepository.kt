@@ -16,6 +16,13 @@ class ManagerCommissionRepository {
             .find { ManagerCommissionTable.memberId eq memberId }
             .firstOrNull()
 
+    /** 영업사원 ID로 기본 정산 비율 행을 잠그고 읽는다. */
+    fun findByMemberIdForUpdate(memberId: UUID): ManagerCommissionEntity? =
+        ManagerCommissionEntity
+            .find { ManagerCommissionTable.memberId eq memberId }
+            .forUpdate()
+            .firstOrNull()
+
     /** 영업사원 ID로 기본 정산 비율 레코드 존재 여부를 확인한다. */
     fun existsByMemberId(memberId: UUID): Boolean =
         ManagerCommissionEntity

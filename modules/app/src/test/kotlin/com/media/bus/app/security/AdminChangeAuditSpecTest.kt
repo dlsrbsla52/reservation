@@ -174,9 +174,12 @@ class AdminChangeAuditSpecTest {
 
     @Test
     fun `정류장을 단건 등록하면 요청한 관리자로 한 줄 남긴다`() {
-        data(call("POST", "/stop/simple", simpleStopBody(newTestStop("$token-정류장"))))
+        val stop = newTestStop("$token-정류장")
 
-        onlyRow("STOP_CREATE", "STOP")
+        data(call("POST", "/stop/simple", simpleStopBody(stop)))
+
+        val row = onlyRow("STOP_CREATE", "STOP")
+        assertThat(row.detail.text("standardStopId")).isEqualTo(stop.stopId)
     }
 
     @Test

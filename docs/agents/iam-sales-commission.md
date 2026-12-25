@@ -40,7 +40,7 @@ docker stop iam-it-pg
 | 온라인 문의 처리 상태 | `INQUIRY_STATUS_CHANGE` | `adminAction`, target은 문의 ID | `before`·`after`의 `status`, `memoChanged`(메모가 실제로 달라졌는지) |
 | 공지·FAQ·포트폴리오 | `*_CREATE`·`*_CHANGE`·`*_DELETE`, 순서 변경은 `*_REORDER` | `adminAction`, target은 항목 ID(순서 변경은 없음) | 없음. 순서 변경만 건수(`count`) |
 
-- 정산 비율은 `commission_rate_history`에만 남기고 CM-7에서 정한다.
+- 정산 비율은 `commission_rate_history`에만 남기고 CM-7에서 정한다. 비율이 같으면(`10`과 `10.00`도 같다) 이력과 수정 시각을 그대로 둔다. 계약별 비율은 담당자와 저장한 관리자까지 같을 때만 그렇다. 행을 잠그고 읽어 이력의 이전 비율이 이어지고, 계약별 비율의 첫 등록이 겹치면 늦은 쪽은 409 `A0070`이다.
 - 단가 수정, 문의 상태, 공지·FAQ·포트폴리오 수정은 전후 값이 같아도 기록한다. 그래서 `adminChange`를 쓰지 않는다. 문의 내용·연락처·메모 원문과 글의 제목·본문은 남기지 않는다.
 - 정류장 일괄 등록은 페이지마다 따로 커밋한다. 도중에 실패하면 앞 페이지는 저장된 채 남지만 `STOP_BULK_REGISTER`는 남지 않는다(끝까지 성공했을 때만 남긴다).
 - 단가와 문의의 이전 값은 바꾸기 직전에 포트로 따로 읽는다. 같은 대상을 동시에 바꾸면 이전 값이 실제 순서와 다를 수 있다.

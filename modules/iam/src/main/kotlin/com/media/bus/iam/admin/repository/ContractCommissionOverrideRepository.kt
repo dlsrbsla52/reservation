@@ -17,6 +17,13 @@ class ContractCommissionOverrideRepository {
             .find { ContractCommissionOverrideTable.contractId eq contractId }
             .firstOrNull()
 
+    /** 계약 ID로 오버라이드 행을 잠그고 읽는다. */
+    fun findByContractIdForUpdate(contractId: UUID): ContractCommissionOverrideEntity? =
+        ContractCommissionOverrideEntity
+            .find { ContractCommissionOverrideTable.contractId eq contractId }
+            .forUpdate()
+            .firstOrNull()
+
     /** 여러 계약의 오버라이드를 한 번에 조회한다. */
     fun findAllByContractIds(contractIds: Collection<UUID>): List<ContractCommissionOverrideEntity> {
         if (contractIds.isEmpty()) return emptyList()

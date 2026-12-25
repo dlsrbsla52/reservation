@@ -42,7 +42,6 @@ class ConcurrentDuplicateSpecTest {
 
     private val url = "jdbc:h2:mem:dup_${UUID.randomUUID().toString().take(8)};MODE=PostgreSQL;DB_CLOSE_DELAY=-1"
     private val db = Database.connect(url = url, driver = "org.h2.Driver", databaseConfig = DatabaseConfig { defaultMaxAttempts = 1 })
-    private val adminId = UUID.randomUUID()
 
     init {
         transaction(db) {
@@ -53,10 +52,11 @@ class ConcurrentDuplicateSpecTest {
             )
             exec("ALTER TABLE auth.member ADD CONSTRAINT ck_test_member_name CHECK (member_name <> '$REJECTED_MEMBER_NAME')")
             exec("ALTER TABLE auth.sales_zone ADD CONSTRAINT ck_test_zone_name CHECK (\"name\" <> '$REJECTED_ZONE_NAME')")
-            listOf(MemberType.PARTNER, MemberType.ADMIN_USER).forEach { RoleEntity.create(it.name, it.displayName) }
+            listOf(MemberType.PARTNER, MemberType.ADMIN_USER, MemberType.ADMIN_MASTER).forEach { RoleEntity.create(it.name, it.displayName) }
         }
     }
 
+    private val adminId = transaction(db) { saveActiveMaster() }
     private val agencyId = transaction(db) { SalesAgencyEntity.create("테스트파트너-${UUID.randomUUID()}", adminId).id.value }
     private val context = duplicateTestContext(DriverManagerDataSource(url, "", ""))
     private val zoneFacade = context.getBean(AdminSalesZoneFacade::class.java)
