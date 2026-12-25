@@ -31,7 +31,3 @@ internal fun ensureUniqueContracts(items: List<SaleItem>) {
         throw ServiceException(SettlementResult.DUPLICATE_SALE_CONTRACT)
     }
 }
-
-/** 무상 정류장의 0% 요율 */
-internal fun freeRate(item: SaleItem): AppliedRate =
-    AppliedRate(item.contractId, validRate(BigDecimal.ZERO), RateBasis.FREE, null)

@@ -6,22 +6,19 @@ object SalariedTierRanker {
     /** 순위에 든 판매(순위 순) → 순위 밖 할증 자치구 → 무상 정류장 순으로 돌려준다 */
     fun rank(items: List<SaleItem>, rule: SalariedRule): List<AppliedRate> {
         ensureUniqueContracts(items)
-        val lowTierRate = validRate(rule.lowTierRate)
-        val baseRate = validRate(rule.baseRate)
-        val premiumRate = validRate(rule.premiumRate)
         val (free, paid) = items.partition { it.free }
         val (ranked, unranked) = paid.partition { !it.premiumDistrict || rule.premiumCountsTowardTier }
         val rankedRates = ranked.sortedWith(SaleOrder).mapIndexed { index, item ->
             val rank = index + 1
 
             when {
-                item.premiumDistrict -> AppliedRate(item.contractId, premiumRate, RateBasis.PREMIUM, rank)
-                rank <= rule.lowTierCount -> AppliedRate(item.contractId, lowTierRate, RateBasis.LOW_TIER, rank)
-                else -> AppliedRate(item.contractId, baseRate, RateBasis.BASE, rank)
+                item.premiumDistrict -> AppliedRate(item.contractId, rule.premiumRate, RateBasis.PREMIUM, rank)
+                rank <= rule.lowTierCount -> AppliedRate(item.contractId, rule.lowTierRate, RateBasis.LOW_TIER, rank)
+                else -> AppliedRate(item.contractId, rule.baseRate, RateBasis.BASE, rank)
             }
         }
         val premiumRates = unranked.sortedWith(SaleOrder)
-            .map { AppliedRate(it.contractId, premiumRate, RateBasis.PREMIUM, null) }
+            .map { AppliedRate(it.contractId, rule.premiumRate, RateBasis.PREMIUM, null) }
 
         return rankedRates + premiumRates + free.sortedWith(SaleOrder).map(::freeRate)
     }
