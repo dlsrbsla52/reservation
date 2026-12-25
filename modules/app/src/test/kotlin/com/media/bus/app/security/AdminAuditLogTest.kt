@@ -72,15 +72,21 @@ class AdminAuditLogTest {
 
     private val http = HttpClient.newHttpClient()
 
-    private val adminId = UUID.randomUUID()
     private val loginId = "user_${UUID.randomUUID().toString().take(8)}"
+    private lateinit var adminId: UUID
     private lateinit var memberId: UUID
 
     @BeforeEach
     fun setUp() {
-        memberId = inTransaction {
+        adminId = inTransaction {
             createAdminTestTables()
             seedTestRegions()
+            val adminLoginId = "mst_${UUID.randomUUID().toString().take(8)}"
+            val admin = MemberEntity.createAdmin(adminLoginId, "encoded", "$adminLoginId@example.com", "01012345678", "최고관리자")
+            MemberRoleEntity.create(admin, role(MemberType.ADMIN_MASTER))
+            admin.id.value
+        }
+        memberId = inTransaction {
             val member = MemberEntity.create(
                 loginId,
                 checkNotNull(passwordEncoder.encode(PASSWORD)),
@@ -232,7 +238,7 @@ class AdminAuditLogTest {
         @Test
         fun `예약의 담당자와 선점 기간과 상태를 바꾸면 전후 값을 남긴다`() {
             val id = saveReservation(saveStop())
-            val assignee = UUID.randomUUID()
+            val assignee = saveAdminUser()
             val expiry = OffsetDateTime.now().plusDays(20)
 
             assertOk(admin("PUT", "/reservation/reservations/$id/assignee", """{"assigneeId":"$assignee"}"""))
@@ -252,7 +258,7 @@ class AdminAuditLogTest {
         @Test
         fun `같은 담당자를 다시 배정하면 기록하지 않는다`() {
             val id = saveReservation(saveStop())
-            val body = """{"assigneeId":"${UUID.randomUUID()}"}"""
+            val body = """{"assigneeId":"${saveAdminUser()}"}"""
 
             repeat(2) { assertOk(admin("PUT", "/reservation/reservations/$id/assignee", body)) }
 
@@ -390,7 +396,7 @@ class AdminAuditLogTest {
 
         @Test
         fun `판매자 유형 기간을 넣으면 새 기간 값과 자동으로 끝낸 이전 기간의 id와 종료일을 그 기간을 대상으로 남긴다`() {
-            val seller = saveSeller()
+            val seller = saveAdminUser()
 
             val first = admin("POST", "/sales/seller/$seller/type", """{"sellerType":"INCENTIVE","effectiveFrom":"$start"}""")
             val second = admin("POST", "/sales/seller/$seller/type", """{"sellerType":"SALARIED","effectiveFrom":"${start.plusDays(10)}"}""")
@@ -411,7 +417,7 @@ class AdminAuditLogTest {
 
         @Test
         fun `판매자 유형 기간을 취소하면 취소한 기간 값과 다시 연 이전 기간의 id와 비운 종료일을 남기고 거절된 취소는 남기지 않는다`() {
-            val seller = saveSeller()
+            val seller = saveAdminUser()
             val first = admin("POST", "/sales/seller/$seller/type", """{"sellerType":"INCENTIVE","effectiveFrom":"$start"}""")
             val second = admin("POST", "/sales/seller/$seller/type", """{"sellerType":"SALARIED","effectiveFrom":"${start.plusDays(10)}"}""")
             val firstId = dataId(first)
@@ -436,7 +442,7 @@ class AdminAuditLogTest {
 
         @Test
         fun `판매자 유형 기간의 등록과 취소는 detail 키 집합이 각 형식과 같다`() {
-            val seller = saveSeller()
+            val seller = saveAdminUser()
             val periodKeys = listOf("id", "memberId", "sellerType", "effectiveFrom", "effectiveTo")
             val first = admin("POST", "/sales/seller/$seller/type", """{"sellerType":"INCENTIVE","effectiveFrom":"$start"}""")
             val second = admin("POST", "/sales/seller/$seller/type", """{"sellerType":"SALARIED","effectiveFrom":"${start.plusDays(10)}"}""")
@@ -575,13 +581,6 @@ class AdminAuditLogTest {
             assertThat(rows.joinToString()).doesNotContain(keyword)
         }
 
-        private fun saveSeller(): UUID = inTransaction {
-            val loginId = "sel_${UUID.randomUUID().toString().take(8)}"
-            val member = MemberEntity.createAdmin(loginId, "encoded", "$loginId@example.com", "01012345678", "판매자")
-            MemberRoleEntity.create(member, role(MemberType.ADMIN_USER))
-            member.id.value
-        }
-
         private fun dataId(response: HttpResponse<String>): String {
             assertThat(response.statusCode()).describedAs(response.body()).isEqualTo(201)
 
@@ -627,6 +626,14 @@ class AdminAuditLogTest {
 
     private fun role(type: MemberType): RoleEntity =
         RoleEntity.find { RoleTable.name eq type.name }.firstOrNull() ?: RoleEntity.create(type.name, type.displayName)
+
+    /** 예약 담당자나 판매자로 쓸 활성 관리자를 만든다 */
+    private fun saveAdminUser(): UUID = inTransaction {
+        val loginId = "adm_${UUID.randomUUID().toString().take(8)}"
+        val member = MemberEntity.createAdmin(loginId, "encoded", "$loginId@example.com", "01012345678", "테스트관리자")
+        MemberRoleEntity.create(member, role(MemberType.ADMIN_USER))
+        member.id.value
+    }
 
     private val session by lazy {
         val permissions = setOf(Permission.READ, Permission.WRITE, Permission.MANAGE)

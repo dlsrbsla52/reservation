@@ -1,6 +1,5 @@
 package com.media.bus.iam.admin.facade
 
-import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.NoAuthorizationException
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.contract.entity.member.MemberType
@@ -10,12 +9,11 @@ import com.media.bus.iam.admin.dto.*
 import com.media.bus.iam.audit.AuditAction
 import com.media.bus.iam.audit.AuditTargetType
 import com.media.bus.iam.audit.service.AuditLogService
-import com.media.bus.iam.auth.result.AuthResult
-import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.iam.member.service.MemberService
 import com.media.bus.iam.port.ContractAdminPort
 import com.media.bus.iam.port.dto.reservation.AdminValueChange
 import com.media.bus.iam.port.dto.reservation.CreateContractRequest
+import com.media.bus.iam.support.requireActiveManager
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.OffsetDateTime
@@ -62,11 +60,7 @@ class AdminBusinessContractFacade(
                 throw NoAuthorizationException()
             }
 
-            val manager = memberService.findByMemberId(managerId.toString())
-
-            if (!manager.memberType.isAdmin || manager.status != MemberStatus.ACTIVE) {
-                throw BusinessException(AuthResult.INVALID_CONTRACT_MANAGER)
-            }
+            memberService.requireActiveManager(managerId)
         }
 
         val contract = contractAdminPort.createContract(CreateContractRequest.from(request, managerId))
