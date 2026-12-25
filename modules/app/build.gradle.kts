@@ -7,9 +7,8 @@ plugins {
 tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
     enabled = true
     archiveFileName.set("app.jar")
-    // 문서 생성 전용 프로필과 H2 는 실행 JAR 에 넣지 않는다
+    // 문서 생성 전용 프로필은 실행 JAR 에 넣지 않는다. 그 프로필이 쓰는 H2 는 developmentOnly 라 bootJar 가 알아서 뺀다
     exclude("application-openapi.yml")
-    setClasspath(classpath!!.filter { !it.name.startsWith("h2-") })
 }
 tasks.named("jar") { enabled = false }
 
@@ -27,10 +26,17 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-session-data-redis")
     // 운영 비밀값을 AWS Secrets Manager 에서 읽는다(application-prod.yml). 운영이 아니면 꺼져 있다
     implementation("io.awspring.cloud:spring-cloud-aws-starter-secrets-manager:4.2.2")
+    // 문서 생성(openapi 프로필)이 bootRun 클래스패스에서 쓴다
     "developmentOnly"("com.h2database:h2")
     testRuntimeOnly("com.h2database:h2")
+    testImplementation(testFixtures(project(":modules:common")))
     // 세션 만료·회원별 삭제처럼 실제 Valkey 에서만 확인되는 동작을 테스트한다
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
+}
+
+// 스프링 컨텍스트를 여러 벌 띄워 둔다. 실제 DB 테스트까지 켜면 끝날 때 약 620MB가 남고 힙은 약 1GB까지 커진다(2026-12-25 측정)
+tasks.named<Test>("test") {
+    maxHeapSize = "2g"
 }
 
 // 통합 OpenAPI 명세. 앱을 openapi 프로필(H2, 127.0.0.1:8090)로 띄운 뒤 내려받는다.

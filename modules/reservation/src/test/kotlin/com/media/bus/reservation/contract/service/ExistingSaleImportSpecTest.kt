@@ -10,10 +10,7 @@ import com.media.bus.reservation.reservation.entity.enums.BookingChannel
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import com.media.bus.reservation.reservation.result.ReservationResult
 import com.media.bus.reservation.slot.StopSlot
-import com.media.bus.reservation.support.ExistingSaleTestEnv
-import com.media.bus.reservation.support.KST
-import com.media.bus.reservation.support.kst
-import com.media.bus.reservation.support.today
+import com.media.bus.reservation.support.*
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.DisplayName
@@ -30,7 +27,7 @@ import java.time.OffsetDateTime
 @DisplayName("기존 판매분 넣기")
 class ExistingSaleImportSpecTest {
 
-    private val env = ExistingSaleTestEnv.h2()
+    private val env = BookingTestEnv.h2()
     private val endDate = today().plusDays(30)
 
     @AfterAll

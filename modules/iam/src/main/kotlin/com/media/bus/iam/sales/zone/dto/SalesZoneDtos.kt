@@ -46,11 +46,13 @@ data class SalesZoneDistrict(
     val effectiveTo: LocalDate?,
 )
 
-/** 지역 빼기 결과. regionCode는 처리한 배정의 지역이고, removed는 마지막 적용일이 시작일보다 앞이라 배정을 지웠는지다 */
+/** 지역 빼기 결과. regionCode와 previous 값은 처리한 배정의 지역과 바꾸기 전 기간이고, removed는 마지막 적용일이 시작일보다 앞이라 배정을 지웠는지다 */
 data class SalesZoneDistrictEnd(
     val before: SalesZone,
     val after: SalesZone,
     val regionCode: String,
+    val previousEffectiveFrom: LocalDate,
+    val previousEffectiveTo: LocalDate?,
     val removed: Boolean,
 )
 

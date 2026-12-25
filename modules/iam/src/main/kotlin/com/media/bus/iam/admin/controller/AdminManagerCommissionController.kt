@@ -1,13 +1,11 @@
 package com.media.bus.iam.admin.controller
 
 import com.media.bus.common.web.response.ApiResponse
-import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.admin.dto.*
 import com.media.bus.iam.admin.facade.AdminManagerCommissionFacade
+import com.media.bus.iam.support.ManagersOnly
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -20,7 +18,7 @@ import java.util.*
     description = "어드민 사이트 전용 매니저의 수수료 및 정산 관리 API. ADMIN_MASTER/ADMIN_DEVELOPER + MANAGE 권한 필요.",
 )
 @RestController
-@Authorize(types = [MemberType.ADMIN_MASTER, MemberType.ADMIN_DEVELOPER], permissions = [Permission.MANAGE])
+@ManagersOnly
 @RequestMapping("/api/v1/admin/commission")
 class AdminManagerCommissionController(
     private val commissionFacade: AdminManagerCommissionFacade,
@@ -33,7 +31,10 @@ class AdminManagerCommissionController(
         ApiResponse.success(ManagerCommissionResponse.of(commissionFacade.getManagerCommission(memberId)))
 
     /** 영업사원의 기본 정산 비율을 수정한다. */
-    @Operation(summary = "영업사원 기본 정산 비율 수정", description = "특정 영업사원의 기본 정산 비율을 수정합니다. 변경 이력이 기록됩니다.")
+    @Operation(
+        summary = "영업사원 기본 정산 비율 수정",
+        description = "특정 영업사원의 기본 정산 비율을 수정합니다. 변경 이력이 기록됩니다. 지금과 같은 비율이면 바꾸지 않고 이력도 남기지 않습니다.",
+    )
     @PutMapping("/{memberId}")
     fun updateManagerCommission(
         @CurrentMember requester: MemberPrincipal,
@@ -66,7 +67,12 @@ class AdminManagerCommissionController(
     }
 
     /** 계약의 정산 비율 오버라이드를 등록하거나 수정한다. */
-    @Operation(summary = "계약별 정산 비율 오버라이드 등록/수정", description = "특정 계약의 정산 비율을 오버라이드합니다. 없으면 생성, 있으면 수정합니다. 변경 이력이 기록됩니다.")
+    @Operation(
+        summary = "계약별 정산 비율 오버라이드 등록/수정",
+        description = "특정 계약의 정산 비율을 오버라이드합니다. 없으면 생성, 있으면 수정합니다. 변경 이력이 기록됩니다. " +
+            "같은 관리자가 같은 비율과 담당자로 다시 저장하면 바꾸지 않고 이력도 남기지 않습니다. " +
+            "같은 계약의 첫 등록이 겹치면 409 A0070입니다.",
+    )
     @PutMapping("/contract/{contractId}/override")
     fun upsertContractCommissionOverride(
         @CurrentMember requester: MemberPrincipal,

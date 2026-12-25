@@ -14,7 +14,7 @@
 - [x] 회원 조회 (내 정보/memberId/loginId/email)
 - [x] 역할-권한 체계 (MEMBER / BUSINESS / ADMIN_*)
 - [ ] 이메일 실제 발송 (`AuthService.kt:91` — AWS SES 미연결)
-- [ ] 이메일 인증 조건 (`AuthorizeHandlerInterceptor.kt:99` — 서버 구축 후 활성화 예정)
+- [ ] 이메일 인증 조건 (지금은 검사 코드가 없다. 메일 서버를 붙일 때 `@Authorize` 옵션과 미인증 403 테스트를 함께 새로 넣는다)
 
 ---
 
@@ -26,7 +26,7 @@
 |------|------|
 | AWS SES 인증 메일 발송 | 회원가입 시 이메일 인증 링크 발송. `AuthService`의 TODO 구현 |
 | 이메일 재발송 | `POST /api/v1/auth/resend-verification` — 인증 메일 재발송 (Rate Limit 적용) |
-| 이메일 인증 조건 활성화 | `AuthorizeHandlerInterceptor`에서 `email_verified=false` 회원 API 접근 차단 |
+| 이메일 인증 조건 추가 | 메일 서버를 붙일 때 `@Authorize` 옵션과 `AuthorizeHandlerInterceptor` 검사를 새로 넣어 `email_verified=false` 회원의 API 접근을 차단. 미인증 403 테스트를 함께 넣는다 |
 | 이메일 템플릿 관리 | HTML 이메일 템플릿 (인증, 계약 알림, 갱신 안내 등) |
 
 ### 2. 회원 프로필 관리 (우선순위: 중간)

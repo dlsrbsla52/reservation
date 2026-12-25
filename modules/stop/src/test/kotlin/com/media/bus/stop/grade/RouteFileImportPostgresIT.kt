@@ -1,6 +1,7 @@
 package com.media.bus.stop.grade
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.test.PostgresTestDatabase
 import com.media.bus.stop.entity.StopTable
 import com.media.bus.stop.grade.dto.RouteFileImportResult
 import com.media.bus.stop.grade.dto.RouteFileStopRow
@@ -9,10 +10,6 @@ import com.media.bus.stop.grade.entity.ManagedStopTable
 import com.media.bus.stop.grade.entity.StopGradeTable
 import com.media.bus.stop.grade.service.RouteFileImportService
 import com.media.bus.stop.repository.StopRepository
-import liquibase.Liquibase
-import liquibase.database.DatabaseFactory
-import liquibase.database.jvm.JdbcConnection
-import liquibase.resource.ClassLoaderResourceAccessor
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
@@ -23,10 +20,7 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import org.springframework.http.HttpStatus
-import java.sql.Connection
-import java.sql.DriverManager
 import java.sql.SQLException
 import java.util.*
 import java.util.concurrent.Callable
@@ -34,15 +28,11 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** 겹치는 노선정류소 묶음을 동시에 올릴 때 늦은 요청이 500이 아니라 S0027(409)로 끝나는지 실제 PostgreSQL로 확인한다(기본 비활성). 테스트 DB(stop_route_import_it)를 지우고 다시 만든다 */
+/** 겹치는 노선정류소 묶음을 동시에 올릴 때 늦은 요청이 500이 아니라 S0027(409)로 끝나는지 실제 PostgreSQL로 확인한다(기본 비활성) */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@EnabledIfEnvironmentVariable(named = "STOP_IT_JDBC_URL", matches = ".+")
 @DisplayName("노선정류소 동시 올리기 PostgreSQL 검증")
 class RouteFileImportPostgresIT {
 
-    private val adminUrl: String = System.getenv("STOP_IT_JDBC_URL")
-    private val user: String = System.getenv("STOP_IT_DB_USER") ?: "postgres"
-    private val password: String = System.getenv("STOP_IT_DB_PASSWORD") ?: "it"
     private val adminId = UUID.randomUUID()
 
     private val importService = RouteFileImportService(StopRepository())
@@ -50,16 +40,8 @@ class RouteFileImportPostgresIT {
 
     @BeforeAll
     fun setUp() {
-        connect(adminUrl).use {
-            it.update("DROP DATABASE IF EXISTS stop_route_import_it WITH (FORCE)")
-            it.update("CREATE DATABASE stop_route_import_it")
-        }
-        val url = adminUrl.substringBeforeLast('/') + "/stop_route_import_it"
-        connect(url).use { connection ->
-            val database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
-            Liquibase("db/changelog/stop/db.changelog-master.xml", ClassLoaderResourceAccessor(), database).update("")
-        }
-        db = Database.connect(url = url, driver = "org.postgresql.Driver", user = user, password = password)
+        val postgres = PostgresTestDatabase.create("STOP", "stop_route_import_it", "db/changelog/stop/db.changelog-master.xml")
+        db = Database.connect(url = postgres.url, driver = "org.postgresql.Driver", user = postgres.user, password = postgres.password)
     }
 
     @Test
@@ -161,12 +143,6 @@ class RouteFileImportPostgresIT {
     private fun arsNo(number: Int): String = "%05d".format(90_000 + number % 10_000)
 
     private fun <T> tx(block: JdbcTransaction.() -> T): T = transaction(db) { block() }
-
-    private fun connect(url: String): Connection = DriverManager.getConnection(url, user, password)
-
-    private fun Connection.update(sql: String) {
-        createStatement().use { it.execute(sql) }
-    }
 
     private companion object {
 

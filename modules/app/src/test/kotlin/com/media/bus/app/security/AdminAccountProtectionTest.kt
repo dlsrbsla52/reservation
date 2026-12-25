@@ -10,9 +10,9 @@ import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.iam.admin.entity.CommissionRateHistoryTable
 import com.media.bus.iam.admin.entity.ManagerCommissionTable
-import com.media.bus.iam.admin.entity.MemberStatusHistoryTable
 import com.media.bus.iam.auth.entity.*
 import com.media.bus.iam.member.entity.MemberEntity
+import com.media.bus.iam.member.entity.MemberStatusHistoryTable
 import com.media.bus.iam.member.entity.MemberTable
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import org.assertj.core.api.Assertions.assertThat

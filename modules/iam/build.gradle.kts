@@ -6,5 +6,6 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
     // 로그인 세션. 저장소(Valkey) 연결과 쿠키 설정은 modules/app 이 맡는다
     implementation("org.springframework.session:spring-session-core")
+    testImplementation(testFixtures(project(":modules:common")))
     testRuntimeOnly("com.h2database:h2")
 }

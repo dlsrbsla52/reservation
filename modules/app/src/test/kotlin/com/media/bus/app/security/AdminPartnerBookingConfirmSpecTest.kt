@@ -512,7 +512,13 @@ class AdminPartnerBookingConfirmSpecTest {
         val audit = fx.audits(admin.member.id).single()
         assertThat(listOf(audit.action, audit.targetType, audit.targetId))
             .containsExactly(AuditAction.PARTNER_BOOKING_CONFIRM_UPDATE, AuditTargetType.BOOKING_CONFIRM_GROUP, group.toString())
-        assertThat(audit.detail).contains(previous.toString(), group.toString(), oldTarget.id.toString(), newTarget.id.toString())
+        val detail = api.json(audit.detail)
+        val auditedKeys = listOf("groupId", "contractTargetId", "bookingDate")
+        assertThat(detail.path("before").size()).isEqualTo(1)
+        assertThat(auditedKeys.map { detail.path("before").path(0).path(it).asString() })
+            .containsExactly(previous.toString(), oldTarget.id.toString(), previousRow.bookingDate.toString())
+        assertThat(auditedKeys.map { detail.path("after").path(it).asString() })
+            .containsExactly(group.toString(), newTarget.id.toString(), bookingDate.toString())
         assertThat(audit.detail).doesNotContain(oldTarget.name, newTarget.name, newTarget.businessNo, "222000", "고친 지역", *noteTexts(notes))
     }
 

@@ -1,18 +1,21 @@
 package com.media.bus.stop.grade.repository
 
+import com.media.bus.common.entity.common.UuidV7
+import com.media.bus.common.time.SEOUL_ZONE
 import com.media.bus.stop.entity.StopTable
 import com.media.bus.stop.grade.entity.ManagedStopTable
 import com.media.bus.stop.grade.entity.StopGradeTable
 import com.media.bus.stop.grade.entity.enums.ManagedStopStatus
-import com.media.bus.stop.repository.StopRepository
+import com.media.bus.stop.grade.entity.enums.SalesGrade
+import com.media.bus.stop.repository.LOOKUP_CHUNK
+import com.media.bus.stop.repository.StopKey
+import com.media.bus.stop.repository.stopKeywordPredicate
 import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
-import org.jetbrains.exposed.v1.core.like
-import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -20,7 +23,6 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Repository
 import java.time.LocalDate
 import java.time.OffsetDateTime
-import java.time.ZoneId
 import java.util.*
 
 /** 관리 대상 정류장 저장소 */
@@ -54,10 +56,10 @@ class ManagedStopRepository {
     fun insertAll(stopPks: Collection<UUID>, adminId: UUID) {
         if (stopPks.isEmpty()) return
 
-        val today = LocalDate.now(SEOUL)
-        val now = OffsetDateTime.now(SEOUL)
+        val today = LocalDate.now(SEOUL_ZONE)
+        val now = OffsetDateTime.now(SEOUL_ZONE)
         ManagedStopTable.batchInsert(stopPks, shouldReturnGeneratedValues = false) { stopPk ->
-            this[ManagedStopTable.id] = UUID.randomUUID()
+            this[ManagedStopTable.id] = UuidV7.generate()
             this[ManagedStopTable.stopId] = stopPk
             this[ManagedStopTable.status] = ManagedStopStatus.ACTIVE
             this[ManagedStopTable.managedFrom] = today
@@ -72,7 +74,7 @@ class ManagedStopRepository {
         ids.distinct().chunked(LOOKUP_CHUNK).forEach { chunk ->
             ManagedStopTable.update({ ManagedStopTable.id inList chunk }) {
                 it[status] = ManagedStopStatus.ACTIVE
-                it[updatedAt] = OffsetDateTime.now(SEOUL)
+                it[updatedAt] = OffsetDateTime.now(SEOUL_ZONE)
             }
         }
     }
@@ -84,35 +86,21 @@ class ManagedStopRepository {
         grade: String?,
         page: Int,
         size: Int,
-    ): ManagedStopPage = queryPage(currentTableId, keyword, grade, bookableOnly = false, page = page, size = size)
-
-    /** 부킹할 수 있는 정류장 목록. 관리 중이고 현재 등급표에 등급이 있는 정류장만 나온다 */
-    fun findBookablePage(
-        currentTableId: UUID,
-        keyword: String?,
-        page: Int,
-        size: Int,
-    ): ManagedStopPage = queryPage(currentTableId, keyword, null, bookableOnly = true, page = page, size = size)
-
-    private fun queryPage(
-        currentTableId: UUID?,
-        keyword: String?,
-        grade: String?,
-        bookableOnly: Boolean,
-        page: Int,
-        size: Int,
-    ): ManagedStopPage {
+    ): ManagedStopPage<ManagedStopRow> {
         val source = ManagedStopTable
             .join(StopTable, JoinType.INNER, additionalConstraint = { StopTable.id eq ManagedStopTable.stopId })
             .join(
                 StopGradeTable,
-                if (bookableOnly) JoinType.INNER else JoinType.LEFT,
+                JoinType.LEFT,
                 additionalConstraint = {
                     (ManagedStopTable.id eq StopGradeTable.managedStopId) and
                         (StopGradeTable.gradeTableId eq (currentTableId ?: NO_TABLE))
                 },
             )
-        val condition = condition(keyword, grade, bookableOnly)
+        var condition: Op<Boolean> = Op.TRUE
+        grade?.let { condition = condition and (StopGradeTable.grade eq it) }
+        keyword?.let { condition = condition and stopKeywordPredicate(it) }
+
         val total = source.selectAll().where { condition }.count()
         val items = source.selectAll()
             .where { condition }
@@ -134,26 +122,28 @@ class ManagedStopRepository {
         return ManagedStopPage(items, total)
     }
 
-    private fun condition(
+    /** 부킹할 수 있는 정류장 목록. 관리 중이고 현재 등급표에 등급이 있는 정류장만 나온다 */
+    fun findBookablePage(
         keyword: String?,
-        grade: String?,
-        bookableOnly: Boolean,
-    ): Op<Boolean> {
-        var condition: Op<Boolean> = Op.TRUE
-        if (bookableOnly) condition = condition and (ManagedStopTable.status eq ManagedStopStatus.ACTIVE)
-        grade?.let { condition = condition and (StopGradeTable.grade eq it) }
-        keyword?.let {
-            val pattern = "%${StopRepository.escapeLike(it)}%"
-            condition = condition and ((StopTable.stopName like pattern) or (StopTable.stopId like pattern) or (StopTable.arsNo like pattern))
-        }
+        page: Int,
+        size: Int,
+    ): ManagedStopPage<StopKey> {
+        var condition: Op<Boolean> = bookableStopPredicate()
+        keyword?.let { condition = condition and stopKeywordPredicate(it) }
 
-        return condition
+        val total = StopTable.selectAll().where { condition }.count()
+        val items = StopTable.select(StopTable.id, StopTable.stopId, StopTable.arsNo, StopTable.stopName)
+            .where { condition }
+            .orderBy(StopTable.stopName to SortOrder.ASC, StopTable.stopId to SortOrder.ASC)
+            .limit(size)
+            .offset(page.toLong() * size)
+            .map { StopKey(it[StopTable.id].value, it[StopTable.stopId], it[StopTable.arsNo], it[StopTable.stopName]) }
+
+        return ManagedStopPage(items, total)
     }
 
     private companion object {
 
-        const val LOOKUP_CHUNK = 1_000
-        val SEOUL: ZoneId = ZoneId.of("Asia/Seoul")
         val NO_TABLE: UUID = UUID(0L, 0L)
     }
 }
@@ -164,6 +154,16 @@ data class ManagedStopRecord(
     val stopPk: UUID,
     val status: ManagedStopStatus,
     val regionCode: String?,
+) {
+
+    /** 관리 중이고 현재 등급표에 등급이 있으면 부킹할 수 있다. DB에서 거르는 같은 규칙은 bookableStopPredicate다 */
+    fun isBookable(currentGrade: SalesGrade?): Boolean = status == ManagedStopStatus.ACTIVE && currentGrade != null
+}
+
+/** 관리 대상 정류장과 현재 등급표의 등급 */
+data class GradedManagedStop(
+    val stop: ManagedStopRecord,
+    val grade: SalesGrade?,
 )
 
 /** 목록의 한 줄. grade는 현재 등급표의 글자 그대로다 */
@@ -178,7 +178,7 @@ data class ManagedStopRow(
 )
 
 /** 목록 한 쪽과 전체 수 */
-data class ManagedStopPage(
-    val items: List<ManagedStopRow>,
+data class ManagedStopPage<T>(
+    val items: List<T>,
     val total: Long,
 )

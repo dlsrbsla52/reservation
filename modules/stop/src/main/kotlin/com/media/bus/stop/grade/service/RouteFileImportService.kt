@@ -1,6 +1,8 @@
 package com.media.bus.stop.grade.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.persistence.SQLSTATE_UNIQUE_VIOLATION
+import com.media.bus.common.persistence.flushTranslating
 import com.media.bus.stop.entity.StopEntity
 import com.media.bus.stop.grade.dto.RouteFileImportResult
 import com.media.bus.stop.grade.dto.RouteFileRejectedRow
@@ -11,14 +13,10 @@ import com.media.bus.stop.result.StopResult
 import com.media.bus.stop.support.Coordinate
 import com.media.bus.stop.support.StopIdentity
 import com.media.bus.stop.support.StopName
-import org.jetbrains.exposed.v1.dao.flushCache
-import org.jetbrains.exposed.v1.exceptions.ExposedSQLException
-import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
-import java.sql.SQLException
 import java.util.*
 
 /** 노선정류소 파일에서 DB에 없는 정류장만 넣는 서비스 */
@@ -55,25 +53,18 @@ class RouteFileImportService(
 
     /** 있는지 본 뒤 저장하기 전에 다른 요청이 같은 정류장을 먼저 저장했으면 다시 올리라고 알린다 */
     private fun flushNewStops(count: Int) {
-        try {
-            TransactionManager.current().flushCache()
-        } catch (e: ExposedSQLException) {
-            if (!isUniqueViolation(e)) throw e
+        flushTranslating(SQLSTATE_UNIQUE_VIOLATION) {
             log.warn("[RouteFileImport] 다른 요청과 겹쳐 노선정류소 넣기 거절: toInsert={}", count)
-            throw BusinessException(StopResult.ROUTE_FILE_IMPORT_CONFLICT)
+            BusinessException(StopResult.ROUTE_FILE_IMPORT_CONFLICT)
         }
     }
-
-    private fun isUniqueViolation(error: ExposedSQLException): Boolean =
-        generateSequence<Throwable>(error) { it.cause }.filterIsInstance<SQLException>().any { it.sqlState == UNIQUE_VIOLATION }
 
     private fun check(row: RouteFileStopRow): Checked {
         val stopId = row.stopId?.trim()?.takeIf { StopIdentity.isStandardStopId(it) }
             ?: return Checked.Rejected(RouteFileRejectReason.INVALID_STOP_ID)
-        val rawArsNo = row.arsNo
-        val arsNo = if (rawArsNo ==
-            null
-        ) null else StopIdentity.normalizeGradeArsNo(rawArsNo) ?: return Checked.Rejected(RouteFileRejectReason.INVALID_ARS_NO)
+        val arsNo = row.arsNo?.let(StopIdentity::normalizeGradeArsNo)
+        if (row.arsNo != null && arsNo == null) return Checked.Rejected(RouteFileRejectReason.INVALID_ARS_NO)
+
         val name = row.stopName?.let(StopName::normalize)?.takeIf { it.isNotEmpty() && it.length <= MAX_NAME_LENGTH }
             ?: return Checked.Rejected(RouteFileRejectReason.INVALID_NAME)
         val x = Coordinate.parseOrNullLongitude(row.xCrd)
@@ -106,6 +97,5 @@ class RouteFileImportService(
 
         const val MAX_ROWS = 1_000
         const val MAX_NAME_LENGTH = 50
-        const val UNIQUE_VIOLATION = "23505"
     }
 }

@@ -18,9 +18,9 @@ import kotlin.random.Random
 @DisplayName("급여형 순위·요율 결정")
 class SalariedTierRankerTest {
 
-    private val dummyLowTierRate = BigDecimal("1")
-    private val dummyBaseRate = BigDecimal("2")
-    private val dummyPremiumRate = BigDecimal("3")
+    private val dummyLowTierRate = rateOf("1")
+    private val dummyBaseRate = rateOf("2")
+    private val dummyPremiumRate = rateOf("3")
     private val dummyLowTierCount = 3
     private val monthStart = OffsetDateTime.parse("2026-11-02T09:00:00+09:00")
 
@@ -28,12 +28,14 @@ class SalariedTierRankerTest {
         "11000", "11000", "11000", "11000", "23000", "31000", "31000", "47000", "59000", "73000",
     ).mapIndexed { index, amount -> sale(index + 1, amount) }
 
+    private fun rateOf(percent: String): CommissionRate = CommissionRate.of(BigDecimal(percent))
+
     private fun rule(
         lowTierCount: Int = dummyLowTierCount,
         premiumCountsTowardTier: Boolean = false,
-        lowTierRate: BigDecimal = dummyLowTierRate,
-        baseRate: BigDecimal = dummyBaseRate,
-        premiumRate: BigDecimal = dummyPremiumRate,
+        lowTierRate: CommissionRate = dummyLowTierRate,
+        baseRate: CommissionRate = dummyBaseRate,
+        premiumRate: CommissionRate = dummyPremiumRate,
     ) = SalariedRule(
         baseRate = baseRate,
         premiumRate = premiumRate,
@@ -79,7 +81,7 @@ class SalariedTierRankerTest {
         val item = monthSales.single { it.contractId == applied.contractId }
         assertThat(applied.rank).isEqualTo(rank)
         assertThat(item.monthlyAmount).isEqualByComparingTo(amount)
-        assertThat(applied.rate).isEqualByComparingTo(rate)
+        assertThat(applied.rate.percent).isEqualByComparingTo(rate)
         assertThat(applied.basis).isEqualTo(basis)
     }
 
@@ -105,8 +107,8 @@ class SalariedTierRankerTest {
         val result = SalariedTierRanker.rank(monthSales.take(saleCount), rule())
 
         assertThat(result).hasSize(saleCount)
-        assertThat(result.take(lowTier)).allMatch { it.basis == RateBasis.LOW_TIER && it.rate.compareTo(dummyLowTierRate) == 0 }
-        assertThat(result.drop(lowTier)).hasSize(base).allMatch { it.basis == RateBasis.BASE && it.rate.compareTo(dummyBaseRate) == 0 }
+        assertThat(result.take(lowTier)).allMatch { it.basis == RateBasis.LOW_TIER && it.rate == dummyLowTierRate }
+        assertThat(result.drop(lowTier)).hasSize(base).allMatch { it.basis == RateBasis.BASE && it.rate == dummyBaseRate }
     }
 
     @ParameterizedTest
@@ -180,7 +182,7 @@ class SalariedTierRankerTest {
 
         val result = SalariedTierRanker.rank(monthSales + premium, rule())
 
-        assertThat(result.of(11).rate).isEqualByComparingTo(dummyPremiumRate)
+        assertThat(result.of(11).rate.percent).isEqualByComparingTo(dummyPremiumRate.percent)
         assertThat(result.of(11).basis).isEqualTo(RateBasis.PREMIUM)
         assertThat(result.of(11).rank).isNull()
         assertThat(result.dropLast(1)).isEqualTo(SalariedTierRanker.rank(monthSales, rule()))
@@ -194,7 +196,7 @@ class SalariedTierRankerTest {
 
         assertThat(result.of(11).rank).isEqualTo(1)
         assertThat(result.of(11).basis).isEqualTo(RateBasis.PREMIUM)
-        assertThat(result.of(11).rate).isEqualByComparingTo(dummyPremiumRate)
+        assertThat(result.of(11).rate.percent).isEqualByComparingTo(dummyPremiumRate.percent)
         assertThat((1..2).map { result.of(it).basis }).containsOnly(RateBasis.LOW_TIER)
         assertThat(result.of(3).basis).isEqualTo(RateBasis.BASE)
         assertThat(result.of(3).rank).isEqualTo(4)
@@ -208,7 +210,7 @@ class SalariedTierRankerTest {
 
         val result = SalariedTierRanker.rank(monthSales + free, rule(premiumCountsTowardTier = true))
 
-        assertThat(result.of(11).rate).isEqualByComparingTo("0")
+        assertThat(result.of(11).rate.percent).isEqualByComparingTo("0")
         assertThat(result.of(11).basis).isEqualTo(RateBasis.FREE)
         assertThat(result.of(11).rank).isNull()
         assertThat(CommissionAmount.of(free.monthlyAmount, result.of(11).rate, RoundingMode.DOWN)).isEqualByComparingTo("0")
@@ -228,17 +230,31 @@ class SalariedTierRankerTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = [1, 2, 3, 4, 5])
+    fun `순위 밖 할증 판매는 순위 뒤에, 무상 정류장은 그 뒤에 묶음마다 금액이 낮은 순으로 선다`(seed: Int) {
+        val items = monthSales +
+            sale(11, "23000", premium = true) +
+            sale(12, "11000", premium = true) +
+            sale(13, "5000", free = true) +
+            sale(14, "0", free = true)
+
+        val result = SalariedTierRanker.rank(items.shuffled(Random(seed)), rule())
+
+        assertThat(result.map { it.contractId }).containsExactlyElementsOf(((1..10) + listOf(12, 11, 14, 13)).map { id(it) })
+    }
+
     @Test
     fun `요율의 소수 자릿수가 달라도 결과 객체가 같고 요율은 소수 둘째 자리로 맞춘다`() {
         val items = monthSales +
             sale(11, "11000", signedMinute = 0, premium = true) +
             sale(12, "0", signedMinute = 0, free = true)
-        val scaled = rule(lowTierRate = BigDecimal("1.0"), baseRate = BigDecimal("2.00"), premiumRate = BigDecimal("3.000"))
+        val scaled = rule(lowTierRate = rateOf("1.0"), baseRate = rateOf("2.00"), premiumRate = rateOf("3.000"))
 
         val result = SalariedTierRanker.rank(items, rule())
 
         assertThat(SalariedTierRanker.rank(items, scaled)).isEqualTo(result)
-        assertThat(result.map { it.rate.scale() }).containsOnly(2)
+        assertThat(result.map { it.rate.percent.scale() }).containsOnly(2)
     }
 
     @Test
@@ -267,11 +283,10 @@ class SalariedTierRankerTest {
     @ParameterizedTest
     @ValueSource(strings = ["-0.01", "100.01"])
     fun `급여형 요율표의 요율 중 하나라도 0 이상 100 이하가 아니면 거절한다`(rate: String) {
-        val invalid = BigDecimal(rate)
         val errors = listOf(
-            assertThrows<ServiceException> { rule(lowTierRate = invalid) },
-            assertThrows<ServiceException> { rule(baseRate = invalid) },
-            assertThrows<ServiceException> { rule(premiumRate = invalid) },
+            assertThrows<ServiceException> { rule(lowTierRate = rateOf(rate)) },
+            assertThrows<ServiceException> { rule(baseRate = rateOf(rate)) },
+            assertThrows<ServiceException> { rule(premiumRate = rateOf(rate)) },
         )
 
         assertThat(errors.map { it.result }).containsOnly(SettlementResult.INVALID_COMMISSION_RATE)

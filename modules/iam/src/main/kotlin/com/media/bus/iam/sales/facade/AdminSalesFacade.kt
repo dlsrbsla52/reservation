@@ -5,14 +5,11 @@ import com.media.bus.iam.audit.AuditAction
 import com.media.bus.iam.audit.AuditTargetType
 import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.auth.session.LoginSessionService
-import com.media.bus.iam.partner.service.PartnerAccountService
 import com.media.bus.iam.sales.dto.*
 import com.media.bus.iam.sales.entity.enums.SalesAgencyStatus
 import com.media.bus.iam.sales.service.SalesAgencyService
 import com.media.bus.iam.sales.service.SalesCalendar
 import com.media.bus.iam.sales.service.SellerTypeService
-import org.slf4j.LoggerFactory
-import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Service
 import java.time.LocalDate
 import java.util.*
@@ -24,11 +21,8 @@ class AdminSalesFacade(
     private val sellerTypeService: SellerTypeService,
     private val auditLogService: AuditLogService,
     private val salesCalendar: SalesCalendar,
-    private val partnerAccountService: PartnerAccountService,
     private val loginSessionService: LoginSessionService,
 ) {
-
-    private val log = LoggerFactory.getLogger(javaClass)
 
     fun findAgencies(status: SalesAgencyStatus?): List<SalesAgencyResponse> = salesAgencyService.findAll(status)
 
@@ -61,9 +55,7 @@ class AdminSalesFacade(
             agencyValues(change.after),
         )
 
-        if (change.after.status == SalesAgencyStatus.INACTIVE && change.before?.status != SalesAgencyStatus.INACTIVE) {
-            partnerAccountService.findMemberIds(agencyId).forEach(::endSessions)
-        }
+        change.stoppedMemberIds.forEach { loginSessionService.endAllAfterCommit(it, "대행사 거래 중지") }
 
         return change.after
     }
@@ -140,17 +132,8 @@ class AdminSalesFacade(
         return SellerTypePeriodCancelResponse(cancelled = change.period, reopened = reopened?.after)
     }
 
-    /** 세션 저장소 장애로 끝내지 못하면 ERROR만 남긴다. 남은 세션은 로그인 재확인에서 끊긴다 */
-    private fun endSessions(memberId: UUID) {
-        try {
-            loginSessionService.endAll(memberId)
-        } catch (e: DataAccessException) {
-            log.error("[AdminSalesFacade] 거래 중지 뒤 파트너 세션 끝내기 실패. memberId={}", memberId, e)
-        }
-    }
-
-    private fun agencyValues(agency: SalesAgencyResponse?): Map<String, String?> =
-        mapOf("name" to agency?.name, "status" to agency?.status?.name)
+    private fun agencyValues(agency: SalesAgencyResponse): Map<String, String?> =
+        mapOf("name" to agency.name, "status" to agency.status.name)
 
     private fun periodValues(period: SellerTypePeriodResponse): Array<Pair<String, Any?>> = arrayOf(
         "id" to period.id.toString(),

@@ -1,6 +1,7 @@
 package com.media.bus.app.architecture
 
 import com.media.bus.contract.security.annotation.Authorize
+import com.media.bus.contract.security.annotation.effectiveAuthorize
 import com.media.bus.contract.security.annotation.requiresAdminSite
 import io.swagger.v3.oas.annotations.media.Schema
 import org.assertj.core.api.Assertions.assertThat
@@ -72,7 +73,7 @@ class WebSurfaceArchitectureTest {
     @Test
     fun `관리자만 허용하는 핸들러는 admin 경로 아래에만 있다`() {
         val misplaced = handlers
-            .filter { isAdminOnly(effectiveAuthorize(it)) }
+            .filter { isAdminOnly(effectiveAuthorize(it.method, it.controller)) }
             .filterNot { h -> h.paths.all(::isAdminPath) }
         assertThat(misplaced.map { "${it.controller.simpleName}.${it.method.name} ${it.paths}" }).isEmpty()
     }
@@ -129,11 +130,6 @@ class WebSurfaceArchitectureTest {
     }
 
     private fun isAdminPath(path: String): Boolean = path == "/api/v1/admin" || path.startsWith("/api/v1/admin/")
-
-    /** `AuthorizeHandlerInterceptor`와 같은 규칙: 메서드에 있으면 클래스 것을 무시한다. */
-    private fun effectiveAuthorize(h: Handler): Authorize? =
-        AnnotatedElementUtils.findMergedAnnotation(h.method, Authorize::class.java)
-            ?: AnnotatedElementUtils.findMergedAnnotation(h.controller, Authorize::class.java)
 
     /** 런타임 인가와 동일한 기준으로 관리자 전용 규칙을 식별한다. */
     private fun isAdminOnly(authorize: Authorize?): Boolean = authorize?.requiresAdminSite() == true

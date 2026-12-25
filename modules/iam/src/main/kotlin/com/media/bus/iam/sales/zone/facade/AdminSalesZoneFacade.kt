@@ -44,13 +44,13 @@ class AdminSalesZoneFacade(
         name: String,
     ): SalesZone {
         val change = salesZoneService.rename(zoneId, name, adminId)
-        auditLogService.adminAction(
+        auditLogService.adminChange(
             adminId,
             AuditAction.SALES_ZONE_CHANGE,
             AuditTargetType.SALES_ZONE,
             zoneId,
-            "before" to mapOf("name" to change.before?.name),
-            "after" to mapOf("name" to change.after.name),
+            mapOf("name" to change.before?.name),
+            mapOf("name" to change.after.name),
         )
 
         return change.after
@@ -88,6 +88,8 @@ class AdminSalesZoneFacade(
             zoneId,
             "districtId" to districtId.toString(),
             "regionCode" to ended.regionCode,
+            "previousEffectiveFrom" to ended.previousEffectiveFrom.toString(),
+            "previousEffectiveTo" to ended.previousEffectiveTo?.toString(),
             "effectiveTo" to effectiveTo.toString(),
             "removed" to ended.removed,
         )

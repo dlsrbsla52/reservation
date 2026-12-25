@@ -1,14 +1,12 @@
 package com.media.bus.iam.admin.controller
 
 import com.media.bus.common.web.response.ApiResponse
-import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.admin.dto.*
 import com.media.bus.iam.admin.facade.AdminAuthorizationFacade
 import com.media.bus.iam.admin.service.AdminAuthorizationService
+import com.media.bus.iam.support.MasterOnly
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -20,7 +18,7 @@ import java.util.*
 @Tag(name = "어드민 권한 관리 API", description = "역할/권한 조회 및 관리 API. ADMIN_MASTER + MANAGE 권한 필요.")
 @RestController
 @RequestMapping("/api/v1/admin/authorization")
-@Authorize(types = [MemberType.ADMIN_MASTER], permissions = [Permission.MANAGE])
+@MasterOnly
 class AdminAuthorizationController(
     private val adminAuthorizationService: AdminAuthorizationService,
     private val adminAuthorizationFacade: AdminAuthorizationFacade,
@@ -46,7 +44,10 @@ class AdminAuthorizationController(
     fun getRolePermissions(@PathVariable roleId: UUID): ApiResponse<List<PermissionResponse>> =
         ApiResponse.success(adminAuthorizationService.findPermissionsByRoleId(roleId))
 
-    @Operation(summary = "역할에 권한 할당", description = "지정된 역할에 권한을 할당합니다.")
+    @Operation(
+        summary = "역할에 권한 할당",
+        description = "지정된 역할에 권한을 할당합니다. 요청한 관리자가 활성 상태가 아니면 403 A0069입니다.",
+    )
     @PostMapping("/roles/{roleId}/permissions")
     @ResponseStatus(HttpStatus.CREATED)
     fun assignPermission(
@@ -57,7 +58,11 @@ class AdminAuthorizationController(
         adminAuthorizationFacade.assignPermissionToRole(requester.id, roleId, request)
     }
 
-    @Operation(summary = "역할에서 권한 해제", description = "지정된 역할에서 권한을 해제합니다.")
+    @Operation(
+        summary = "역할에서 권한 해제",
+        description = "지정된 역할에서 권한을 해제합니다. 최고 관리자 역할의 MANAGE는 해제할 수 없습니다(400 A0066). " +
+            "요청한 관리자가 활성 상태가 아니면 403 A0069입니다.",
+    )
     @DeleteMapping("/roles/{roleId}/permissions/{permissionName}")
     fun revokePermission(
         @CurrentMember requester: MemberPrincipal,
@@ -72,7 +77,11 @@ class AdminAuthorizationController(
     fun getMemberRole(@PathVariable memberId: UUID): ApiResponse<MemberRoleResponse> =
         ApiResponse.success(adminAuthorizationService.findMemberRole(memberId))
 
-    @Operation(summary = "회원 역할 변경", description = "지정된 회원의 역할을 변경합니다.")
+    @Operation(
+        summary = "회원 역할 변경",
+        description = "지정된 회원의 역할을 변경합니다. 본인의 역할(400 A0065)과 마지막 활성 최고 관리자의 역할(409 A0067)은 바꿀 수 없습니다. " +
+            "요청한 관리자가 활성 상태가 아니면 403 A0069입니다.",
+    )
     @PutMapping("/members/{memberId}/role")
     fun changeMemberRole(
         @CurrentMember requester: MemberPrincipal,

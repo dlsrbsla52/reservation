@@ -32,10 +32,4 @@ class ContractCommissionOverrideEntity(
     var memberId by ContractCommissionOverrideTable.memberId
     var commissionRate by ContractCommissionOverrideTable.commissionRate
     var updatedBy by ContractCommissionOverrideTable.updatedBy
-
-    /** 오버라이드 비율을 변경한다 */
-    fun updateRate(newRate: BigDecimal, changedBy: UUID) {
-        commissionRate = newRate
-        updatedBy = changedBy
-    }
 }

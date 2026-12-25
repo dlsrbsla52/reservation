@@ -19,9 +19,9 @@ data class StopBoundsResponse(
     companion object {
 
         fun of(info: StopBoundsInfo) = StopBoundsResponse(
-            items = info.items.orEmpty().map(StopMarkerResponse::of),
-            truncated = info.truncated ?: false,
-            limit = info.limit ?: 0,
+            items = info.items.map(StopMarkerResponse::of),
+            truncated = info.truncated,
+            limit = info.limit,
         )
     }
 }

@@ -33,6 +33,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.springframework.http.HttpStatus
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -97,6 +99,39 @@ class IamPartnerBookingAdapterTest {
                 listOf(stops[0], true, bookingId, holdExpiresAt, null, null),
                 listOf(stops[1], false, null, null, "R0016", "이미 부킹된 정류장입니다."),
             )
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "R0012|R0012, false",
+        "R0015|R0015, false",
+        "R0012|R0015, false",
+        "R0012|R0016, true",
+        "R0015|00270, true",
+        "R0015|00100, true",
+    )
+    fun `모두 없는 정류장이거나 부킹할 수 없는 정류장일 때만 묶음 번호를 비운다`(codes: String, hasGroupId: Boolean) {
+        val items = codes.split("|").map { PartnerBookingItem(UUID.randomUUID(), false, null, null, it, "더미 사유") }
+        val groupId = UUID.randomUUID()
+        every { facade.create(any()) } returns PartnerBookingBatch(groupId, items)
+
+        val created = adapter.create(
+            PartnerBookingCreateCommand(
+                agencyId,
+                requesterId,
+                items.map { it.stopId },
+                startDate,
+                3,
+                "더미병원",
+                "더미담당",
+                "010-0000-0000",
+                "dummy@example.com",
+                null,
+            ),
+        )
+
+        assertThat(created.bookingGroupId).isEqualTo(groupId.takeIf { hasGroupId })
+        assertThat(created.results.map { it.errorCode }).isEqualTo(codes.split("|"))
     }
 
     @Test

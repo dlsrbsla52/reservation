@@ -1,6 +1,7 @@
 package com.media.bus.iam.auth.dto
 
 import com.media.bus.contract.entity.member.MemberType
+import com.media.bus.iam.support.*
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.*
 
@@ -21,11 +22,8 @@ data class RegisterRequest(
 
     @param:Schema(description = "비밀번호 (영문, 숫자, 특수문자를 각각 1개 이상 포함한 8자 이상)", example = "Password123!")
     @field:NotBlank(message = "비밀번호를 입력해주세요.")
-    @field:Size(min = 8, max = 72, message = "비밀번호는 8자 이상 72자 이하로 입력해주세요.")
-    @field:Pattern(
-        regexp = "^(?=.*[A-Za-z])(?=.*\\d)(?=.*[@\$!%*#?&])[A-Za-z\\d@\$!%*#?&]+$",
-        message = "비밀번호는 영문, 숫자, 특수문자를 각각 1개 이상 포함해야 합니다.",
-    )
+    @field:Size(min = PASSWORD_MIN_LENGTH, max = PASSWORD_MAX_LENGTH, message = PASSWORD_SIZE_MESSAGE)
+    @field:Pattern(regexp = PASSWORD_PATTERN, message = PASSWORD_PATTERN_MESSAGE)
     val password: String,
 
     @param:Schema(description = "사용자 이메일 주소", example = "user@example.com")
@@ -36,7 +34,7 @@ data class RegisterRequest(
 
     @param:Schema(description = "핸드폰 번호 (하이픈 제외, 숫자만)", example = "01012345678")
     @field:NotBlank(message = "핸드폰 번호를 입력해주세요.")
-    @field:Pattern(regexp = "^01[016789]\\d{7,8}$", message = "올바른 핸드폰 번호를 입력해주세요. (예: 01012345678)")
+    @field:Pattern(regexp = PHONE_NUMBER_PATTERN, message = PHONE_NUMBER_PATTERN_MESSAGE)
     val phoneNumber: String,
 
     @param:Schema(description = "회원 유형 (MEMBER 또는 BUSINESS)", example = "MEMBER")

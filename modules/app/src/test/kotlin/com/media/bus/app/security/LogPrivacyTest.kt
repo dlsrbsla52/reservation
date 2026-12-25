@@ -1,5 +1,6 @@
 package com.media.bus.app.security
 
+import com.media.bus.app.support.logsOf
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.app.web.RedisAuditMockTestConfig
 import com.media.bus.app.web.answerAsEmptyRedis
@@ -13,13 +14,6 @@ import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import org.apache.logging.log4j.Level
-import org.apache.logging.log4j.LogManager
-import org.apache.logging.log4j.core.LogEvent
-import org.apache.logging.log4j.core.LoggerContext
-import org.apache.logging.log4j.core.appender.AbstractAppender
-import org.apache.logging.log4j.core.config.Configurator
-import org.apache.logging.log4j.core.layout.PatternLayout
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.SchemaUtils
@@ -46,9 +40,6 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
 import java.util.*
-import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /** 로그 수준을 DEBUG로 켠 채 실제 요청을 보내 개인정보와 메일 토큰이 로그에 남지 않는지 확인한다 */
 @BusAppContextTest
@@ -133,7 +124,7 @@ class LogPrivacyTest {
             assertThat(response.statusCode()).isEqualTo(401)
         }
 
-        assertThat(logs).contains("noAuthenticationHandler").doesNotContain(*personalData())
+        assertThat(logs).contains("baseExceptionHandler", "result=00221").doesNotContain(*personalData())
         assertThat(logs).doesNotContain("ERROR", "\tat com.media.bus")
     }
 
@@ -176,40 +167,8 @@ class LogPrivacyTest {
 
     private fun <T : Any> inTransaction(block: () -> T): T = TransactionTemplate(transactionManager).execute { block() }
 
-    /** 블록을 실행하는 동안 앱이 남긴 모든 로그를 예외 스택트레이스까지 한 문자열로 모은다. */
-    private fun logsOf(block: () -> Unit): String {
-        val lines = ConcurrentLinkedQueue<String>()
-        val drained = CountDownLatch(1)
-        val layout = PatternLayout.newBuilder().withPattern("%-5level %logger - %msg%n%throwable").build()
-        val appender = object : AbstractAppender("개인정보로그검증", null, layout, false, emptyArray()) {
-            override fun append(event: LogEvent) {
-                if (event.message.formattedMessage == DRAIN_MARKER) drained.countDown()
-                else lines += layout.toSerializable(event)
-            }
-        }
-        val context = LogManager.getContext(false) as LoggerContext
-        appender.start()
-        context.configuration.rootLogger.addAppender(appender, null, null)
-        Configurator.setLevel(APP_LOGGER, Level.DEBUG)
-
-        try {
-            block()
-            LogManager.getLogger(APP_LOGGER).info(DRAIN_MARKER)
-            assertThat(drained.await(5, TimeUnit.SECONDS)).isTrue()
-        } finally {
-            context.configuration.removeLogger(APP_LOGGER)
-            context.configuration.rootLogger.removeAppender(appender.name)
-            context.updateLoggers()
-            appender.stop()
-        }
-
-        return lines.joinToString("")
-    }
-
     private companion object {
 
-        const val APP_LOGGER = "com.media.bus"
-        const val DRAIN_MARKER = "로그 수집 끝"
         const val MEMBER_NAME = "홍길동"
         const val PHONE_NUMBER = "01012345678"
         const val PASSWORD = "DummyPass123!"

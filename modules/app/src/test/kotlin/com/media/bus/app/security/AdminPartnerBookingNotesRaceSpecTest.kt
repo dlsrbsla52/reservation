@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 /** 글자 칸 수정이 reservation에서 끝난 직후 다른 관리자가 확정을 되돌려도 수정 응답이 500이 아닌지 실제 요청과 DB(H2)로 확인한다. 경쟁 순간은 포트를 감싼 PartnerBookingAdminPortHook이 만든다 */
 @BusAppContextTest
-@Import(PartnerApiTestConfig::class, PartnerBookingAdminPortHook::class)
+@Import(PartnerApiTestConfig::class)
 @DisplayName("부킹 관리 글자 칸 수정과 되돌리기의 경쟁")
 class AdminPartnerBookingNotesRaceSpecTest {
 

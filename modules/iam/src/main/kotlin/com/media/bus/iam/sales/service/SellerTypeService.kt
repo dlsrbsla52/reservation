@@ -1,21 +1,18 @@
 package com.media.bus.iam.sales.service
 
 import com.media.bus.common.exceptions.BusinessException
-import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.common.web.wrapper.PageResult
+import com.media.bus.common.web.wrapper.PageWindow
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.auth.service.RoleResolutionService
 import com.media.bus.iam.member.dto.MemberSearchCondition
 import com.media.bus.iam.member.entity.MemberEntity
-import com.media.bus.iam.member.entity.MemberTable
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.iam.member.repository.MemberRepository
 import com.media.bus.iam.sales.dto.*
 import com.media.bus.iam.sales.entity.SellerTypePeriodEntity
 import com.media.bus.iam.sales.repository.SellerTypePeriodRepository
-import org.jetbrains.exposed.v1.core.eq
-import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.*
@@ -30,16 +27,15 @@ class SellerTypeService(
     private val salesCalendar: SalesCalendar,
 ) {
 
-    private val log = LoggerFactory.getLogger(javaClass)
-
     /** 판매자 유형을 가질 수 있는 회원을 페이지로 읽고, 그 회원들의 기준일 유형·다음 기간·취소할 수 있는 기간을 한 번에 붙인다 */
     @Transactional(readOnly = true)
     fun findSellers(condition: SellerSearchCondition): PageResult<SellerListResponse> {
+        val window = PageWindow.of(condition.page, condition.size)
         val memberCondition = MemberSearchCondition(
             keyword = condition.keyword,
             status = SELLER_STATUS,
-            page = condition.page.coerceAtLeast(0),
-            size = condition.size.coerceIn(1, MAX_PAGE_SIZE),
+            page = window.page,
+            size = window.size,
         )
         val typeOn = condition.sellerType?.let { sellerTypePeriodRepository.memberTypeOn(condition.date, it) }
         val rows = memberRepository.searchByCondition(memberCondition, SELLER_ROLE_NAMES, typeOn)
@@ -50,10 +46,6 @@ class SellerTypeService(
         val periodsByMember = sellerTypePeriodRepository.findAllByMemberIds(memberIds)
         val items = rows.map { row ->
             val memberId = row.member.id.value
-            val memberType = MemberType.fromName(row.roleName) ?: run {
-                log.error("[SellerTypeService] 매핑 불가능한 역할 이름: {}", row.roleName)
-                throw ServiceException(AuthResult.UNKNOWN_ROLE_NAME)
-            }
             val periods = periodsByMember[memberId].orEmpty()
             val period = current[memberId]
             SellerListResponse(
@@ -61,7 +53,7 @@ class SellerTypeService(
                 loginId = row.member.loginId,
                 email = row.member.email,
                 memberName = row.member.memberName,
-                memberType = memberType,
+                memberType = row.memberType(),
                 status = row.member.status,
                 createdAt = row.member.createdAt,
                 periodId = period?.periodId,
@@ -162,14 +154,12 @@ class SellerTypeService(
     }
 
     private fun lockMember(memberId: UUID): MemberEntity =
-        MemberEntity.find { MemberTable.id eq memberId }.forUpdate().firstOrNull()
-            ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
+        memberRepository.findByIdForUpdate(memberId) ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
 
     private companion object {
 
         val SELLER_STATUS = MemberStatus.ACTIVE
         val SELLER_TYPES = MemberType.entries.filter { it.isAdmin }
         val SELLER_ROLE_NAMES = SELLER_TYPES.map { it.name }.toSet()
-        const val MAX_PAGE_SIZE = 100
     }
 }

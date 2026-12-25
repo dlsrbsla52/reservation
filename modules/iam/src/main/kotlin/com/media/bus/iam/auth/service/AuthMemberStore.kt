@@ -1,6 +1,5 @@
 package com.media.bus.iam.auth.service
 
-import com.media.bus.common.exceptions.BaseException
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.NoAuthenticationException
 import com.media.bus.common.exceptions.NoAuthorizationException
@@ -9,17 +8,16 @@ import com.media.bus.common.result.type.CommonResult
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.iam.admin.entity.MemberStatusHistoryEntity
 import com.media.bus.iam.auth.dto.PasswordResetRequest
 import com.media.bus.iam.auth.dto.RegisterRequest
-import com.media.bus.iam.auth.entity.MemberRoleEntity
 import com.media.bus.iam.auth.guard.RegisterRequestValidator
 import com.media.bus.iam.auth.repository.RoleRepository
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
+import com.media.bus.iam.member.entity.enumerated.MemberStatusAction
 import com.media.bus.iam.member.repository.MemberRepository
-import com.media.bus.iam.support.flushNewMember
+import com.media.bus.iam.support.saveWithRole
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.*
@@ -40,19 +38,19 @@ class AuthMemberStore(
     @Transactional(readOnly = true)
     fun findCredential(memberId: UUID): MemberCredential? = memberRepository.findById(memberId)?.toCredential()
 
-    /** 비밀번호를 재설정할 수 있는 활성 회원을 아이디 또는 이메일로 찾는다. */
+    /** 비밀번호를 재설정할 수 있는 활성 회원을 아이디 또는 이메일로 찾아 재설정 토큰에 담을 내용을 돌려준다. */
     @Transactional(readOnly = true)
-    fun findResettableMemberId(request: PasswordResetRequest): UUID? {
+    fun findResettable(request: PasswordResetRequest): PasswordResetTicket? {
         val member = request.loginId?.let { memberRepository.findByLoginId(it) }
             ?: request.email?.let { memberRepository.findByEmail(it) }
 
-        return member?.takeIf { it.status == MemberStatus.ACTIVE }?.id?.value
+        return member?.takeIf { it.status == MemberStatus.ACTIVE }?.let { PasswordResetTicket(it.id.value, it.passwordRevision) }
     }
 
     /** 비밀번호를 확인한 회원이 지금도 로그인할 수 있으면 인증 정보를 돌려준다. */
     @Transactional(readOnly = true)
     fun createPrincipal(credential: MemberCredential, site: LoginSite): MemberPrincipal {
-        val member = reload(credential, CommonResult.BAD_CREDENTIAL_FAIL)
+        val member = memberRepository.findById(credential.memberId).requireUnchanged(credential, CommonResult.BAD_CREDENTIAL_FAIL)
         blockedReason(member.status)?.let { throw NoAuthenticationException(it) }
 
         return principalOf(member, site)
@@ -61,23 +59,11 @@ class AuthMemberStore(
     /** 비밀번호를 확인한 회원이 스스로 비활성화한 상태면 다시 활성화하고 인증 정보를 돌려준다. */
     @Transactional
     fun reactivate(credential: MemberCredential, site: LoginSite): MemberPrincipal {
-        val member = reload(credential, CommonResult.BAD_CREDENTIAL_FAIL)
-
-        if (member.status != MemberStatus.INACTIVE) {
-            throw BusinessException(CommonResult.ACCOUNT_NOT_INACTIVE_FAIL)
-        }
-
+        val member = memberRepository.findByIdForUpdate(credential.memberId)
+            .requireUnchanged(credential, CommonResult.BAD_CREDENTIAL_FAIL)
+        MemberStatusAction.REACTIVATE.requireAllowed(member.status)
         val principal = principalOf(member, site)
-
-        val previousStatus = member.status
-        member.reactivate()
-        MemberStatusHistoryEntity.create(
-            member = member,
-            previousStatus = previousStatus,
-            newStatus = MemberStatus.ACTIVE,
-            reason = "사용자 본인 재활성화",
-            changedBy = member,
-        )
+        member.transition(MemberStatusAction.REACTIVATE, "사용자 본인 재활성화", member)
 
         return principal
     }
@@ -85,15 +71,25 @@ class AuthMemberStore(
     /** 현재 비밀번호를 확인한 회원의 비밀번호를 바꾸고 인증 버전을 갱신한다. */
     @Transactional
     fun changePassword(credential: MemberCredential, encodedPassword: String) {
-        val member = reload(credential, AuthResult.CURRENT_PASSWORD_MISMATCH)
+        memberRepository.findByIdForUpdate(credential.memberId)
+            .requireUnchanged(credential, AuthResult.CURRENT_PASSWORD_MISMATCH)
+            .changePassword(encodedPassword)
+    }
+
+    /** 재설정 토큰을 만든 뒤 비밀번호가 바뀌지 않은 활성 회원이면 비밀번호를 바꾸고 인증 버전을 갱신한다. */
+    @Transactional
+    fun resetPassword(ticket: PasswordResetTicket, encodedPassword: String) {
+        val member = memberRepository.findByIdForUpdate(ticket.memberId)
+            ?.takeIf { it.status == MemberStatus.ACTIVE && it.passwordRevision == ticket.passwordRevision }
+            ?: throw BusinessException(AuthResult.PASSWORD_RESET_TOKEN_INVALID)
         member.changePassword(encodedPassword)
     }
 
-    /** 재설정 토큰으로 확인한 회원의 비밀번호를 바꾸고 인증 버전을 갱신한다. */
+    /** 이메일 인증 토큰으로 확인한 회원을 인증된 상태로 바꾼다 */
     @Transactional
-    fun resetPassword(memberId: UUID, encodedPassword: String) {
-        val member = memberRepository.findById(memberId) ?: throw BaseException(AuthResult.MEMBER_NOT_FOUND)
-        member.changePassword(encodedPassword)
+    fun verifyEmail(memberId: UUID) {
+        val member = memberRepository.findById(memberId) ?: throw NoAuthenticationException(CommonResult.USER_NOT_FOUND_FAIL)
+        member.verifyEmail()
     }
 
     @Transactional(readOnly = true)
@@ -114,11 +110,7 @@ class AuthMemberStore(
             businessNumber = request.businessNumber,
             memberName = request.memberName,
         )
-        flushNewMember()
-
-        val role = roleRepository.findByName(request.memberType.name)
-            ?: throw BaseException(AuthResult.ROLE_NOT_FOUND)
-        MemberRoleEntity.create(member, role)
+        roleRepository.saveWithRole(member, request.memberType)
 
         onSaved(member.id.value)
 
@@ -126,9 +118,8 @@ class AuthMemberStore(
     }
 
     /** 비밀번호를 계산하는 사이에 비밀번호가 바뀌었거나 회원이 없어졌으면 거절한다. */
-    private fun reload(credential: MemberCredential, onChanged: Result): MemberEntity =
-        memberRepository.findById(credential.memberId)?.takeIf { it.password == credential.passwordHash }
-            ?: throw NoAuthenticationException(onChanged)
+    private fun MemberEntity?.requireUnchanged(credential: MemberCredential, onChanged: Result): MemberEntity =
+        this?.takeIf { it.password == credential.passwordHash } ?: throw NoAuthenticationException(onChanged)
 
     private fun principalOf(member: MemberEntity, site: LoginSite): MemberPrincipal {
         val memberType = roleResolutionService.resolveMemberType(member.id.value)

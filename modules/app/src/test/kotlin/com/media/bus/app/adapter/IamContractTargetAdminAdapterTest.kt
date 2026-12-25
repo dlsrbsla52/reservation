@@ -7,10 +7,9 @@ import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.iam.port.dto.reservation.ContractTargetCreateCommand
 import com.media.bus.iam.port.dto.reservation.ContractTargetUpdateCommand
 import com.media.bus.reservation.contracttarget.dto.ContractTargetChange
+import com.media.bus.reservation.contracttarget.dto.ContractTargetProfile
 import com.media.bus.reservation.contracttarget.dto.ContractTargetSearchCondition
 import com.media.bus.reservation.contracttarget.dto.ContractTargetView
-import com.media.bus.reservation.contracttarget.dto.CreateContractTargetCommand
-import com.media.bus.reservation.contracttarget.dto.UpdateContractTargetCommand
 import com.media.bus.reservation.contracttarget.entity.enums.ContractTargetStatus
 import com.media.bus.reservation.contracttarget.service.ContractTargetFacade
 import com.media.bus.reservation.reservation.result.ReservationResult
@@ -73,12 +72,12 @@ class IamContractTargetAdminAdapterTest {
 
         assertThat(listOf(searchEx.result, updateEx.result)).containsOnly(CommonResult.VALIDATION_FAIL)
         verify(exactly = 0) { facade.search(any(), any(), any()) }
-        verify(exactly = 0) { facade.update(any(), any(), any()) }
+        verify(exactly = 0) { facade.update(any(), any(), any(), any()) }
     }
 
     @Test
     fun `등록은 받은 값을 그대로 넘기고 정리는 reservation이 한다`() {
-        every { facade.create(adminId, CreateContractTargetCommand("이름", "123-45-67890", null, "")) } returns view
+        every { facade.create(adminId, ContractTargetProfile("이름", "123-45-67890", null, "")) } returns view
 
         val info = adapter.create(adminId, ContractTargetCreateCommand("이름", "123-45-67890", null, ""))
 
@@ -87,8 +86,9 @@ class IamContractTargetAdminAdapterTest {
 
     @Test
     fun `수정은 상태를 enum으로 바꿔 넘기고 바뀐 칸 이름을 그대로 돌려준다`() {
-        val command = UpdateContractTargetCommand("이름", null, "주소", null, ContractTargetStatus.ACTIVE)
-        every { facade.update(adminId, view.id, command) } returns ContractTargetChange(view, listOf("address", "status"))
+        val profile = ContractTargetProfile("이름", null, "주소", null)
+        every { facade.update(adminId, view.id, profile, ContractTargetStatus.ACTIVE) } returns
+            ContractTargetChange(view, listOf("address", "status"))
 
         val change = adapter.update(adminId, view.id, ContractTargetUpdateCommand("이름", null, "주소", null, "ACTIVE"))
 

@@ -1,12 +1,9 @@
 package com.media.bus.common.logging
 
+import com.media.bus.common.test.LogCapture
 import jakarta.servlet.FilterChain
 import jakarta.servlet.ServletException
 import org.apache.logging.log4j.Level
-import org.apache.logging.log4j.LogManager
-import org.apache.logging.log4j.core.LogEvent
-import org.apache.logging.log4j.core.Logger
-import org.apache.logging.log4j.core.appender.AbstractAppender
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -15,20 +12,18 @@ import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
-import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 class AccessLoggingFilterRequestTest {
 
     @Test
     fun `2KB에서 잘린 비밀번호는 실제 요청 로그에 남지 않고 응답은 보존된다`() {
-        capture { messages, complete ->
-            val request = MockHttpServletRequest("POST", "/api/v1/stop").apply {
-                contentType = "application/json"
-                setContent(("{\"newPassword\":\"" + "secret-fragment".repeat(300) + "\"}").toByteArray())
-            }
-            val response = MockHttpServletResponse()
+        val request = MockHttpServletRequest("POST", "/api/v1/stop").apply {
+            contentType = "application/json"
+            setContent(("{\"newPassword\":\"" + "secret-fragment".repeat(300) + "\"}").toByteArray())
+        }
+        val response = MockHttpServletResponse()
+
+        val messages = capture {
             AccessLoggingFilter().doFilter(
                 request,
                 response,
@@ -39,27 +34,28 @@ class AccessLoggingFilterRequestTest {
                     res.writer.write("{\"message\":\"실패\"}")
                 },
             )
-            assertThat(complete.await(2, TimeUnit.SECONDS)).isTrue()
-            val access = messages.single { it.startsWith("ACCESS ") }
-            assertThat(access).contains("newPassword", "***").doesNotContain("secret-fragment")
-            assertThat(response.contentAsString).contains("실패")
         }
+
+        val access = messages.single { it.startsWith("ACCESS ") }
+        assertThat(access).contains("newPassword", "***").doesNotContain("secret-fragment")
+        assertThat(response.contentAsString).contains("실패")
     }
 
     @Test
     fun `아이디 찾기 본문은 기록하지 않고 경로는 한번만 계산한다`() {
-        capture { messages, complete ->
-            var queryReads = 0
-            val request = object : MockHttpServletRequest("POST", "/api/v1/member/find/me") {
-                override fun getQueryString(): String {
-                    queryReads++
+        var queryReads = 0
+        val request = object : MockHttpServletRequest("POST", "/api/v1/member/find/me") {
+            override fun getQueryString(): String {
+                queryReads++
 
-                    return "token=secret-token"
-                }
-            }.apply {
-                contentType = "application/json"
-                setContent("{\"memberName\":\"dummy-name\",\"phoneNumber\":\"01000000000\"}".toByteArray())
+                return "token=secret-token"
             }
+        }.apply {
+            contentType = "application/json"
+            setContent("{\"memberName\":\"dummy-name\",\"phoneNumber\":\"01000000000\"}".toByteArray())
+        }
+
+        val messages = capture {
             AccessLoggingFilter().doFilter(
                 request,
                 MockHttpServletResponse(),
@@ -68,19 +64,21 @@ class AccessLoggingFilterRequestTest {
                     (res as jakarta.servlet.http.HttpServletResponse).status = 400
                 },
             )
-            assertThat(complete.await(2, TimeUnit.SECONDS)).isTrue()
-            assertThat(queryReads).isEqualTo(1)
-            assertThat(messages.joinToString()).contains("token=***").doesNotContain("secret-token", "dummy-name", "01000000000")
         }
+
+        assertThat(messages.filter { it.startsWith("ACCESS ") }).hasSize(1)
+        assertThat(queryReads).isEqualTo(1)
+        assertThat(messages.joinToString()).contains("token=***").doesNotContain("secret-token", "dummy-name", "01000000000")
     }
 
     @Test
     fun `공개 문의 접수는 4xx여도 요청과 응답 본문을 기록하지 않는다`() {
-        capture { messages, complete ->
-            val request = MockHttpServletRequest("POST", "/api/v1/content/inquiry").apply {
-                contentType = "application/json"
-                setContent("{\"name\":\"dummy-name\",\"phone\":\"01000000000\",\"content\":\"dummy-content\"}".toByteArray())
-            }
+        val request = MockHttpServletRequest("POST", "/api/v1/content/inquiry").apply {
+            contentType = "application/json"
+            setContent("{\"name\":\"dummy-name\",\"phone\":\"01000000000\",\"content\":\"dummy-content\"}".toByteArray())
+        }
+
+        val messages = capture {
             AccessLoggingFilter().doFilter(
                 request,
                 MockHttpServletResponse(),
@@ -91,17 +89,18 @@ class AccessLoggingFilterRequestTest {
                     res.writer.write("{\"message\":\"dummy-name 실패\"}")
                 },
             )
-            assertThat(complete.await(2, TimeUnit.SECONDS)).isTrue()
-            val access = messages.single { it.startsWith("ACCESS ") }
-            assertThat(access).contains("-> 400").doesNotContain("dummy-name", "01000000000", "dummy-content", "req=", "res=")
         }
+
+        val access = messages.single { it.startsWith("ACCESS ") }
+        assertThat(access).contains("-> 400").doesNotContain("dummy-name", "01000000000", "dummy-content", "req=", "res=")
     }
 
     @Test
     fun `관리자 문의 경로는 하위 경로까지 응답 본문을 기록하지 않고 응답은 그대로 보낸다`() {
-        capture { messages, complete ->
-            val response = MockHttpServletResponse()
-            val request = MockHttpServletRequest("GET", "/api/v1/admin/content/inquiry/0190aaaa-0000-7000-8000-000000000000")
+        val response = MockHttpServletResponse()
+        val request = MockHttpServletRequest("GET", "/api/v1/admin/content/inquiry/0190aaaa-0000-7000-8000-000000000000")
+
+        val messages = capture {
             AccessLoggingFilter().doFilter(
                 request,
                 response,
@@ -111,16 +110,18 @@ class AccessLoggingFilterRequestTest {
                     res.writer.write("{\"name\":\"dummy-name\",\"email\":\"dummy@example.com\"}")
                 },
             )
-            assertThat(complete.await(2, TimeUnit.SECONDS)).isTrue()
-            assertThat(messages.joinToString()).doesNotContain("dummy-name", "dummy@example.com", "res=")
-            assertThat(response.contentAsString).contains("dummy-name")
         }
+
+        assertThat(messages.filter { it.startsWith("ACCESS ") }).hasSize(1)
+        assertThat(messages.joinToString()).doesNotContain("dummy-name", "dummy@example.com", "res=")
+        assertThat(response.contentAsString).contains("dummy-name")
     }
 
     @Test
     fun `문의와 이름이 비슷한 다른 경로는 기존처럼 에러 본문을 기록한다`() {
-        capture { messages, complete ->
-            val request = MockHttpServletRequest("GET", "/api/v1/content/inquiry-guide")
+        val request = MockHttpServletRequest("GET", "/api/v1/content/inquiry-guide")
+
+        val messages = capture {
             AccessLoggingFilter().doFilter(
                 request,
                 MockHttpServletResponse(),
@@ -130,9 +131,9 @@ class AccessLoggingFilterRequestTest {
                     res.writer.write("{\"message\":\"없음\"}")
                 },
             )
-            assertThat(complete.await(2, TimeUnit.SECONDS)).isTrue()
-            assertThat(messages.single { it.startsWith("ACCESS ") }).contains("res=")
         }
+
+        assertThat(messages.single { it.startsWith("ACCESS ") }).contains("res=")
     }
 
     @ParameterizedTest
@@ -171,7 +172,7 @@ class AccessLoggingFilterRequestTest {
 
     @Test
     fun `예외가 필터 밖으로 나가면 상태 코드 대신 예외 종류를 남긴다`() {
-        capture { messages, complete ->
+        val messages = capture {
             assertThatThrownBy {
                 AccessLoggingFilter().doFilter(
                     MockHttpServletRequest("GET", "/api/v1/stop"),
@@ -179,11 +180,11 @@ class AccessLoggingFilterRequestTest {
                     FilterChain { _, _ -> throw ServletException(IllegalStateException()) },
                 )
             }.isInstanceOf(ServletException::class.java)
-            assertThat(complete.await(2, TimeUnit.SECONDS)).isTrue()
-            assertThat(messages.single { it.startsWith("ACCESS ") })
-                .contains("-> EXCEPTION(IllegalStateException)")
-                .doesNotContain("-> 200")
         }
+
+        assertThat(messages.single { it.startsWith("ACCESS ") })
+            .contains("-> EXCEPTION(IllegalStateException)")
+            .doesNotContain("-> 200")
     }
 
     @Test
@@ -197,7 +198,7 @@ class AccessLoggingFilterRequestTest {
     fun `개인정보가 없는 경로의 쿼리는 그대로 기록한다`() {
         val messages = exchange(MockHttpServletRequest("GET", "/api/v1/stop").apply { queryString = "keyword=강남&size=20" })
 
-        assertThat(messages).allMatch { it.contains("/api/v1/stop?keyword=강남&size=20") }
+        assertThat(messages).hasSize(2).allMatch { it.contains("/api/v1/stop?keyword=강남&size=20") }
     }
 
     /** 개인정보가 든 쿼리·요청·응답을 필터에 흘려보내고 남은 로그를 돌려준다. */
@@ -222,42 +223,21 @@ class AccessLoggingFilterRequestTest {
         status: Int = 200,
         responseBody: String = "{}",
         level: Level = Level.INFO,
-    ): List<String> {
-        lateinit var result: List<String>
-        capture(level) { messages, complete ->
-            AccessLoggingFilter().doFilter(
-                request,
-                MockHttpServletResponse(),
-                FilterChain { req, res ->
-                    req.inputStream.readAllBytes()
-                    (res as jakarta.servlet.http.HttpServletResponse).status = status
-                    res.contentType = "application/json"
-                    res.outputStream.write(responseBody.toByteArray())
-                },
-            )
-            assertThat(complete.await(2, TimeUnit.SECONDS)).isTrue()
-            result = messages.toList()
-        }
-
-        return result
+    ): List<String> = capture(level) {
+        AccessLoggingFilter().doFilter(
+            request,
+            MockHttpServletResponse(),
+            FilterChain { req, res ->
+                req.inputStream.readAllBytes()
+                (res as jakarta.servlet.http.HttpServletResponse).status = status
+                res.contentType = "application/json"
+                res.outputStream.write(responseBody.toByteArray())
+            },
+        )
     }
 
-    private fun capture(level: Level? = null, block: (ConcurrentLinkedQueue<String>, CountDownLatch) -> Unit) {
-        val messages = ConcurrentLinkedQueue<String>()
-        val complete = CountDownLatch(1)
-        val appender = object : AbstractAppender("액세스로그검증", null, null, false, emptyArray()) {
-            override fun append(event: LogEvent) {
-                val message = event.message.formattedMessage
-                messages.add(message)
-                if (message.startsWith("ACCESS ")) complete.countDown()
-            }
-        }
-        val logger = LogManager.getLogger(AccessLoggingFilter::class.java) as Logger
-        appender.start()
-        logger.addAppender(appender)
-        logger.level = level
-        try { block(messages, complete) } finally { logger.level = null; logger.removeAppender(appender); appender.stop() }
-    }
+    private fun capture(level: Level? = null, block: () -> Unit): List<String> =
+        LogCapture.of(AccessLoggingFilter::class, level, block).map { it.message }
 
     private companion object {
 

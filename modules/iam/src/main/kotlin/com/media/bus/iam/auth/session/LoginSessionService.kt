@@ -4,11 +4,13 @@ import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.iam.audit.AuditAction
 import com.media.bus.iam.audit.AuditTargetType
+import com.media.bus.iam.audit.auditDetail
 import com.media.bus.iam.audit.entity.enumerated.AuditActorType
 import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.auth.dto.SessionResponse
 import com.media.bus.iam.auth.service.MemberPrincipalService
 import com.media.bus.iam.support.ClientIpResolver
+import com.media.bus.iam.support.cleanUpAfterCommit
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpSession
 import org.slf4j.LoggerFactory
@@ -63,7 +65,7 @@ class LoginSessionService(
             action = AuditAction.LOGIN,
             targetType = AuditTargetType.MEMBER,
             targetId = principal.id.toString(),
-            detail = """{"sessionId":"${login.displayId}","site":"${principal.site.name}"}""",
+            detail = auditDetail("sessionId" to login.displayId, "site" to principal.site.name),
         )
     }
 
@@ -124,12 +126,20 @@ class LoginSessionService(
         return sessionsOf(memberId).map { it.toResponse(currentId) }.sortedByDescending { it.lastAccessedAt }
     }
 
-    /** 본인의 세션 하나를 로그아웃한다. */
+    /** 본인의 세션 하나를 로그아웃한다. 맞는 세션이 없으면 감사 기록을 남기지 않고, 받은 값은 실제 세션 ID일 수 있어 로그에도 남기지 않는다. */
     fun revoke(member: MemberPrincipal, displayId: String) {
         val targets = sessionsOf(member.id).filter { it.login.displayId == displayId }
+
+        if (targets.isEmpty()) {
+            log.info("[LoginSessionService.revoke] 로그아웃할 세션 없음. memberId={}, revoked=0", member.id)
+
+            return
+        }
+
         targets.forEach { sessionRepository.deleteById(it.sessionId) }
 
         log.info("[LoginSessionService.revoke] 세션 로그아웃. memberId={}, sessionId={}, revoked={}", member.id, displayId, targets.size)
+
         auditLogService.success(
             actorId = member.id,
             actorType = AuditActorType.of(member.memberType),
@@ -139,7 +149,7 @@ class LoginSessionService(
         )
     }
 
-    /** 지금 세션을 뺀 본인의 나머지 세션을 모두 로그아웃한다. */
+    /** 지금 세션을 뺀 본인의 나머지 세션을 모두 로그아웃한다. 지운 세션이 없으면 감사 기록을 남기지 않는다. */
     fun revokeOthers(request: HttpServletRequest, member: MemberPrincipal) {
         val currentId = currentDisplayId(request)
         val others = sessionsOf(member.id).filter { it.login.displayId != currentId }
@@ -151,19 +161,25 @@ class LoginSessionService(
             member.id,
             currentId,
         )
+
+        if (others.isEmpty()) return
+
         auditLogService.success(
             actorId = member.id,
             actorType = AuditActorType.of(member.memberType),
             action = AuditAction.SESSION_REVOKE_OTHERS,
             targetType = AuditTargetType.SESSION,
-            detail = """{"revokedCount":${others.size},"currentSessionId":"$currentId"}""",
+            detail = auditDetail("revokedCount" to others.size, "currentSessionId" to currentId),
         )
     }
 
-    /** 회원의 모든 세션을 끝낸다. 탈퇴·정지·비밀번호 변경·역할 변경처럼 바로 로그아웃시켜야 할 때 쓴다. */
+    /** 회원의 모든 세션을 끝낸다. 세션 저장소 장애면 실패한다. 로그아웃 자체가 목적인 강제 로그아웃이 쓴다. */
     fun endAll(memberId: UUID) {
         sessionRepository.findByPrincipalName(memberId.toString()).keys.forEach(sessionRepository::deleteById)
     }
+
+    /** 업무를 커밋하고 감사 기록을 남긴 뒤 모든 세션을 끝낸다. 저장소 장애면 ERROR만 남기고, 남은 세션은 로그인 재확인에서 끊긴다. */
+    fun endAllAfterCommit(memberId: UUID, reason: String) = cleanUpAfterCommit("$reason 뒤 세션 끝내기", memberId) { endAll(memberId) }
 
     private fun sessionsOf(memberId: UUID): List<MemberSession> =
         sessionRepository.findByPrincipalName(memberId.toString()).values.mapNotNull { session ->

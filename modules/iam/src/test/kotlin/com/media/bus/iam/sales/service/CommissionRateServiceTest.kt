@@ -10,8 +10,7 @@ import com.media.bus.iam.sales.entity.enums.SellerType
 import com.media.bus.iam.sales.regionPortOf
 import com.media.bus.iam.sales.repository.CommissionPremiumDistrictRepository
 import com.media.bus.iam.sales.repository.CommissionRateTableRepository
-import com.media.bus.iam.sales.repository.SalesAgencyRateRepository
-import com.media.bus.iam.sales.repository.SalesAgencyRepository
+import com.media.bus.iam.sales.salesAgencyRateService
 import com.media.bus.iam.sales.salesCalendarOn
 import io.mockk.spyk
 import io.mockk.verifyOrder
@@ -28,6 +27,7 @@ class CommissionRateServiceTest {
     private val today = LocalDate.of(2030, 3, 15)
     private val monthStart = LocalDate.of(2030, 3, 1)
     private val service = commissionRateService(salesCalendarOn(today))
+    private val agencyRateService = salesAgencyRateService(salesCalendarOn(today))
     private val adminId = UUID.randomUUID()
 
     @Test
@@ -61,7 +61,7 @@ class CommissionRateServiceTest {
             service.createPremiumDistrictVersion(CreatePremiumDistrictVersionRequest(lastMonthEnd, emptyList(), null), adminId)
         }
         database.assertRejected(AuthResult.EFFECTIVE_FROM_BEFORE_OPEN_MONTH) {
-            service.createAgencyRate(agencyId, CreateSalesAgencyRateRequest(BigDecimal("1.11"), lastMonthEnd, null), adminId)
+            agencyRateService.createAgencyRate(agencyId, CreateSalesAgencyRateRequest(BigDecimal("1.11"), lastMonthEnd, null), adminId)
         }
 
         val accepted = database.tx {
@@ -71,7 +71,7 @@ class CommissionRateServiceTest {
                     CreatePremiumDistrictVersionRequest(monthStart, emptyList(), null),
                     adminId,
                 ).after.effectiveFrom,
-                service.createAgencyRate(
+                agencyRateService.createAgencyRate(
                     agencyId,
                     CreateSalesAgencyRateRequest(BigDecimal("1.11"), monthStart, null),
                     adminId,
@@ -89,7 +89,7 @@ class CommissionRateServiceTest {
             Triple(
                 service.createRateTable(incentive(today, "1.11"), adminId),
                 service.createPremiumDistrictVersion(CreatePremiumDistrictVersionRequest(today, districts, null), adminId),
-                service.createAgencyRate(agencyId, CreateSalesAgencyRateRequest(BigDecimal("1.11"), today, null), adminId),
+                agencyRateService.createAgencyRate(agencyId, CreateSalesAgencyRateRequest(BigDecimal("1.11"), today, null), adminId),
             )
         }
 
@@ -152,9 +152,9 @@ class CommissionRateServiceTest {
         val unknown = UUID.randomUUID()
 
         database.assertRejected(AuthResult.SALES_AGENCY_NOT_FOUND) {
-            service.createAgencyRate(unknown, CreateSalesAgencyRateRequest(BigDecimal("1.11"), today, null), adminId)
+            agencyRateService.createAgencyRate(unknown, CreateSalesAgencyRateRequest(BigDecimal("1.11"), today, null), adminId)
         }
-        database.assertRejected(AuthResult.SALES_AGENCY_NOT_FOUND) { service.findAgencyRates(unknown) }
+        database.assertRejected(AuthResult.SALES_AGENCY_NOT_FOUND) { agencyRateService.findAgencyRates(unknown) }
     }
 
     @Test
@@ -259,8 +259,6 @@ class CommissionRateServiceTest {
             CommissionRateService(
                 rateTables,
                 premium,
-                SalesAgencyRepository(),
-                SalesAgencyRateRepository(),
                 salesCalendarOn(today),
                 regionPortOf(),
             )

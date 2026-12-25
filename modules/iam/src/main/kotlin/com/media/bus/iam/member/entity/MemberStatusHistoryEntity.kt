@@ -1,0 +1,42 @@
+package com.media.bus.iam.member.entity
+
+import com.media.bus.common.entity.common.BaseEntity
+import com.media.bus.common.entity.common.UuidV7
+import com.media.bus.common.time.seoulNow
+import com.media.bus.iam.member.entity.enumerated.MemberStatus
+import org.jetbrains.exposed.v1.core.dao.id.EntityID
+import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
+import java.util.*
+
+/** 회원 상태 변경 이력 Exposed DAO 엔티티 */
+class MemberStatusHistoryEntity(
+    id: EntityID<UUID>,
+) : BaseEntity(id) {
+
+    companion object : UUIDEntityClass<MemberStatusHistoryEntity>(MemberStatusHistoryTable) {
+
+        /** 상태 변경 이력을 생성한다. */
+        fun create(
+            member: MemberEntity,
+            previousStatus: MemberStatus,
+            newStatus: MemberStatus,
+            reason: String,
+            changedBy: MemberEntity,
+        ): MemberStatusHistoryEntity = new(UuidV7.generate()) {
+            this.member = member
+            this.previousStatus = previousStatus
+            this.newStatus = newStatus
+            this.reason = reason
+            this.changedBy = changedBy
+            this.createdAt = seoulNow()
+        }
+    }
+
+    var member by MemberEntity referencedOn MemberStatusHistoryTable.memberId
+    var previousStatus by MemberStatusHistoryTable.previousStatus
+    var newStatus by MemberStatusHistoryTable.newStatus
+    var reason by MemberStatusHistoryTable.reason
+    var changedBy by MemberEntity referencedOn MemberStatusHistoryTable.changedBy
+    val changedById by MemberStatusHistoryTable.changedBy
+    var createdAt by MemberStatusHistoryTable.createdAt
+}

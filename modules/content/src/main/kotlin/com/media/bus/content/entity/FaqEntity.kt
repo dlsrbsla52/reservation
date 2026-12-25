@@ -2,12 +2,11 @@ package com.media.bus.content.entity
 
 import com.media.bus.common.entity.common.DateBaseEntity
 import com.media.bus.common.entity.common.UuidV7
+import com.media.bus.common.time.seoulNow
 import com.media.bus.content.dto.FaqCommand
 import com.media.bus.content.entity.enums.FaqCategory
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
-import java.time.OffsetDateTime
-import java.time.ZoneId
 import java.util.*
 
 class FaqEntity(
@@ -43,6 +42,6 @@ class FaqEntity(
         question = command.question.trim()
         answer = command.answer
         visible = command.visible
-        updatedAt = OffsetDateTime.now(ZoneId.of("Asia/Seoul"))
+        updatedAt = seoulNow()
     }
 }

@@ -18,7 +18,6 @@ import com.media.bus.app.support.myBookings
 import com.media.bus.app.support.newSearchToken
 import com.media.bus.app.support.partnerMe
 import com.media.bus.app.support.prepareBookingTables
-import com.media.bus.app.support.readyPartnerNamed
 import com.media.bus.app.support.requestBookings
 import com.media.bus.app.support.saveStops
 import com.media.bus.app.support.searchStops
@@ -82,7 +81,7 @@ class PartnerBookingAccessSpecTest {
     fun `동료가 신청한 부킹을 보고 취소할 수 있고 이력에 취소한 계정이 남는다`() {
         val agencyId = api.saveAgency()
         val partner = api.readyPartner(agencyId)
-        val colleague = api.readyPartnerNamed(agencyId, COLLEAGUE_NAME)
+        val colleague = api.readyPartner(agencyId, COLLEAGUE_NAME)
         val stop = api.inTransaction { saveStops(StopSpec("$token 동료 신청")) }.single()
         val created = api.requestBookings(colleague.headers, listOf(stop.pk), startDate)
         api.assertSuccess(created)

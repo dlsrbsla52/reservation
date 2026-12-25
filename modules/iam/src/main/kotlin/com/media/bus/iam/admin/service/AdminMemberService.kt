@@ -3,22 +3,23 @@ package com.media.bus.iam.admin.service
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.common.web.wrapper.PageResult
-import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.iam.admin.dto.*
-import com.media.bus.iam.admin.entity.MemberStatusHistoryEntity
 import com.media.bus.iam.admin.guard.AdminRegisterRequestValidator
-import com.media.bus.iam.admin.repository.MemberStatusHistoryRepository
-import com.media.bus.iam.auth.entity.MemberRoleEntity
+import com.media.bus.iam.auth.guard.ActiveMasterGuard
 import com.media.bus.iam.auth.repository.MemberRoleRepository
 import com.media.bus.iam.auth.repository.RolePermissionRepository
 import com.media.bus.iam.auth.repository.RoleRepository
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.auth.service.RoleResolutionService
-import com.media.bus.iam.auth.session.LoginSessionService
+import com.media.bus.iam.member.dto.MemberWithRole
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
+import com.media.bus.iam.member.entity.enumerated.MemberStatusAction
 import com.media.bus.iam.member.repository.MemberRepository
-import com.media.bus.iam.support.flushNewMember
+import com.media.bus.iam.member.repository.MemberStatusHistoryRepository
+import com.media.bus.iam.support.lockActiveRequester
+import com.media.bus.iam.support.lockWithActiveRequester
+import com.media.bus.iam.support.saveWithRole
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -32,17 +33,22 @@ class AdminMemberService(
     private val adminRegisterRequestValidator: AdminRegisterRequestValidator,
     private val memberRepository: MemberRepository,
     private val roleResolutionService: RoleResolutionService,
-    private val loginSessionService: LoginSessionService,
     private val memberRoleRepository: MemberRoleRepository,
     private val rolePermissionRepository: RolePermissionRepository,
     private val memberStatusHistoryRepository: MemberStatusHistoryRepository,
+    private val activeMasterGuard: ActiveMasterGuard,
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 어드민 멤버를 생성한다. */
+    /** 어드민 멤버를 생성한다. 요청자의 행을 잠가 정지와 겹쳐도 정지된 관리자는 만들지 못한다. */
     @Transactional
-    fun createAdminMember(request: CreateAdminMemberRequest, encodedPassword: String): AdminMemberResponse {
+    fun createAdminMember(
+        requesterId: UUID,
+        request: CreateAdminMemberRequest,
+        encodedPassword: String,
+    ): AdminMemberResponse {
+        memberRepository.lockActiveRequester(requesterId)
         adminRegisterRequestValidator.validate(request)
 
         val member = MemberEntity.createAdmin(
@@ -52,11 +58,7 @@ class AdminMemberService(
             phoneNumber = request.phoneNumber,
             memberName = request.memberName,
         )
-        flushNewMember()
-
-        val role = roleRepository.findByName(request.memberType.name)
-            ?: throw ServiceException(AuthResult.ROLE_NOT_FOUND)
-        MemberRoleEntity.create(member, role)
+        roleRepository.saveWithRole(member, request.memberType)
         commissionService.initManagerCommission(member.id.value)
 
         log.info(
@@ -99,21 +101,16 @@ class AdminMemberService(
             ?: throw ServiceException(AuthResult.MEMBER_ROLE_NOT_FOUND)
 
         val role = memberRole.role
-        val memberType = MemberType.valueOf(role.name)
-        val permissions = rolePermissionRepository.findByRoleId(role.id.value)
-            .map { it.permission }
+        val memberType = MemberWithRole(member, role.name).memberType()
+        val permissions = rolePermissionRepository.findPermissionsByRoleId(role.id.value)
 
         return AdminMemberDetailResponse.of(member, memberType, role, permissions)
     }
 
-    /** 회원을 모든 기기에서 로그아웃시킨다. 비밀번호가 샜으면 다시 로그인할 수 있으므로 정지와 함께 쓴다. */
-    @Transactional(readOnly = true)
-    fun forceLogout(targetMemberId: UUID) {
-        memberRepository.findById(targetMemberId) ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
-
-        loginSessionService.endAll(targetMemberId)
-
-        log.info("[AdminMemberService.forceLogout] 강제 로그아웃 완료. targetMemberId={}", targetMemberId)
+    /** 요청자가 활성이고 대상이 있는지 두 행을 잠가 확인한다. 세션은 부른 Facade가 커밋 뒤에 끝낸다. */
+    @Transactional
+    fun requireLogoutAllowed(requesterId: UUID, targetMemberId: UUID) {
+        memberRepository.lockWithActiveRequester(requesterId, targetMemberId)
     }
 
     /** 임시 비밀번호로 바꾸고 다음 로그인 때 변경을 강제한다. 정지 상태는 그대로 둔다 */
@@ -125,7 +122,7 @@ class AdminMemberService(
     ) {
         if (requesterId == targetMemberId) throw BusinessException(AuthResult.CANNOT_RESET_OWN_PASSWORD)
 
-        val member = memberRepository.findById(targetMemberId) ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
+        val member = memberRepository.lockWithActiveRequester(requesterId, targetMemberId).target
 
         if (member.status == MemberStatus.WITHDRAWN) throw BusinessException(AuthResult.MEMBER_NOT_ACTIVE)
 
@@ -134,7 +131,7 @@ class AdminMemberService(
         log.info("[AdminMemberService.resetPassword] 비밀번호 초기화 완료. targetMemberId={}", targetMemberId)
     }
 
-    /** 회원 계정을 정지한다. 최고 관리자도 다른 최고 관리자가 정지할 수 있다. */
+    /** 회원 계정을 정지한다. 최고 관리자도 다른 최고 관리자가 정지할 수 있다. 이미 정지된 회원이면 아무것도 바꾸지 않고, 세션은 부른 Facade가 커밋 뒤에 끝낸다. */
     @Transactional
     fun suspendMember(
         requesterId: UUID,
@@ -145,59 +142,32 @@ class AdminMemberService(
             throw BusinessException(AuthResult.CANNOT_SUSPEND_SELF)
         }
 
-        val member = memberRepository.findById(targetMemberId)
-            ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
+        val (member, requester) = memberRepository.lockWithActiveRequester(requesterId, targetMemberId)
 
-        if (member.status != MemberStatus.ACTIVE && member.status != MemberStatus.INACTIVE) {
-            throw BusinessException(AuthResult.MEMBER_NOT_ACTIVE)
+        if (member.status == MemberStatus.SUSPENDED) {
+            log.info("[AdminMemberService.suspendMember] 이미 정지된 회원이라 상태를 바꾸지 않음. targetMemberId={}", targetMemberId)
+
+            return
         }
 
-        val requester = memberRepository.findById(requesterId)
-            ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
-
-        val previousStatus = member.status
-        member.suspend()
-
-        MemberStatusHistoryEntity.create(
-            member = member,
-            previousStatus = previousStatus,
-            newStatus = MemberStatus.SUSPENDED,
-            reason = reason,
-            changedBy = requester,
-        )
-
-        loginSessionService.endAll(targetMemberId)
+        MemberStatusAction.SUSPEND.requireAllowed(member.status)
+        activeMasterGuard.requireAnotherActiveMaster(targetMemberId)
+        member.transition(MemberStatusAction.SUSPEND, reason, requester)
 
         log.info("[AdminMemberService.suspendMember] 회원 정지 완료. targetMemberId={}", targetMemberId)
     }
 
-    /** 정지된 회원의 계정을 해제한다. */
+    /** 정지된 회원의 계정을 해제한다. 본인의 정지는 해제할 수 없다. */
     @Transactional
     fun unsuspendMember(
         requesterId: UUID,
         targetMemberId: UUID,
         reason: String,
     ) {
-        val member = memberRepository.findById(targetMemberId)
-            ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
+        if (requesterId == targetMemberId) throw BusinessException(AuthResult.CANNOT_UNSUSPEND_SELF)
 
-        if (member.status != MemberStatus.SUSPENDED) {
-            throw BusinessException(AuthResult.MEMBER_NOT_SUSPENDED)
-        }
-
-        val requester = memberRepository.findById(requesterId)
-            ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
-
-        val previousStatus = member.status
-        member.unsuspend()
-
-        MemberStatusHistoryEntity.create(
-            member = member,
-            previousStatus = previousStatus,
-            newStatus = MemberStatus.ACTIVE,
-            reason = reason,
-            changedBy = requester,
-        )
+        val (member, requester) = memberRepository.lockWithActiveRequester(requesterId, targetMemberId)
+        member.transition(MemberStatusAction.UNSUSPEND, reason, requester)
 
         log.info("[AdminMemberService.unsuspendMember] 회원 정지 해제 완료. targetMemberId={}", targetMemberId)
     }
@@ -215,8 +185,5 @@ class AdminMemberService(
     /** 키워드로 회원을 검색한다 (loginId, email, memberName 전방 일치 검색). */
     @Transactional(readOnly = true)
     fun searchMembers(keyword: String): List<AdminMemberListResponse> =
-        memberRepository.searchByKeyword(keyword).map {
-            val memberType = MemberType.valueOf(it.roleName)
-            AdminMemberListResponse.of(it.member, memberType)
-        }
+        memberRepository.searchByKeyword(keyword).map { AdminMemberListResponse.of(it.member, it.memberType()) }
 }

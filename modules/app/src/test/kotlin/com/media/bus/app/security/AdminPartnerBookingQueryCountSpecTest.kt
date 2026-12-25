@@ -4,7 +4,6 @@ import com.media.bus.app.support.PartnerApiFixture
 import com.media.bus.app.support.PartnerApiTestConfig
 import com.media.bus.app.support.PartnerBookingAdminFixture
 import com.media.bus.app.support.SqlRecordingDataSource
-import com.media.bus.app.support.SqlRecordingPostProcessor
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.contract.entity.member.MemberType
 import org.assertj.core.api.Assertions.assertThat
@@ -18,7 +17,7 @@ import javax.sql.DataSource
 
 /** 부킹 관리 목록이 정류장·회원·회사를 한 쪽에 한 번씩 묶어 조회하는지 실제 요청이 준비한 SQL로 확인한다 */
 @BusAppContextTest
-@Import(PartnerApiTestConfig::class, SqlRecordingPostProcessor::class)
+@Import(PartnerApiTestConfig::class)
 @DisplayName("부킹 관리 목록의 조회 횟수")
 class AdminPartnerBookingQueryCountSpecTest {
 

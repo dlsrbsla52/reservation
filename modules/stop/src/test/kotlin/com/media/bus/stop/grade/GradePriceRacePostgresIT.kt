@@ -1,18 +1,12 @@
 package com.media.bus.stop.grade
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.test.PostgresTestDatabase
 import com.media.bus.stop.grade.dto.GradePriceView
 import com.media.bus.stop.grade.entity.GradePriceTable
 import com.media.bus.stop.grade.entity.enums.SalesGrade
 import com.media.bus.stop.grade.repository.GradePriceRepository
-import com.media.bus.stop.grade.repository.GradeTableRepository
-import com.media.bus.stop.grade.repository.ManagedStopRepository
 import com.media.bus.stop.grade.service.GradePriceService
-import com.media.bus.stop.repository.StopPriceRepository
-import liquibase.Liquibase
-import liquibase.database.DatabaseFactory
-import liquibase.database.jvm.JdbcConnection
-import liquibase.resource.ClassLoaderResourceAccessor
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
@@ -23,11 +17,8 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import org.springframework.http.HttpStatus
 import java.math.BigDecimal
-import java.sql.Connection
-import java.sql.DriverManager
 import java.sql.SQLException
 import java.time.Clock
 import java.time.Instant
@@ -39,34 +30,21 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** 같은 등급과 시작일의 단가를 동시에 등록하면 하나만 저장되고 나머지는 S0028(409)인지 실제 PostgreSQL로 확인한다(기본 비활성). 테스트 DB(stop_grade_price_race_it)를 지우고 다시 만든다. 금액은 지어낸 값이다 */
+/** 같은 등급과 시작일의 단가를 동시에 등록하면 하나만 저장되고 나머지는 S0028(409)인지 실제 PostgreSQL로 확인한다(기본 비활성). 금액은 지어낸 값이다 */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@EnabledIfEnvironmentVariable(named = "STOP_IT_JDBC_URL", matches = ".+")
 @DisplayName("등급별 단가 동시 등록 PostgreSQL 검증")
 class GradePriceRacePostgresIT {
 
-    private val adminUrl: String = System.getenv("STOP_IT_JDBC_URL")
-    private val user: String = System.getenv("STOP_IT_DB_USER") ?: "postgres"
-    private val password: String = System.getenv("STOP_IT_DB_PASSWORD") ?: "it"
     private val adminId = UUID.randomUUID()
     private val clock = Clock.fixed(Instant.parse("2030-03-15T03:00:00Z"), ZoneOffset.UTC)
 
-    private val service =
-        GradePriceService(GradePriceRepository(), StopPriceRepository(), ManagedStopRepository(), GradeTableRepository(), clock)
+    private val service = GradePriceService(GradePriceRepository(), clock)
     private lateinit var db: Database
 
     @BeforeAll
     fun setUp() {
-        connect(adminUrl).use {
-            it.update("DROP DATABASE IF EXISTS stop_grade_price_race_it WITH (FORCE)")
-            it.update("CREATE DATABASE stop_grade_price_race_it")
-        }
-        val url = adminUrl.substringBeforeLast('/') + "/stop_grade_price_race_it"
-        connect(url).use { connection ->
-            val database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
-            Liquibase("db/changelog/stop/db.changelog-master.xml", ClassLoaderResourceAccessor(), database).update("")
-        }
-        db = Database.connect(url = url, driver = "org.postgresql.Driver", user = user, password = password)
+        val postgres = PostgresTestDatabase.create("STOP", "stop_grade_price_race_it", "db/changelog/stop/db.changelog-master.xml")
+        db = Database.connect(url = postgres.url, driver = "org.postgresql.Driver", user = postgres.user, password = postgres.password)
     }
 
     @Test
@@ -139,12 +117,6 @@ class GradePriceRacePostgresIT {
     }
 
     private fun <T> tx(block: JdbcTransaction.() -> T): T = transaction(db) { block() }
-
-    private fun connect(url: String): Connection = DriverManager.getConnection(url, user, password)
-
-    private fun Connection.update(sql: String) {
-        createStatement().use { it.execute(sql) }
-    }
 
     private companion object {
 

@@ -3,4 +3,5 @@
 dependencies {
     implementation(project(":modules:common"))
     implementation(project(":modules:auth-contract"))
+    testImplementation(testFixtures(project(":modules:common")))
 }

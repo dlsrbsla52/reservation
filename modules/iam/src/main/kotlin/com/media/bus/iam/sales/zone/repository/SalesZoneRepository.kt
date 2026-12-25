@@ -23,7 +23,8 @@ import java.util.*
 @Repository
 class SalesZoneRepository {
 
-    fun findById(id: UUID): SalesZoneEntity? = SalesZoneEntity.findById(id)
+    /** 구역 행 하나를 잠그고 읽는다. 이 잠금을 잡은 뒤에는 다른 구역 행을 잠그지 않는다(lockAll과 교착하지 않게) */
+    fun findByIdForUpdate(id: UUID): SalesZoneEntity? = SalesZoneEntity.find { SalesZoneTable.id eq id }.forUpdate().firstOrNull()
 
     /** 모든 구역 행을 ID 순으로 잠그고 읽는다. 지역 배정은 이 잠금을 잡은 요청만 한 건씩 처리한다 */
     fun lockAll(): List<SalesZoneEntity> = SalesZoneEntity.all().orderBy(SalesZoneTable.id to SortOrder.ASC).forUpdate().toList()

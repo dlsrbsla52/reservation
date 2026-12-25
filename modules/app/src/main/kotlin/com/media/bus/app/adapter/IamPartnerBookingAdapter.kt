@@ -16,6 +16,7 @@ import com.media.bus.reservation.booking.dto.CreatePartnerBookingCommand
 import com.media.bus.reservation.booking.dto.SlotState
 import com.media.bus.reservation.booking.service.PartnerBookingFacade
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
+import com.media.bus.reservation.reservation.result.ReservationResult
 import org.springframework.stereotype.Component
 import java.time.LocalDate
 import java.util.*
@@ -42,7 +43,7 @@ class IamPartnerBookingAdapter(
             ),
         )
         PartnerBookingCreateInfo(
-            bookingGroupId = batch.bookingGroupId,
+            bookingGroupId = batch.bookingGroupId.takeUnless { batch.items.all { it.errorCode in NOT_ATTEMPTED_CODES } },
             results = batch.items.map {
                 PartnerBookingCreateResult(
                     stopId = it.stopId,
@@ -75,7 +76,14 @@ class IamPartnerBookingAdapter(
         page: Int,
         size: Int,
     ): PageResult<BookingBoardStop> = callProvider {
-        partnerBookingFacade.findBoard(keyword, agencyId, page, size).map { BookingBoardStop(it.stopId, it.arsNo, it.stopName, it.ours) }
+        partnerBookingFacade.findBoard(keyword, agencyId, page, size).map {
+            BookingBoardStop(
+                stopId = it.stopId,
+                arsNo = it.arsNo,
+                stopName = it.stopName,
+                ours = it.ours,
+            )
+        }
     }
 
     override fun findBookings(
@@ -102,7 +110,11 @@ class IamPartnerBookingAdapter(
 
     override fun findLastContact(agencyId: UUID, requesterId: UUID): PartnerBookingContactInfo? = callProvider {
         partnerBookingFacade.findLastContact(agencyId, requesterId)?.let {
-            PartnerBookingContactInfo(it.contactName, it.contactPhone, it.contactEmail)
+            PartnerBookingContactInfo(
+                contactName = it.contactName,
+                contactPhone = it.contactPhone,
+                contactEmail = it.contactEmail,
+            )
         }
     }
 
@@ -122,5 +134,7 @@ class IamPartnerBookingAdapter(
         const val AVAILABLE = "AVAILABLE"
         const val BOOKED = "BOOKED"
         const val OURS = "OURS"
+
+        val NOT_ATTEMPTED_CODES = setOf(ReservationResult.STOP_NOT_BOOKABLE.code, ReservationResult.STOP_NOT_FOUND.code)
     }
 }

@@ -3,10 +3,9 @@ package com.media.bus.reservation.contracttarget.service
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.reservation.contracttarget.dto.ContractTargetChange
+import com.media.bus.reservation.contracttarget.dto.ContractTargetProfile
 import com.media.bus.reservation.contracttarget.dto.ContractTargetSearchCondition
 import com.media.bus.reservation.contracttarget.dto.ContractTargetView
-import com.media.bus.reservation.contracttarget.dto.CreateContractTargetCommand
-import com.media.bus.reservation.contracttarget.dto.UpdateContractTargetCommand
 import com.media.bus.reservation.contracttarget.entity.ContractTargetEntity
 import com.media.bus.reservation.contracttarget.entity.enums.ContractTargetStatus
 import com.media.bus.reservation.contracttarget.repository.ContractTargetRepository
@@ -53,8 +52,14 @@ class ContractTargetService(
     fun requireActiveLocked(id: UUID): ContractTargetView = toView(active(contractTargetRepository.findByIdForShare(id)))
 
     @Transactional
-    fun create(adminId: UUID, command: CreateContractTargetCommand): ContractTargetView {
-        val created = ContractTargetEntity.create(command.name, command.businessNo, command.address, command.memo, adminId)
+    fun create(adminId: UUID, profile: ContractTargetProfile): ContractTargetView {
+        val created = ContractTargetEntity.create(
+            name = profile.name,
+            businessNo = profile.businessNo,
+            address = profile.address,
+            memo = profile.memo,
+            createdBy = adminId,
+        )
         log.info("[ContractTargetService] 계약 대상 등록: targetId={}", created.id.value)
 
         return toView(created)
@@ -65,15 +70,16 @@ class ContractTargetService(
     fun update(
         adminId: UUID,
         id: UUID,
-        command: UpdateContractTargetCommand,
+        profile: ContractTargetProfile,
+        status: ContractTargetStatus,
     ): ContractTargetChange {
         val target = contractTargetRepository.findByIdForUpdate(id) ?: throw notFound()
         val changed = target.change(
-            name = command.name,
-            businessNo = command.businessNo,
-            address = command.address,
-            memo = command.memo,
-            status = command.status,
+            name = profile.name,
+            businessNo = profile.businessNo,
+            address = profile.address,
+            memo = profile.memo,
+            status = status,
             updatedBy = adminId,
             now = OffsetDateTime.now(clock),
         )

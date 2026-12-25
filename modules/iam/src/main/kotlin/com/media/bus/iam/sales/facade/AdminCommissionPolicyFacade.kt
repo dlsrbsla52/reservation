@@ -6,6 +6,7 @@ import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.sales.dto.*
 import com.media.bus.iam.sales.entity.enums.SellerType
 import com.media.bus.iam.sales.service.CommissionRateService
+import com.media.bus.iam.sales.service.SalesAgencyRateService
 import com.media.bus.iam.sales.service.SalesCalendar
 import org.springframework.stereotype.Service
 import java.time.LocalDate
@@ -15,6 +16,7 @@ import java.util.*
 @Service
 class AdminCommissionPolicyFacade(
     private val commissionRateService: CommissionRateService,
+    private val salesAgencyRateService: SalesAgencyRateService,
     private val auditLogService: AuditLogService,
     private val salesCalendar: SalesCalendar,
 ) {
@@ -48,14 +50,14 @@ class AdminCommissionPolicyFacade(
     fun createPremiumDistrictVersion(adminId: UUID, request: CreatePremiumDistrictVersionRequest): PremiumDistrictVersionResponse =
         commissionRateService.createPremiumDistrictVersion(request, adminId).also { auditPremiumDistrict(adminId, it) }.after
 
-    fun findAgencyRates(agencyId: UUID): List<SalesAgencyRateResponse> = commissionRateService.findAgencyRates(agencyId)
+    fun findAgencyRates(agencyId: UUID): List<SalesAgencyRateResponse> = salesAgencyRateService.findAgencyRates(agencyId)
 
     fun createAgencyRate(
         adminId: UUID,
         agencyId: UUID,
         request: CreateSalesAgencyRateRequest,
     ): SalesAgencyRateResponse {
-        val change = commissionRateService.createAgencyRate(agencyId, request, adminId)
+        val change = salesAgencyRateService.createAgencyRate(agencyId, request, adminId)
         val created = change.after
         auditLogService.adminAction(
             adminId,

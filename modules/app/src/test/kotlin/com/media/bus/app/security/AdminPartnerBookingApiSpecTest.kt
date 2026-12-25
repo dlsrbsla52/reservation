@@ -70,7 +70,7 @@ class AdminPartnerBookingApiSpecTest {
             memo = "테스트메모",
             contact = contact,
         ).single()
-        val stopInfo = stopAdminPort.getStopsByPks(listOf(stop.id)).single()
+        val stopInfo = stopAdminPort.getStopByPk(stop.id).single()
 
         val page = api.data(fx.list(master.headers, "?agencyId=${agency.id}"))
         val detail = api.data(fx.detail(master.headers, bookingId))

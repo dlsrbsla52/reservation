@@ -6,12 +6,12 @@ import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.iam.admin.entity.MemberStatusHistoryTable
 import com.media.bus.iam.audit.entity.AuditLogTable
 import com.media.bus.iam.audit.entity.enumerated.AuditActorType
 import com.media.bus.iam.audit.entity.enumerated.AuditResult
 import com.media.bus.iam.auth.entity.*
 import com.media.bus.iam.member.entity.MemberEntity
+import com.media.bus.iam.member.entity.MemberStatusHistoryTable
 import com.media.bus.iam.member.entity.MemberTable
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.iam.sales.entity.enums.SalesAgencyStatus
@@ -101,17 +101,21 @@ class PartnerApiFixture(
     )
 
     /** 계정 만들기 API로 첫 비밀번호가 [PASSWORD]인 파트너 계정을 만든다 */
-    fun createPartner(agencyId: UUID = saveAgency(), admin: LoggedIn = admin()): SavedMember {
+    fun createPartner(
+        agencyId: UUID = saveAgency(),
+        admin: LoggedIn = admin(),
+        memberName: String = MEMBER_NAME,
+    ): SavedMember {
         val loginId = newLoginId()
-        val response = send("POST", accountsPath(agencyId), admin.headers, accountBody(loginId))
+        val response = send("POST", accountsPath(agencyId), admin.headers, accountBody(loginId, memberName = memberName))
         assertSuccess(response)
 
         return SavedMember(UUID.fromString(data(response).path("memberId").asString()), loginId, emailOf(loginId), PASSWORD)
     }
 
     /** 첫 비밀번호를 바꾼 뒤 [CHANGED_PASSWORD]로 다시 로그인한 파트너를 돌려준다 */
-    fun readyPartner(agencyId: UUID = saveAgency()): LoggedIn {
-        val partner = createPartner(agencyId)
+    fun readyPartner(agencyId: UUID = saveAgency(), memberName: String = MEMBER_NAME): LoggedIn {
+        val partner = createPartner(agencyId, memberName = memberName)
         assertSuccess(changePassword(logInAsAdminSite(partner), partner.password, CHANGED_PASSWORD))
         val changed = partner.copy(password = CHANGED_PASSWORD)
 

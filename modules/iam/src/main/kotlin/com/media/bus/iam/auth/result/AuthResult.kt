@@ -67,6 +67,12 @@ enum class AuthResult(
     SALES_ZONE_DISTRICT_NOT_FOUND("A0062", "구역에서 그 지역을 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
     BOOKING_AGENCY_INACTIVE("A0063", "거래 중지된 회사의 부킹이라 승인할 수 없습니다.", HttpStatus.CONFLICT),
     CANNOT_RESET_OWN_PASSWORD("A0064", "자기 자신의 비밀번호는 초기화할 수 없습니다. 비밀번호 변경을 이용해주세요."),
+    CANNOT_CHANGE_OWN_ROLE("A0065", "본인의 역할은 변경할 수 없습니다."),
+    MASTER_MANAGE_REQUIRED("A0066", "최고 관리자 역할의 관리 권한은 해제할 수 없습니다."),
+    LAST_ACTIVE_MASTER("A0067", "활성 상태인 최고 관리자가 한 명 이상 남아 있어야 합니다.", HttpStatus.CONFLICT),
+    CANNOT_UNSUSPEND_SELF("A0068", "자기 자신의 정지는 해제할 수 없습니다."),
+    REQUESTER_NOT_ACTIVE("A0069", "활성 상태인 관리자만 처리할 수 있습니다.", HttpStatus.FORBIDDEN),
+    CONTRACT_COMMISSION_OVERRIDE_CONFLICT("A0070", "이 계약의 정산 비율이 방금 등록되었습니다. 다시 조회한 뒤 수정해주세요.", HttpStatus.CONFLICT),
     ;
 
     override fun httpStatus(): HttpStatus = httpStatus

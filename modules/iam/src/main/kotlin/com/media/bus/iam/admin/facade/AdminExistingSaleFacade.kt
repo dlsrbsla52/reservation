@@ -2,6 +2,7 @@ package com.media.bus.iam.admin.facade
 
 import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.common.result.type.CommonResult
+import com.media.bus.common.time.SEOUL_ZONE
 import com.media.bus.iam.admin.dto.ExistingSaleResponse
 import com.media.bus.iam.admin.dto.ExistingSaleResult
 import com.media.bus.iam.admin.dto.ExistingSaleRow
@@ -35,7 +36,7 @@ class AdminExistingSaleFacade(
     /** 저장하지 않고 줄마다 넣을 수 있는지 요청 순서대로 돌려준다 */
     fun preview(rows: List<ExistingSaleRow>): ExistingSaleResponse = respond(rows, existingSaleAdminPort::preview)
 
-    /** 넣을 수 있는 줄만 계약으로 넣고 줄 수와 넣은 수를 감사 로그에 남긴다 */
+    /** 넣을 수 있는 줄만 계약으로 넣고 줄 수, 넣은 수, 넣지 못한 수를 감사 로그에 남긴다. 도중에 실패해도 남긴다 */
     fun importAll(adminId: UUID, rows: List<ExistingSaleRow>): ExistingSaleResponse {
         val response = respond(rows, existingSaleAdminPort::importAll)
         auditLogService.adminAction(
@@ -45,6 +46,7 @@ class AdminExistingSaleFacade(
             null,
             "rowCount" to rows.size,
             "createdCount" to response.createdCount,
+            "failedCount" to response.results.count { it.outcome == ExistingSaleRowOutcome.FAILED },
         )
 
         return response
@@ -52,8 +54,9 @@ class AdminExistingSaleFacade(
 
     private fun respond(rows: List<ExistingSaleRow>, save: (List<ExistingSaleSlotRow>) -> List<ExistingSaleSlotResult>): ExistingSaleResponse {
         val candidates = stopGradeAdminPort.findGradeCandidates(rows.mapNotNull { parseArsNo(it.arsNo) }.toSet())
+        val today = LocalDate.now(SEOUL_ZONE)
         val placed = mutableSetOf<UUID>()
-        val judgements = rows.map { judge(it, candidates, placed) }
+        val judgements = rows.map { judge(it, candidates, today, placed) }
         val slots = judgements.filterIsInstance<Judgement.Slot>()
         val saved = if (slots.isEmpty()) emptyList() else save(slots.map { it.row })
 
@@ -77,10 +80,11 @@ class AdminExistingSaleFacade(
         )
     }
 
-    /** 현재 등급표의 같은 코드 줄에서 이름으로 정류장 하나를 고른다. 같은 정류장이 앞 줄에서 이미 나왔으면 DUPLICATED다 */
+    /** 현재 등급표의 같은 코드 줄에서 이름으로 정류장 하나를 고른다. 같은 정류장이 앞 줄에서 이미 나왔으면 DUPLICATED다. 종료일이 지난 줄은 겹침에 넣지 않는다 */
     private fun judge(
         row: ExistingSaleRow,
         candidates: Map<String, List<GradeCandidateInfo>>,
+        today: LocalDate,
         placed: MutableSet<UUID>,
     ): Judgement {
         val arsNo = parseArsNo(row.arsNo)
@@ -101,7 +105,7 @@ class AdminExistingSaleFacade(
 
         if (sameName.isEmpty() && row.confirmed != true) return Judgement.Decided(ExistingSaleRowOutcome.NAME_DIFFERENT, match)
 
-        if (!placed.add(stopId)) return Judgement.Decided(ExistingSaleRowOutcome.DUPLICATED, match)
+        if (!endDate.isBefore(today) && !placed.add(stopId)) return Judgement.Decided(ExistingSaleRowOutcome.DUPLICATED, match)
 
         return Judgement.Slot(ExistingSaleSlotRow(stopId, normalizeName(match.stopName), endDate), match)
     }
@@ -181,6 +185,7 @@ class AdminExistingSaleFacade(
             ExistingSaleRowOutcome.CREATED,
             ExistingSaleRowOutcome.ALREADY_SOLD,
             ExistingSaleRowOutcome.ENDED,
+            ExistingSaleRowOutcome.FAILED,
         )
         val DATE_FORMATS = listOf("uuuu-MM-dd", "uuuu.MM.dd", "uu.MM.dd").map {
             DateTimeFormatter.ofPattern(it, Locale.ROOT).withResolverStyle(ResolverStyle.STRICT)

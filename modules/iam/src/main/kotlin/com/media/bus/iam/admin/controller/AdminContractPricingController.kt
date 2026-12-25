@@ -1,24 +1,22 @@
 package com.media.bus.iam.admin.controller
 
 import com.media.bus.common.web.response.ApiResponse
-import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.admin.dto.ContractPricingPolicyResponse
 import com.media.bus.iam.admin.dto.CreateContractPricingPolicyRequest
 import com.media.bus.iam.admin.facade.AdminContractPricingFacade
+import com.media.bus.iam.support.MasterOnly
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.web.bind.annotation.*
 import java.util.*
 
-/** `ReservationAdminPort`로 계약 판매 조건(할인 구간·기간 보너스·단기 할증·해지 조건) 판을 관리한다. */
+/** `ContractPricingAdminPort`로 계약 판매 조건(할인 구간·기간 보너스·단기 할증·해지 조건) 판을 관리한다. */
 @Tag(name = "어드민 계약 판매 조건", description = "관리자 사이트 전용. ADMIN_MASTER + MANAGE 권한 필요. 적용 시작일 이력으로 관리한다.")
 @RestController
-@Authorize(types = [MemberType.ADMIN_MASTER], permissions = [Permission.MANAGE])
+@MasterOnly
 @RequestMapping("/api/v1/admin/contract/pricing-policies")
 class AdminContractPricingController(
     private val facade: AdminContractPricingFacade,

@@ -103,8 +103,25 @@ subprojects {
         "testRuntimeOnly"("org.junit.platform:junit-platform-launcher")
     }
 
+    // 실제 서버나 파일이 있어야 도는 테스트를 켜는 환경변수. 이런 테스트를 새 접두사로 만들면 여기에 더한다.
+    // 비밀값은 Gradle 실행 기록에 남지 않게 값 대신 설정했는지만 본다.
+    val serverTestEnvironment = listOf(
+        "COMMON_IT_", "IAM_IT_", "STOP_IT_", "CONTENT_IT_", "RESERVATION_IT_", "CAMPAIGN_STORAGE_IT_",
+        "GRADE_TABLE_RAW_TSV", "SEOUL_API_LIVE_TEST",
+    )
+        .map { providers.environmentVariablesPrefixedBy(it) }
+        .reduce { all, next -> all.zip(next) { a, b -> a + b } }
+        .map { variables ->
+            variables.mapValues { (name, value) -> if (Regex("PASSWORD|SECRET|KEY").containsMatchIn(name)) "설정됨" else value }
+        }
+
     tasks.named<Test>("test") {
         useJUnitPlatform()
+        // 실제 DB 테스트까지 켜면 reservation이 기본 512MB 가운데 약 440MB를 계속 차지한다. app은 자기 build 파일에서 더 늘린다.
+        maxHeapSize = "1g"
+        // 변수만 바꿔 다시 돌려도 UP-TO-DATE로 넘어가지 않게 한다. 서버 버전은 입력에 없으므로, 서버를 쓴 결과는 빌드 캐시에서 꺼내지 않는다.
+        inputs.property("serverTestEnvironment", serverTestEnvironment)
+        outputs.doNotCacheIf("실제 서버를 쓰는 테스트가 켜져 있다") { serverTestEnvironment.get().isNotEmpty() }
         // 모듈끼리는 gradle.properties의 parallel 설정으로 동시에 돈다. 모듈 안에서 JVM을 나누는 maxParallelForks는
         // fork마다 Spring 컨텍스트를 다시 띄워 전체 시간이 늘어서(77초 → 약 120초) 쓰지 않는다.
         // 테스트 에이전트가 부트스트랩 경로를 확장하므로 테스트 JVM에서만 CDS를 끈다.

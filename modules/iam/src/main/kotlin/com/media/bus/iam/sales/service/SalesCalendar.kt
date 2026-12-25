@@ -1,6 +1,7 @@
 package com.media.bus.iam.sales.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.time.SEOUL_ZONE
 import com.media.bus.iam.auth.result.AuthResult
 import org.springframework.stereotype.Component
 import java.time.Clock
@@ -28,6 +29,6 @@ class SalesCalendar(
 
     companion object {
 
-        val ZONE: ZoneId = ZoneId.of("Asia/Seoul")
+        val ZONE: ZoneId = SEOUL_ZONE
     }
 }

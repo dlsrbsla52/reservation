@@ -4,6 +4,7 @@ import com.media.bus.contract.entity.member.MemberCategory
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.annotation.Authorize
+import com.media.bus.contract.security.annotation.effectiveAuthorize
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -48,7 +49,7 @@ class PartnerWebSurfaceSpecTest {
 
     @Test
     fun `파트너 API 핸들러는 모두 @Authorize를 가진다`() {
-        val missing = handlers.filter { it.isUnder("/api/v1/partner") && effectiveAuthorize(it.controller, it.method) == null }
+        val missing = handlers.filter { it.isUnder("/api/v1/partner") && effectiveAuthorize(it.method, it.controller) == null }
 
         assertThat(missing).isEmpty()
     }
@@ -66,7 +67,7 @@ class PartnerWebSurfaceSpecTest {
         "등급별 단가, /api/v1/admin/stop/grade-prices",
     )
     fun `새 관리자 API는 최고 관리자와 개발자 관리자의 관리 권한만 받는다`(name: String, prefix: String) {
-        val loose = handlers.filter { it.isUnder(prefix) && !isManagersOnly(effectiveAuthorize(it.controller, it.method)) }
+        val loose = handlers.filter { it.isUnder(prefix) && !isManagersOnly(effectiveAuthorize(it.method, it.controller)) }
 
         assertThat(loose).describedAs(name).isEmpty()
     }
@@ -74,7 +75,7 @@ class PartnerWebSurfaceSpecTest {
     @Test
     fun `권한 규칙은 조건이 하나라도 다르면 걸러낸다`() {
         val allowed = AuthorizeSamples::class.java.declaredMethods
-            .filter { isManagersOnly(effectiveAuthorize(AuthorizeSamples::class.java, it)) }
+            .filter { isManagersOnly(effectiveAuthorize(it, AuthorizeSamples::class.java)) }
             .map { it.name }
 
         assertThat(allowed).containsExactly("managersOnly")
@@ -85,11 +86,6 @@ class PartnerWebSurfaceSpecTest {
             authorize.categories.isEmpty() &&
             authorize.types.toSet() == setOf(MemberType.ADMIN_MASTER, MemberType.ADMIN_DEVELOPER) &&
             Permission.MANAGE in authorize.permissions
-
-    /** 런타임 인가와 같은 규칙으로, 메서드에 있으면 클래스 것을 무시한다 */
-    private fun effectiveAuthorize(controller: Class<*>, method: Method): Authorize? =
-        AnnotatedElementUtils.findMergedAnnotation(method, Authorize::class.java)
-            ?: AnnotatedElementUtils.findMergedAnnotation(controller, Authorize::class.java)
 
     private fun handlersOf(controller: Class<*>): List<Handler> {
         val classPaths = mappingPaths(controller).ifEmpty { listOf("") }

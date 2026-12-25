@@ -1,9 +1,10 @@
 package com.media.bus.reservation.contract.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.persistence.SQLSTATE_EXCLUSION_VIOLATION
+import com.media.bus.common.persistence.flushTranslating
+import com.media.bus.common.time.SEOUL_ZONE
 import com.media.bus.common.web.wrapper.PageResult
-import com.media.bus.reservation.booking.lock.BookingLockKey
-import com.media.bus.reservation.booking.lock.BookingLockRepository
 import com.media.bus.reservation.contract.dto.request.CreateContractRequest
 import com.media.bus.reservation.contract.dto.response.ContractResponse
 import com.media.bus.reservation.contract.entity.ContractDetailEntity
@@ -11,18 +12,19 @@ import com.media.bus.reservation.contract.entity.ContractEntity
 import com.media.bus.reservation.contract.repository.ContractRepository
 import com.media.bus.reservation.contract.result.ContractResult
 import com.media.bus.reservation.reservation.dto.response.StopInfo
+import com.media.bus.reservation.slot.BookingLockKey
+import com.media.bus.reservation.slot.BookingLockRepository
 import com.media.bus.reservation.slot.StopSlot
-import com.media.bus.reservation.support.SQLSTATE_EXCLUSION_VIOLATION
-import com.media.bus.reservation.support.flushTranslating
+import com.media.bus.reservation.support.startOfDayKst
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Duration
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.YearMonth
-import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 import java.util.*
 
@@ -91,7 +93,7 @@ class ContractService(
         if (endDate != null && months == null) return endDate
 
         if (endDate == null && months != null && months > 0) {
-            return request.contractStartDate.withOffsetSameInstant(KST).plusMonths(months.toLong())
+            return seoulTime(request.contractStartDate).plusMonths(months.toLong())
         }
 
         throw BusinessException(ContractResult.CONTRACT_PERIOD_OPTION_REQUIRED)
@@ -105,8 +107,8 @@ class ContractService(
         val unitPrice = stopInfo.unitPrice ?: throw BusinessException(ContractResult.CONTRACT_STOP_PRICE_REQUIRED)
         request.durationMonths?.let { return unitPrice.multiply(it.toBigDecimal()) }
 
-        val start = request.contractStartDate.withOffsetSameInstant(KST)
-        val end = endDate.withOffsetSameInstant(KST)
+        val start = seoulTime(request.contractStartDate)
+        val end = seoulTime(endDate)
         val calendarMonths = ChronoUnit.MONTHS.between(YearMonth.from(start), YearMonth.from(end))
         val fullMonths = if (start.plusMonths(calendarMonths).isAfter(end)) calendarMonths - 1 else calendarMonths
         val remainderStart = start.plusMonths(fullMonths)
@@ -118,16 +120,18 @@ class ContractService(
         return unitPrice.multiply(fullMonths.toBigDecimal()).add(remainderAmount)
     }
 
-    /** 특정 시점에 광고면을 점유 중인 계약(PENDING/ACTIVE)이 있는지 확인한다. */
+    private fun seoulTime(at: OffsetDateTime): OffsetDateTime = at.atZoneSameInstant(SEOUL_ZONE).toOffsetDateTime()
+
+    /** 회원 예약의 계약 기준. [date] 하루(한국 시각 0시부터 다음 날 0시 전까지)와 겹치는 점유 계약(PENDING/ACTIVE)이 있는지 확인한다. */
     @Transactional(readOnly = true)
-    fun isSlotOccupiedAt(
+    fun isSlotOccupiedOn(
         stopId: UUID,
         slotNo: Short,
-        at: OffsetDateTime,
+        date: LocalDate,
     ): Boolean =
-        contractRepository.existsOccupyingAt(stopId, slotNo, at)
+        contractRepository.existsOccupyingOverlap(stopId, slotNo, date.startOfDayKst(), date.plusDays(1).startOfDayKst())
 
-    /** 파트너 부킹의 계약 기준. [from]보다 뒤에 끝나는 점유 계약이 있는 정류장을 돌려준다. 회원 예약은 [isSlotOccupiedAt]을 쓴다. */
+    /** 파트너 부킹의 계약 기준. [from]보다 뒤에 끝나는 점유 계약이 있는 정류장을 돌려준다. 회원 예약은 [isSlotOccupiedOn]을 쓴다. */
     @Transactional(readOnly = true)
     fun findStopsContractedAfter(
         stopIds: Collection<UUID>,
@@ -186,10 +190,5 @@ class ContractService(
         }
 
         return ContractResponse.from(contract)
-    }
-
-    companion object {
-
-        private val KST = ZoneOffset.ofHours(9)
     }
 }

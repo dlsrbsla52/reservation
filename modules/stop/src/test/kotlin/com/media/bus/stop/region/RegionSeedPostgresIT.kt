@@ -1,11 +1,8 @@
 package com.media.bus.stop.region
 
+import com.media.bus.common.test.PostgresTestDatabase
 import com.media.bus.stop.region.repository.RegionRepository
 import com.media.bus.stop.region.service.RegionService
-import liquibase.Liquibase
-import liquibase.database.DatabaseFactory
-import liquibase.database.jvm.JdbcConnection
-import liquibase.resource.ClassLoaderResourceAccessor
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -14,33 +11,21 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.SQLException
 
-/** V008 지역 테이블의 시드·CHECK·FK와 조회를 실제 PostgreSQL로 확인한다(기본 비활성). 테스트 DB(stop_region_it)를 지우고 다시 만든다 */
+/** V008 지역 테이블의 시드·CHECK·FK와 조회를 실제 PostgreSQL로 확인한다(기본 비활성) */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@EnabledIfEnvironmentVariable(named = "STOP_IT_JDBC_URL", matches = ".+")
 @DisplayName("지역 기준 데이터 PostgreSQL 검증")
 class RegionSeedPostgresIT {
 
-    private val adminUrl: String = System.getenv("STOP_IT_JDBC_URL")
-    private val user: String = System.getenv("STOP_IT_DB_USER") ?: "postgres"
-    private val password: String = System.getenv("STOP_IT_DB_PASSWORD") ?: "it"
-    private lateinit var url: String
+    private lateinit var postgres: PostgresTestDatabase
+    private val url: String get() = postgres.url
 
     @BeforeAll
     fun setUp() {
-        connect(adminUrl).use {
-            it.update("DROP DATABASE IF EXISTS stop_region_it WITH (FORCE)")
-            it.update("CREATE DATABASE stop_region_it")
-        }
-        url = adminUrl.substringBeforeLast('/') + "/stop_region_it"
-        connect(url).use { connection ->
-            val database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
-            Liquibase("db/changelog/stop/db.changelog-master.xml", ClassLoaderResourceAccessor(), database).update("")
-        }
+        postgres = PostgresTestDatabase.create("STOP", "stop_region_it", "db/changelog/stop/db.changelog-master.xml")
     }
 
     @Test
@@ -84,7 +69,7 @@ class RegionSeedPostgresIT {
 
     @Test
     fun `할증 자치구 검증이 쓰는 코드 묶음 조회와 이름 변환이 시드에서 동작한다`() {
-        val db = Database.connect(url = url, driver = "org.postgresql.Driver", user = user, password = password)
+        val db = Database.connect(url = url, driver = "org.postgresql.Driver", user = postgres.user, password = postgres.password)
         val service = RegionService(RegionRepository())
 
         val found = transaction(db) { service.findByCodes(listOf("11", "11110", "41", "41110", "99999")) }.associate { it.code to it.parentCode }
@@ -94,7 +79,7 @@ class RegionSeedPostgresIT {
         assertThat(resolved).containsExactly("11110", "41")
     }
 
-    private fun connect(url: String): Connection = DriverManager.getConnection(url, user, password)
+    private fun connect(url: String): Connection = DriverManager.getConnection(url, postgres.user, postgres.password)
 
     private fun Connection.update(sql: String) {
         createStatement().use { it.execute(sql) }

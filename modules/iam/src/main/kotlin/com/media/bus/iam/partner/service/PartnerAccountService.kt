@@ -1,11 +1,8 @@
 package com.media.bus.iam.partner.service
 
 import com.media.bus.common.exceptions.BusinessException
-import com.media.bus.common.exceptions.ServiceException
-import com.media.bus.common.result.type.CommonResult
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.iam.admin.service.AdminMemberService
-import com.media.bus.iam.auth.entity.MemberRoleEntity
 import com.media.bus.iam.auth.repository.RoleRepository
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.member.entity.MemberEntity
@@ -15,7 +12,10 @@ import com.media.bus.iam.partner.dto.PartnerAccount
 import com.media.bus.iam.partner.entity.SalesAgencyMemberEntity
 import com.media.bus.iam.partner.repository.SalesAgencyMemberRepository
 import com.media.bus.iam.sales.repository.SalesAgencyRepository
-import com.media.bus.iam.support.flushNewMember
+import com.media.bus.iam.support.lockActiveRequester
+import com.media.bus.iam.support.lockWithActiveRequester
+import com.media.bus.iam.support.requireUnused
+import com.media.bus.iam.support.saveWithRole
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -43,10 +43,6 @@ class PartnerAccountService(
         return links.mapNotNull { link -> members[link.memberId]?.let(::toAccount) }
     }
 
-    /** 회사에 연결된 모든 계정의 ID를 돌려준다. 회사가 거래를 중지할 때 세션을 끝낼 대상이다 */
-    @Transactional(readOnly = true)
-    fun findMemberIds(agencyId: UUID): List<UUID> = salesAgencyMemberRepository.findByAgencyId(agencyId).map { it.memberId }
-
     /** 첫 로그인 때 비밀번호를 바꿔야 하는 상태로 계정을 만들어 회사에 연결한다. 기본 수수료 행은 만들지 않는다 */
     @Transactional
     fun create(
@@ -55,16 +51,12 @@ class PartnerAccountService(
         request: CreatePartnerAccountRequest,
         encodedPassword: String,
     ): PartnerAccount {
+        memberRepository.lockActiveRequester(adminId)
         requireAgency(agencyId)
-
-        if (memberRepository.existsByLoginId(request.loginId)) throw BusinessException(CommonResult.DUPLICATE_USERNAME_FAIL)
-        if (memberRepository.existsByEmail(request.email)) throw BusinessException(CommonResult.DUPLICATE_EMAIL_FAIL)
+        memberRepository.requireUnused(request.loginId, request.email)
 
         val member = MemberEntity.createAdmin(request.loginId, encodedPassword, request.email, request.phoneNumber, request.memberName)
-        flushNewMember()
-
-        val role = roleRepository.findByName(MemberType.PARTNER.name) ?: throw ServiceException(AuthResult.ROLE_NOT_FOUND)
-        MemberRoleEntity.create(member, role)
+        roleRepository.saveWithRole(member, MemberType.PARTNER)
         SalesAgencyMemberEntity.create(agencyId, member.id.value, adminId)
 
         log.info("[PartnerAccountService.create] 파트너 계정 생성 완료. memberId={}, agencyId={}", member.id.value, agencyId)
@@ -75,12 +67,13 @@ class PartnerAccountService(
     /** 임시 비밀번호로 바꾸고 다음 로그인 때 변경을 강제한다. 정지 상태는 그대로 둔다 */
     @Transactional
     fun reissuePassword(
+        adminId: UUID,
         agencyId: UUID,
         memberId: UUID,
         encodedPassword: String,
     ) {
         requireAccount(agencyId, memberId)
-        val member = memberRepository.findById(memberId) ?: throw BusinessException(AuthResult.PARTNER_ACCOUNT_NOT_FOUND)
+        val member = memberRepository.lockWithActiveRequester(adminId, memberId).target
         member.reissuePassword(encodedPassword)
 
         log.info("[PartnerAccountService.reissuePassword] 임시 비밀번호 발급 완료. memberId={}", memberId)
@@ -108,10 +101,15 @@ class PartnerAccountService(
         adminMemberService.unsuspendMember(adminId, memberId, reason)
     }
 
-    @Transactional(readOnly = true)
-    fun logout(agencyId: UUID, memberId: UUID) {
+    /** 이 회사의 파트너 계정이고 요청자가 활성인지 확인한다. 세션은 부른 Facade가 커밋 뒤에 끝낸다 */
+    @Transactional
+    fun requireLogoutAllowed(
+        adminId: UUID,
+        agencyId: UUID,
+        memberId: UUID,
+    ) {
         requireAccount(agencyId, memberId)
-        adminMemberService.forceLogout(memberId)
+        adminMemberService.requireLogoutAllowed(adminId, memberId)
     }
 
     private fun requireAgency(agencyId: UUID) {

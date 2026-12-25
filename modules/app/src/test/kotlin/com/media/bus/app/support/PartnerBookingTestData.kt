@@ -7,6 +7,7 @@ import com.media.bus.iam.port.dto.booking.PartnerBookingCreateInfo
 import com.media.bus.iam.sales.entity.SalesAgencyEntity
 import com.media.bus.iam.sales.zone.entity.SalesZoneDistrictTable
 import com.media.bus.iam.sales.zone.entity.SalesZoneTable
+import com.media.bus.reservation.booking.dto.ConfirmTerms
 import com.media.bus.reservation.booking.entity.BookingConfirmGroupEntity
 import com.media.bus.reservation.booking.entity.BookingConfirmItemEntity
 import com.media.bus.reservation.booking.entity.PartnerBookingSettingEntity
@@ -280,11 +281,7 @@ private fun insertConfirmation(
     val targetId = insertContractTarget(spec.target)
     val group = BookingConfirmGroupEntity.create(
         agencyId,
-        targetId,
-        spec.bookingDate,
-        spec.contractStartDate,
-        spec.contractEndDate,
-        spec.paymentType,
+        ConfirmTerms(targetId, spec.bookingDate, spec.contractStartDate, spec.contractEndDate, spec.paymentType),
         UUID.randomUUID(),
         null,
     )
@@ -416,18 +413,6 @@ fun PartnerApiFixture.saveZone(
     )
 }
 
-/** 이름을 정해 파트너 계정을 만들고 첫 비밀번호를 바꾼 뒤 다시 로그인한 세션을 돌려준다 */
-fun PartnerApiFixture.readyPartnerNamed(agencyId: UUID, memberName: String): LoggedIn {
-    val loginId = newLoginId()
-    val created = send("POST", accountsPath(agencyId), admin().headers, accountBody(loginId, memberName = memberName))
-    assertSuccess(created)
-    val member = SavedMember(UUID.fromString(data(created).path("memberId").asString()), loginId, emailOf(loginId), PartnerApiFixture.PASSWORD)
-    assertSuccess(changePassword(logInAsAdminSite(member), member.password, PartnerApiFixture.CHANGED_PASSWORD))
-    val changed = member.copy(password = PartnerApiFixture.CHANGED_PASSWORD)
-
-    return LoggedIn(changed, logInAsAdminSite(changed))
-}
-
 fun PartnerApiFixture.partnerMe(headers: Map<String, String>): HttpResponse<String> = send("GET", "/partner/me", headers)
 
 /** 정류장 검색. 한 페이지에 100건까지 받는다. extra는 `&이름=값`으로 덧붙일 쿼리다 */
@@ -436,14 +421,14 @@ fun PartnerApiFixture.searchStops(
     keyword: String,
     startDate: LocalDate,
     extra: String = "",
-): HttpResponse<String> = send("GET", "/partner/stops?keyword=${encode(keyword)}&startDate=$startDate&size=100$extra", headers)
+): HttpResponse<String> = send("GET", "/partner/stops?keyword=${encodeQuery(keyword)}&startDate=$startDate&size=100$extra", headers)
 
 /** 부킹 현황판. 한 페이지에 100건까지 받는다 */
 fun PartnerApiFixture.bookingBoard(
     headers: Map<String, String>,
     keyword: String,
     extra: String = "",
-): HttpResponse<String> = send("GET", "/partner/booking-board?keyword=${encode(keyword)}&size=100$extra", headers)
+): HttpResponse<String> = send("GET", "/partner/booking-board?keyword=${encodeQuery(keyword)}&size=100$extra", headers)
 
 /** 부킹 신청. form은 신청 정보(기본은 모두 채움), extraFields는 `,"이름":값`으로 본문에 덧붙일 칸이다 */
 fun PartnerApiFixture.requestBookings(
@@ -469,7 +454,7 @@ fun PartnerApiFixture.checkStop(
     code: String,
     startDate: LocalDate,
     extra: String = "",
-): HttpResponse<String> = send("GET", "/partner/stops/check?code=${encode(code)}&startDate=$startDate$extra", headers)
+): HttpResponse<String> = send("GET", "/partner/stops/check?code=${encodeQuery(code)}&startDate=$startDate$extra", headers)
 
 /** 우리 회사 부킹 목록. 한 페이지에 100건까지 받는다 */
 fun PartnerApiFixture.myBookings(headers: Map<String, String>, extra: String = ""): HttpResponse<String> =
@@ -529,4 +514,5 @@ private class HookedReservationPartnerPort(
         hook.around?.invoke { delegate.create(command) } ?: delegate.create(command)
 }
 
-private fun encode(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8)
+/** 쿼리에 넣을 값을 URL 형식으로 바꾼다 */
+fun encodeQuery(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8)

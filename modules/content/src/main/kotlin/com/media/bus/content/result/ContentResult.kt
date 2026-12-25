@@ -30,6 +30,7 @@ enum class ContentResult(
     INVALID_INQUIRY_STATUS("W0018", "알 수 없는 문의 처리 상태입니다."),
     IMAGE_KEY_IN_USE("W0019", "이미 다른 항목이 사용 중인 이미지입니다. 새로 업로드한 이미지를 사용해주세요.", HttpStatus.CONFLICT),
     INVALID_SEARCH_TYPE("W0020", "알 수 없는 검색 대상입니다."),
+    CONTENT_CHANGED("W0021", "저장하는 사이 다른 요청이 이 항목의 이미지를 바꿨습니다. 새로고침한 뒤 다시 수정해주세요.", HttpStatus.CONFLICT),
     ;
 
     override fun httpStatus(): HttpStatus = httpStatus

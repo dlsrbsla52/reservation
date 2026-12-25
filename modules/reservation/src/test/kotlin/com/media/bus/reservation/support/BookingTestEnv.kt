@@ -1,5 +1,6 @@
 package com.media.bus.reservation.support
 
+import com.media.bus.common.time.SEOUL_ZONE
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
@@ -13,37 +14,35 @@ import com.media.bus.reservation.booking.entity.PartnerBookingSettingTable
 import com.media.bus.reservation.booking.entity.ReservationHistoryTable
 import com.media.bus.reservation.booking.entity.enums.BookingAction
 import com.media.bus.reservation.booking.entity.enums.BookingActorType
-import com.media.bus.reservation.booking.lock.BookingLockPreparer
-import com.media.bus.reservation.booking.lock.BookingLockRepository
 import com.media.bus.reservation.booking.service.PartnerBookingFacade
 import com.media.bus.reservation.contract.entity.ContractDetailTable
 import com.media.bus.reservation.contract.entity.ContractTable
 import com.media.bus.reservation.contract.entity.enums.ContractStatus
 import com.media.bus.reservation.contract.service.ContractService
+import com.media.bus.reservation.contract.service.ExistingSaleImportFacade
 import com.media.bus.reservation.contract.service.InternalContractFacade
 import com.media.bus.reservation.contracttarget.entity.ContractTargetTable
 import com.media.bus.reservation.contracttarget.entity.enums.ContractTargetStatus
 import com.media.bus.reservation.reservation.dto.request.CreateStopReservationRequest
 import com.media.bus.reservation.reservation.dto.response.CreateReservationResponse
 import com.media.bus.reservation.reservation.dto.response.StopInfo
+import com.media.bus.reservation.reservation.dto.response.StopName
 import com.media.bus.reservation.reservation.entity.ReservationConsultationTable
 import com.media.bus.reservation.reservation.entity.ReservationTable
 import com.media.bus.reservation.reservation.entity.enums.BookingChannel
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import com.media.bus.reservation.reservation.hold.HoldProperties
+import com.media.bus.reservation.reservation.hold.StopHoldGate
 import com.media.bus.reservation.reservation.port.StopLookupPort
 import com.media.bus.reservation.reservation.service.ReservationFacade
+import com.media.bus.reservation.slot.BookingLockPreparer
+import com.media.bus.reservation.slot.BookingLockRepository
 import io.mockk.every
 import io.mockk.mockk
-import liquibase.Liquibase
-import liquibase.database.DatabaseFactory
-import liquibase.database.jvm.JdbcConnection
-import liquibase.resource.ClassLoaderResourceAccessor
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.SchemaUtils
-import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.insertAndGetId
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
@@ -59,7 +58,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import javax.sql.DataSource
 
-val KST: ZoneId = ZoneId.of("Asia/Seoul")
+val KST: ZoneId = SEOUL_ZONE
 
 /** 오늘(한국 날짜) */
 fun today(): LocalDate = LocalDate.now(KST)
@@ -99,26 +98,30 @@ data class SavedHistory(
     val holdExpiresAt: OffsetDateTime?,
 )
 
-/** 부킹 테스트 환경. 정류장 포트와 Redis만 메모리로 대신하고 서비스, 저장소, 트랜잭션은 실제 것을 쓴다 */
+/** 부킹·판매분 테스트 환경. 정류장 포트와 Redis만 메모리로 대신하고 서비스, 저장소, 트랜잭션은 실제 것을 쓴다. [gate]를 주면 메모리 게이트([redis]) 대신 그것을 쓴다 */
 class BookingTestEnv(
     dataSource: DataSource,
     holdProperties: HoldProperties = HoldProperties(),
+    gate: StopHoldGate? = null,
 ) : AutoCloseable {
 
     val redis = InMemoryHoldGate()
 
     private val stops = ConcurrentHashMap<UUID, StopInfo>()
     private val stopLookupPort = mockk<StopLookupPort>().also { port ->
-        every { port.getStopByPk(any()) } answers { firstArg<Set<UUID>>().mapNotNull(stops::get) }
-        every { port.getStopsByPks(any()) } answers { firstArg<Collection<UUID>>().mapNotNull(stops::get) }
+        every { port.findStopNames(any()) } answers {
+            firstArg<Collection<UUID>>().mapNotNull(stops::get).map { StopName(it.id, it.stopId, it.stopName, it.arsNo) }
+        }
+        every { port.findStopsForSale(any()) } answers { firstArg<Collection<UUID>>().mapNotNull(stops::get) }
     }
-    private val context = reservationTestContext(dataSource, stopLookupPort, redis.gate, holdProperties)
+    private val context = reservationTestContext(dataSource, stopLookupPort, gate ?: redis.gate, holdProperties)
     private val transactionTemplate = TransactionTemplate(context.getBean(PlatformTransactionManager::class.java))
 
     val bookings: PartnerBookingFacade get() = context.getBean(PartnerBookingFacade::class.java)
     val reservations: ReservationFacade get() = context.getBean(ReservationFacade::class.java)
     val contracts: InternalContractFacade get() = context.getBean(InternalContractFacade::class.java)
     val contractService: ContractService get() = context.getBean(ContractService::class.java)
+    val existingSales: ExistingSaleImportFacade get() = context.getBean(ExistingSaleImportFacade::class.java)
     val locks: BookingLockRepository get() = context.getBean(BookingLockRepository::class.java)
     val lockPreparer: BookingLockPreparer get() = context.getBean(BookingLockPreparer::class.java)
 
@@ -135,7 +138,7 @@ class BookingTestEnv(
             id = UUID.randomUUID(),
             stopId = "${900_000_000 + number}",
             stopName = name ?: "테스트 정류장 $number",
-            arsNo = "${90_000 + number}",
+            arsNo = "${90_000 + number % 10_000}",
             bookable = bookable,
         ).also(::putStop)
     }
@@ -256,24 +259,13 @@ class BookingTestEnv(
         }.value
     }
 
-    /** 계약을 바로 넣는다. 기간은 시작을 포함하고 끝을 포함하지 않는다 */
+    /** 계약을 바로 넣고 ID를 돌려준다. 기간은 시작을 포함하고 끝을 포함하지 않는다 */
     fun insertContract(
         stop: StopInfo,
         start: OffsetDateTime,
         end: OffsetDateTime,
         status: ContractStatus = ContractStatus.ACTIVE,
-    ) {
-        tx {
-            ContractTable.insert {
-                it[id] = UUID.randomUUID()
-                it[stopId] = stop.id
-                it[contractName] = "테스트 계약"
-                it[this.status] = status
-                it[contractStartDate] = start
-                it[contractEndDate] = end
-            }
-        }
-    }
+    ): UUID = insertContractRow(stop, start, end, status)
 
     fun setHoldExpiresAt(id: UUID, at: OffsetDateTime): Int =
         tx { ReservationTable.update({ ReservationTable.id eq id }) { it[holdExpiresAt] = at } }
@@ -379,14 +371,6 @@ class BookingTestEnv(
             }
 
             return env
-        }
-
-        /** 일회용 PostgreSQL에 changelog를 적용한다 */
-        fun migratePostgres(dataSource: DataSource) {
-            dataSource.connection.use { connection ->
-                val database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
-                Liquibase("db/changelog/reservation/db.changelog-master.xml", ClassLoaderResourceAccessor(), database).update("")
-            }
         }
     }
 }

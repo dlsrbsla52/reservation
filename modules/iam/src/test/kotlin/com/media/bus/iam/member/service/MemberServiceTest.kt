@@ -3,15 +3,16 @@ package com.media.bus.iam.member.service
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.NoAuthenticationException
 import com.media.bus.contract.entity.member.MemberType
+import com.media.bus.iam.auth.guard.ActiveMasterGuard
 import com.media.bus.iam.auth.result.AuthResult
-import com.media.bus.iam.auth.service.AuthService
+import com.media.bus.iam.auth.service.MemberVerificationStore
 import com.media.bus.iam.auth.service.RoleResolutionService
-import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.dto.FindLoginIdResponse
 import com.media.bus.iam.member.dto.FindMeRequest
 import com.media.bus.iam.member.dto.MemberModifyRequest
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
+import com.media.bus.iam.member.entity.enumerated.MemberStatusAction
 import com.media.bus.iam.member.repository.MemberRepository
 import io.mockk.*
 import io.mockk.impl.annotations.InjectMockKs
@@ -33,11 +34,11 @@ class MemberServiceTest {
 
     @MockK private lateinit var memberRepository: MemberRepository
 
-    @MockK private lateinit var loginSessionService: LoginSessionService
-
     @MockK private lateinit var roleResolutionService: RoleResolutionService
 
-    @MockK private lateinit var authService: AuthService
+    @MockK private lateinit var memberVerificationStore: MemberVerificationStore
+
+    @MockK private lateinit var activeMasterGuard: ActiveMasterGuard
 
     @InjectMockKs private lateinit var memberService: MemberService
 
@@ -126,6 +127,16 @@ class MemberServiceTest {
             assertThat(result).isEqualTo(FindLoginIdResponse(loginId = "testuser"))
             verify(exactly = 0) { roleResolutionService.resolveMemberType(any()) }
         }
+
+        @Test
+        fun `findMe는 비어 있는 전화번호를 조건에서 뺀다`() {
+            val member = mockMember()
+            every { memberRepository.findMe(FindMeRequest("홍길동", null, "test@example.com")) } returns member
+
+            val result = memberService.findMe(FindMeRequest("홍길동", " ", " test@example.com "))
+
+            assertThat(result).isEqualTo(FindLoginIdResponse(loginId = "testuser"))
+        }
     }
 
     @Nested
@@ -135,49 +146,63 @@ class MemberServiceTest {
         @Test
         fun `withdraw 정상`() {
             val member = mockMember()
-            every { authService.checkVerified(testMemberIdStr) } just Runs
-            every { memberRepository.findById(testMemberId) } returns member
-            every { loginSessionService.endAll(testMemberId) } just Runs
-            every { authService.clearVerification(testMemberIdStr) } just Runs
+            every { memberVerificationStore.requireVerified(testMemberId) } just Runs
+            every { memberRepository.findByIdForUpdate(testMemberId) } returns member
+            every { activeMasterGuard.requireAnotherActiveMaster(testMemberId) } just Runs
 
-            memberService.withdraw(testMemberIdStr)
+            memberService.withdraw(testMemberId)
 
-            verify { member.withdraw() }
-            verify { loginSessionService.endAll(testMemberId) }
-            verify { authService.clearVerification(testMemberIdStr) }
+            verifyOrder {
+                memberRepository.findByIdForUpdate(testMemberId)
+                activeMasterGuard.requireAnotherActiveMaster(testMemberId)
+                member.transition(MemberStatusAction.WITHDRAW, any(), member)
+            }
         }
 
         @Test
         fun `withdraw 2차 인증 미완료`() {
-            every { authService.checkVerified(testMemberIdStr) } throws
+            every { memberVerificationStore.requireVerified(testMemberId) } throws
                 NoAuthenticationException(AuthResult.VERIFY_REQUIRED)
 
-            assertThatThrownBy { memberService.withdraw(testMemberIdStr) }
+            assertThatThrownBy { memberService.withdraw(testMemberId) }
                 .isInstanceOf(NoAuthenticationException::class.java)
-            verify(exactly = 0) { loginSessionService.endAll(any()) }
+            verify(exactly = 0) { memberRepository.findByIdForUpdate(any()) }
+        }
+
+        @Test
+        fun `deactivate는 활성이 아닌 회원이면 최고 관리자 확인 전에 거절한다`() {
+            val member = mockMember()
+            every { member.status } returns MemberStatus.SUSPENDED
+            every { memberVerificationStore.requireVerified(testMemberId) } just Runs
+            every { memberRepository.findByIdForUpdate(testMemberId) } returns member
+
+            assertThatThrownBy { memberService.deactivate(testMemberId, "") }
+                .extracting("result").isEqualTo(AuthResult.MEMBER_NOT_ACTIVE)
+            verify(exactly = 0) { activeMasterGuard.requireAnotherActiveMaster(any()) }
+            verify(exactly = 0) { member.transition(any(), any(), any()) }
         }
 
         @Test
         fun `modify 정상`() {
             val member = mockMember()
-            every { authService.checkVerified(testMemberIdStr) } just Runs
+            every { memberVerificationStore.requireVerified(testMemberId) } just Runs
             every { memberRepository.findById(testMemberId) } returns member
 
-            listOf(null, "test@example.com").forEach { email ->
-                memberService.modify(testMemberIdStr, MemberModifyRequest(phoneNumber = "01099998888", email = email))
+            listOf(null, "test@example.com", " Test@Example.com ").forEach { email ->
+                memberService.modify(testMemberId, MemberModifyRequest(phoneNumber = "01099998888", email = email))
             }
 
-            verify(exactly = 2) { member.changePhoneNumber("01099998888") }
+            verify(exactly = 3) { member.changePhoneNumber("01099998888") }
         }
 
         @Test
         fun `modify 이메일 변경 거부`() {
             val member = mockMember()
             val request = MemberModifyRequest(phoneNumber = "01099998888", email = "new@example.com")
-            every { authService.checkVerified(testMemberIdStr) } just Runs
+            every { memberVerificationStore.requireVerified(testMemberId) } just Runs
             every { memberRepository.findById(testMemberId) } returns member
 
-            assertThatThrownBy { memberService.modify(testMemberIdStr, request) }
+            assertThatThrownBy { memberService.modify(testMemberId, request) }
                 .isInstanceOf(BusinessException::class.java)
                 .extracting("result").isEqualTo(AuthResult.EMAIL_CHANGE_NOT_ALLOWED)
             verify(exactly = 0) { member.changePhoneNumber(any()) }
@@ -186,10 +211,10 @@ class MemberServiceTest {
         @Test
         fun `modify 2차 인증 미완료`() {
             val request = MemberModifyRequest(phoneNumber = "01099998888", email = "new@example.com")
-            every { authService.checkVerified(testMemberIdStr) } throws
+            every { memberVerificationStore.requireVerified(testMemberId) } throws
                 NoAuthenticationException(AuthResult.VERIFY_REQUIRED)
 
-            assertThatThrownBy { memberService.modify(testMemberIdStr, request) }
+            assertThatThrownBy { memberService.modify(testMemberId, request) }
                 .isInstanceOf(NoAuthenticationException::class.java)
         }
     }

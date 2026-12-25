@@ -1,7 +1,7 @@
 package com.media.bus.iam.sales.zone
 
 import com.media.bus.common.exceptions.BusinessException
-import com.media.bus.iam.port.StopAdminPort
+import com.media.bus.iam.port.RegionLookupPort
 import com.media.bus.iam.port.dto.stop.RegionInfo
 import com.media.bus.iam.sales.regionPortOf
 import com.media.bus.iam.sales.repository.SalesAgencyRepository
@@ -27,7 +27,7 @@ val ZONE_TEST_REGIONS: List<RegionInfo> = listOf(
 )
 
 /** 저장소를 실제 객체로 묶은 판매 구역 서비스. 지역 확인은 regionPort가 한다 */
-fun salesZoneService(regionPort: StopAdminPort = regionPortOf(ZONE_TEST_REGIONS)): SalesZoneService =
+fun salesZoneService(regionPort: RegionLookupPort = regionPortOf(ZONE_TEST_REGIONS)): SalesZoneService =
     SalesZoneService(SalesZoneRepository(), SalesAgencyRepository(), regionPort)
 
 /** 서비스를 거치지 않고 구역 행을 넣는다. 트랜잭션 안에서 부른다 */

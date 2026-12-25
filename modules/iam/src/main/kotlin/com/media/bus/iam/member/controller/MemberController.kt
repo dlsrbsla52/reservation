@@ -48,22 +48,28 @@ class MemberController(
     @Operation(summary = "회원 정보 수정", description = "전화번호를 수정합니다. 이메일은 변경할 수 없어 지금과 다른 값을 보내면 400(A0030)입니다.")
     @PostMapping("/modify")
     fun modify(@CurrentMember member: MemberPrincipal, @RequestBody @Valid request: MemberModifyRequest): ApiResponse<Unit?> =
-        ApiResponse.success(memberFacade.modify(member.id.toString(), request))
+        ApiResponse.success(memberFacade.modify(member, request))
 
     /** 회원 탈퇴. */
     @Authorize
-    @Operation(summary = "회원 탈퇴", description = "2차 본인 인증 완료 후 회원 탈퇴를 처리합니다.")
+    @Operation(
+        summary = "회원 탈퇴",
+        description = "2차 본인 인증 완료 후 회원 탈퇴를 처리합니다. 마지막 활성 최고 관리자는 탈퇴할 수 없습니다(409 A0067).",
+    )
     @DeleteMapping("/withdraw")
     fun withdraw(@CurrentMember member: MemberPrincipal): ApiResponse<Unit?> =
-        ApiResponse.successWith { memberFacade.withdraw(member.id.toString()) }
+        ApiResponse.successWith { memberFacade.withdraw(member) }
 
     /** 계정 일시 비활성화. */
     @Authorize
-    @Operation(summary = "계정 비활성화", description = "2차 본인 인증 완료 후 계정을 일시 비활성화 상태(INACTIVE)로 전환합니다.")
+    @Operation(
+        summary = "계정 비활성화",
+        description = "2차 본인 인증 완료 후 계정을 일시 비활성화 상태(INACTIVE)로 전환합니다. 마지막 활성 최고 관리자는 비활성화할 수 없습니다(409 A0067).",
+    )
     @PostMapping("/deactivate")
     fun deactivate(
         @CurrentMember member: MemberPrincipal,
         @RequestBody(required = false) @Valid request: DeactivateRequest?,
     ): ApiResponse<Unit?> =
-        ApiResponse.successWith { memberFacade.deactivate(member.id.toString(), request?.reason ?: "") }
+        ApiResponse.successWith { memberFacade.deactivate(member, request?.reason ?: "") }
 }

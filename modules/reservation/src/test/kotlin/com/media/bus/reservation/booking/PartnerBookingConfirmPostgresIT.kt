@@ -5,37 +5,25 @@ import com.media.bus.reservation.booking.dto.ConfirmResult
 import com.media.bus.reservation.booking.dto.ConfirmUpdateResult
 import com.media.bus.reservation.booking.dto.PartnerBookingItem
 import com.media.bus.reservation.booking.entity.enums.BookingAction
-import com.media.bus.reservation.booking.lock.BookingLockKey
 import com.media.bus.reservation.contract.dto.request.CreateContractRequest
 import com.media.bus.reservation.contract.dto.response.ContractResponse
-import com.media.bus.reservation.contract.entity.enums.PaymentCycle
-import com.media.bus.reservation.contract.entity.enums.PaymentMethod
 import com.media.bus.reservation.reservation.dto.response.StopInfo
 import com.media.bus.reservation.reservation.entity.ReservationTable
 import com.media.bus.reservation.reservation.entity.enums.BookingChannel
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import com.media.bus.reservation.reservation.result.ReservationResult
-import com.media.bus.reservation.slot.StopSlot
 import com.media.bus.reservation.support.*
 import com.media.bus.reservation.support.InMemoryHoldGate.Mode
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.catchThrowable
-import org.awaitility.Awaitility.await
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.update
 import org.junit.jupiter.api.*
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
-import org.springframework.jdbc.datasource.DriverManagerDataSource
-import java.math.BigDecimal
 import java.sql.SQLException
-import java.time.Duration
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.*
-import java.util.concurrent.Callable
-import java.util.concurrent.Executors
-import java.util.concurrent.Future
-import java.util.concurrent.TimeUnit
 
 /** 전체 확정과 확정 정보 수정이 다른 쓰기와 겹칠 때 교착(40P01) 없이 하나만 반영되는지와 V009 제약 (실제 PostgreSQL 필요, 기본 비활성) */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -44,21 +32,17 @@ import java.util.concurrent.TimeUnit
 @DisplayName("파트너 부킹 확정 PostgreSQL 검증")
 class PartnerBookingConfirmPostgresIT {
 
-    private val connectionName = "confirm-it-${UUID.randomUUID().toString().take(8)}"
-
-    private val pool = Executors.newCachedThreadPool()
     private val admin = UUID.randomUUID()
     private val start = today().plusDays(30)
     private val end = start.plusDays(9)
 
-    private lateinit var monitor: DriverManagerDataSource
+    private lateinit var postgres: PostgresIt
     private lateinit var env: BookingTestEnv
 
     @BeforeAll
     fun setUp() {
-        monitor = dataSource("$connectionName-monitor")
-        BookingTestEnv.migratePostgres(monitor)
-        env = BookingTestEnv(dataSource(connectionName))
+        postgres = PostgresIt("reservation_it_booking_confirm")
+        env = BookingTestEnv(postgres.dataSource())
     }
 
     @BeforeEach
@@ -68,25 +52,9 @@ class PartnerBookingConfirmPostgresIT {
 
     @AfterAll
     fun tearDown() {
-        pool.shutdownNow()
+        postgres.close()
         env.close()
     }
-
-    private fun dataSource(applicationName: String) = DriverManagerDataSource(
-        System.getenv("RESERVATION_IT_JDBC_URL"),
-        System.getenv("RESERVATION_IT_DB_USER") ?: "postgres",
-        System.getenv("RESERVATION_IT_DB_PASSWORD") ?: "it",
-    ).apply { connectionProperties = Properties().apply { setProperty("ApplicationName", applicationName) } }
-
-    private fun slotKey(stop: StopInfo): String = BookingLockKey.slot(stop.id, StopSlot.DEFAULT_NO)
-
-    private fun <T> submit(task: () -> T): Future<Result<T>> = pool.submit(Callable { runCatching(task) })
-
-    private fun <T> Future<Result<T>>.await(): Result<T> = get(40, TimeUnit.SECONDS)
-
-    /** 예외의 원인을 따라가 처음 만난 SQLSTATE */
-    private fun sqlStateOf(error: Throwable?): String? =
-        generateSequence(error) { it.cause }.filterIsInstance<SQLException>().firstOrNull()?.sqlState
 
     /** 모든 작업이 예외 없이, 특히 교착(40P01) 없이 끝났는지 확인하고 값을 돌려준다 */
     private fun <T> List<Result<T>>.values(): List<T> {
@@ -97,31 +65,6 @@ class PartnerBookingConfirmPostgresIT {
         return map { it.getOrThrow() }
     }
 
-    /** DB 잠금을 기다리는 연결이 [count]개가 될 때까지 기다린다 */
-    private fun awaitLockWaiters(count: Int) {
-        await("DB 잠금을 기다리는 연결 ${count}개").atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(20)).until {
-            monitor.connection.use { connection ->
-                connection.prepareStatement(
-                    "SELECT count(*) FROM pg_stat_activity WHERE application_name = ? AND wait_event_type = 'Lock'",
-                ).use { statement ->
-                    statement.setString(1, connectionName)
-                    statement.executeQuery().use { it.next() && it.getInt(1) >= count }
-                }
-            }
-        }
-    }
-
-    /** 정류장 잠금을 쥔 채 작업을 차례로 줄 세우고, 모두 기다리기 시작하면 놓는다. 먼저 넘긴 작업이 먼저 잠금을 얻는다 */
-    private fun queueOnSlot(stop: StopInfo, vararg tasks: () -> Any): List<Result<Any>> {
-        env.lockPreparer.prepare(slotKey(stop))
-        val futures = env.tx {
-            env.locks.lock(slotKey(stop))
-            tasks.mapIndexed { index, task -> submit(task).also { awaitLockWaiters(index + 1) } }
-        }
-
-        return futures.map { it.await() }
-    }
-
     /** 부킹 행을 [status]로 바꾸는 다른 트랜잭션이 커밋되기 전에 [task]를 시작해 그 결과를 돌려준다 */
     private fun <T> whileRowIsChanging(
         id: UUID,
@@ -129,21 +72,10 @@ class PartnerBookingConfirmPostgresIT {
         task: () -> T,
     ): Result<T> = env.tx {
         ReservationTable.update({ ReservationTable.id eq id }) { it[ReservationTable.status] = status }
-        submit(task).also { awaitLockWaiters(1) }
+        postgres.submit(task).also { postgres.awaitLockWaiters(1) }
     }.await()
 
-    private fun contractRequest(stop: StopInfo) = CreateContractRequest(
-        stopId = stop.id,
-        contractName = "테스트 계약",
-        totalAmount = BigDecimal("1000"),
-        payAmount = null,
-        paymentCycle = PaymentCycle.MONTHLY,
-        paymentMethod = PaymentMethod.BANK_TRANSFER,
-        memberId = null,
-        note = null,
-        contractStartDate = start.kst(),
-        contractEndDate = start.plusDays(10).kst(),
-    )
+    private fun contractRequest(stop: StopInfo): CreateContractRequest = env.contractRequest(stop, start, start.plusDays(10))
 
     /** 회사의 정류장 [count]곳을 신청하고 승인해 부킹 ID를 돌려준다 */
     private fun approved(company: UUID, count: Int): List<UUID> = List(count) { env.bookApproved(company, env.stop()) }
@@ -200,7 +132,8 @@ class PartnerBookingConfirmPostgresIT {
         val id = env.bookApproved(company, stop)
         val command = env.confirmOf(id, start = start, end = end)
 
-        val (created, confirmed) = queueOnSlot(
+        val (created, confirmed) = postgres.queueOnSlot(
+            env,
             stop,
             { env.contracts.createContract(contractRequest(stop)) },
             { env.bookings.confirm(admin, command) },
@@ -222,7 +155,8 @@ class PartnerBookingConfirmPostgresIT {
         val id = env.bookApproved(company, stop)
         val command = env.confirmOf(id, start = start, end = end)
 
-        val (confirmed, created) = queueOnSlot(
+        val (confirmed, created) = postgres.queueOnSlot(
+            env,
             stop,
             { env.bookings.confirm(admin, command) },
             { env.contracts.createContract(contractRequest(stop)) },
@@ -385,7 +319,7 @@ class PartnerBookingConfirmPostgresIT {
             val results = race(
                 listOf<() -> Any>(
                     { env.bookings.updateConfirm(admin, update) },
-                    { env.bookings.updateConfirmNotes(admin, id, notes) },
+                    { env.bookings.changeConfirmNotes(admin, id, notes).change },
                 ),
             ).values()
 
@@ -396,7 +330,7 @@ class PartnerBookingConfirmPostgresIT {
     }
 
     /** [sql]을 트랜잭션 하나에서 실행하고 되돌린다. 실패하면 SQLSTATE를, 성공하면 null을 돌려준다 */
-    private fun stateOf(sql: String, vararg params: Any?): String? = monitor.connection.use { connection ->
+    private fun stateOf(sql: String, vararg params: Any?): String? = postgres.monitor.connection.use { connection ->
         connection.autoCommit = false
 
         try {
@@ -416,7 +350,7 @@ class PartnerBookingConfirmPostgresIT {
     private fun insertGroup(agencyId: UUID): UUID {
         val targetId = env.contractTarget()
         val groupId = UUID.randomUUID()
-        val inserted = monitor.connection.use { connection ->
+        val inserted = postgres.monitor.connection.use { connection ->
             connection.prepareStatement(GROUP_INSERT).use { statement ->
                 listOf(groupId, agencyId, targetId, today(), start, end, "MONTHLY", admin, OffsetDateTime.now(KST))
                     .forEachIndexed { index, value -> statement.setObject(index + 1, value) }
@@ -514,7 +448,7 @@ class PartnerBookingConfirmPostgresIT {
 
     @Test
     fun `설정은 만료 없음 한 줄로 시작하고 두 번째 줄과 1에서 365가 아닌 일수는 CHECK가 막는다`() {
-        val rows = monitor.connection.use { connection ->
+        val rows = postgres.monitor.connection.use { connection ->
             connection.prepareStatement("SELECT id, default_hold_days FROM reservation.partner_booking_setting").use { statement ->
                 statement.executeQuery().use { result ->
                     generateSequence { if (result.next()) result.getInt(1) to result.getObject(2) else null }.toList()
@@ -548,8 +482,6 @@ class PartnerBookingConfirmPostgresIT {
     }
 
     private companion object {
-
-        const val SQLSTATE_DEADLOCK = "40P01"
 
         const val SQLSTATE_CHECK = "23514"
 

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
 import org.springframework.web.client.RestClientResponseException
+import java.net.http.HttpClient
 
 /** 서울 열린데이터광장 버스 정류소 공공 API 클라이언트. 응답의 Content-Encoding이 잘못돼 있어 이를 무시하는 JDK 클라이언트로 고정한다. */
 @Component
@@ -27,7 +28,7 @@ class SeoulBusApiClient(
 
     private val restClient: RestClient = RestClient.builder()
         .baseUrl(properties.baseUrl)
-        .requestFactory(JdkClientHttpRequestFactory())
+        .requestFactory(requestFactory(properties))
         .build()
 
     /** 전체 정류소 수를 조회한다 (1건만 요청해 totalCount 추출) */
@@ -79,5 +80,12 @@ class SeoulBusApiClient(
     companion object {
 
         private const val PAGE_SIZE = 1000
+
+        /** 연결 제한과, 본문을 끝까지 받는 데 걸리는 읽기 제한을 설정값으로 건다. */
+        private fun requestFactory(properties: SeoulApiProperties): JdkClientHttpRequestFactory {
+            val httpClient = HttpClient.newBuilder().connectTimeout(properties.connectTimeout).build()
+
+            return JdkClientHttpRequestFactory(httpClient).apply { setReadTimeout(properties.readTimeout) }
+        }
     }
 }

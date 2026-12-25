@@ -5,12 +5,14 @@ import com.media.bus.common.validation.InputValidator
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.content.dto.PortfolioCommand
 import com.media.bus.content.dto.PortfolioView
+import com.media.bus.content.dto.Registered
 import com.media.bus.content.entity.PortfolioEntity
 import com.media.bus.content.entity.enums.ImagePurpose
 import com.media.bus.content.entity.enums.PortfolioCategory
 import com.media.bus.content.repository.PortfolioRepository
 import com.media.bus.content.result.ContentResult
 import com.media.bus.content.storage.ContentStorage
+import com.media.bus.content.support.isDuplicate
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -59,17 +61,23 @@ class PortfolioService(
     @Transactional(readOnly = true)
     fun get(id: UUID): PortfolioView = toView(find(id))
 
-    /** 목록 맨 앞에 등록한다. 같은 이관 식별자가 있으면 새로 만들지 않고 기존 항목을 돌려준다. */
-    fun create(command: PortfolioCommand): PortfolioView {
+    /** 목록 맨 앞에 등록한다. 같은 이관 식별자가 있으면 새로 만들지 않고 기존 항목을 `created = false`로 돌려준다. */
+    fun register(command: PortfolioCommand): Registered<PortfolioView> {
         InputValidator.validate(command)
-        command.legacyIdx?.let { idx -> portfolioWriter.findByLegacyIdx(idx)?.let { return it } }
+        command.legacyIdx?.let { idx -> portfolioWriter.findByLegacyIdx(idx)?.let { return Registered(it, created = false) } }
         val category = parseCategory(command.category)
         contentImageService.verifyUploaded(ImagePurpose.PORTFOLIO, setOf(command.imageKey, command.thumbnailKey))
 
         return try {
-            portfolioWriter.insert(command, category).also { log.info("[PortfolioService] 포트폴리오 등록: id={}", it.id) }
+            val portfolio = portfolioWriter.insert(command, category)
+            log.info("[PortfolioService] 포트폴리오 등록: id={}", portfolio.id)
+            Registered(portfolio, created = true)
         } catch (e: Exception) {
-            command.legacyIdx?.let { portfolioWriter.findByLegacyIdx(it) } ?: throw e
+            if (!e.isDuplicate()) throw e
+
+            val existing = command.legacyIdx?.let { portfolioWriter.findByLegacyIdx(it) } ?: throw e
+            log.info("[PortfolioService] 먼저 등록된 포트폴리오를 돌려줌: id={}", existing.id)
+            Registered(existing, created = false)
         }
     }
 
@@ -78,26 +86,21 @@ class PortfolioService(
         InputValidator.validate(command)
         val current = portfolioWriter.currentKeys(id)
         val category = parseCategory(command.category)
-        contentImageService.verifyUploaded(ImagePurpose.PORTFOLIO, setOf(command.imageKey, command.thumbnailKey) - current)
+        val added = setOf(command.imageKey, command.thumbnailKey) - current
+        contentImageService.verifyUploaded(ImagePurpose.PORTFOLIO, added)
 
-        return portfolioWriter.apply(id, command, category).also { log.info("[PortfolioService] 포트폴리오 수정: id={}", id) }
+        return portfolioWriter.update(id, command, category, verified = added)
+            .also { log.info("[PortfolioService] 포트폴리오 수정: id={}", id) }
     }
 
-    @Transactional
     fun delete(id: UUID) {
-        val entity = find(id)
-        val keys = listOf(entity.imageKey, entity.thumbnailKey)
-        entity.delete()
-        storage.deleteAfterCommit(keys)
+        portfolioWriter.delete(id)
         log.info("[PortfolioService] 포트폴리오 삭제: id={}", id)
     }
 
     /** 화면에 보일 순서(앞쪽이 먼저)대로 받은 전체 ID로 정렬 순서를 다시 매긴다. */
-    @Transactional
     fun reorder(ids: List<UUID>) {
-        val all = portfolioRepository.findAll().associateBy { it.id.value }
-        ContentPaging.requireSameSet(ids, all.keys)
-        ids.forEachIndexed { index, id -> all.getValue(id).sortOrder = ids.size - index }
+        portfolioWriter.reorder(ids)
         log.info("[PortfolioService] 포트폴리오 정렬 변경: count={}", ids.size)
     }
 
@@ -108,7 +111,8 @@ class PortfolioService(
         page: Int,
         size: Int,
     ): PageResult<PortfolioView> {
-        val kw = ContentPaging.normalize(page, size, keyword)
+        ContentPaging.requireValidPage(page, size)
+        val kw = ContentPaging.normalizeKeyword(keyword)
         val parsed = category?.takeIf { it.isNotBlank() }?.let(::parseCategory)
 
         return PageResult(

@@ -8,6 +8,7 @@ import com.media.bus.app.support.PartnerApiFixture.Companion.PASSWORD
 import com.media.bus.app.support.PartnerApiFixture.Companion.TEMPORARY_PASSWORD
 import com.media.bus.app.support.PartnerApiTestConfig
 import com.media.bus.app.support.SavedMember
+import com.media.bus.app.support.logsOf
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.app.web.siteHeader
 import com.media.bus.contract.entity.member.MemberType
@@ -18,13 +19,6 @@ import com.media.bus.iam.audit.entity.enumerated.AuditActorType
 import com.media.bus.iam.audit.entity.enumerated.AuditResult
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
-import org.apache.logging.log4j.Level
-import org.apache.logging.log4j.LogManager
-import org.apache.logging.log4j.core.LogEvent
-import org.apache.logging.log4j.core.LoggerContext
-import org.apache.logging.log4j.core.appender.AbstractAppender
-import org.apache.logging.log4j.core.config.Configurator
-import org.apache.logging.log4j.core.layout.PatternLayout
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.eq
@@ -39,9 +33,6 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Import
 import java.net.http.HttpResponse
 import java.util.*
-import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /** 최고 관리자가 회원의 비밀번호를 임시 비밀번호로 초기화하는 API를 실제 요청과 DB로 확인한다 */
 @BusAppContextTest
@@ -238,7 +229,7 @@ class AdminMemberPasswordResetSpecTest {
         @Test
         fun `정지된 회원은 초기화되지만 정지는 풀리지 않는다`() {
             val target = api.saveMember(MemberType.MEMBER)
-            api.inTransaction { MemberEntity[target.id].suspend() }
+            api.inTransaction { MemberEntity[target.id].status = MemberStatus.SUSPENDED }
 
             assertReset(reset(target.id))
 
@@ -337,7 +328,7 @@ class AdminMemberPasswordResetSpecTest {
 
     private fun saveWithdrawn(): SavedMember {
         val member = api.saveMember(MemberType.MEMBER)
-        api.inTransaction { MemberEntity[member.id].withdraw() }
+        api.inTransaction { MemberEntity[member.id].status = MemberStatus.WITHDRAWN }
 
         return member
     }
@@ -354,36 +345,6 @@ class AdminMemberPasswordResetSpecTest {
         MemberEntity[memberId].let { AccountState(it.password, it.passwordRevision, it.passwordChangeRequired, it.status) }
     }
 
-    /** 블록을 실행하는 동안 앱이 남긴 모든 로그를 예외 스택트레이스까지 한 문자열로 모은다 */
-    private fun logsOf(block: () -> Unit): String {
-        val lines = ConcurrentLinkedQueue<String>()
-        val drained = CountDownLatch(1)
-        val layout = PatternLayout.newBuilder().withPattern("%-5level %logger - %msg%n%throwable").build()
-        val appender = object : AbstractAppender("비밀번호초기화로그검증", null, layout, false, emptyArray()) {
-            override fun append(event: LogEvent) {
-                if (event.message.formattedMessage == DRAIN_MARKER) drained.countDown()
-                else lines += layout.toSerializable(event)
-            }
-        }
-        val context = LogManager.getContext(false) as LoggerContext
-        appender.start()
-        context.configuration.rootLogger.addAppender(appender, null, null)
-        Configurator.setLevel(APP_LOGGER, Level.DEBUG)
-
-        try {
-            block()
-            LogManager.getLogger(APP_LOGGER).info(DRAIN_MARKER)
-            assertThat(drained.await(5, TimeUnit.SECONDS)).isTrue()
-        } finally {
-            context.configuration.removeLogger(APP_LOGGER)
-            context.configuration.rootLogger.removeAppender(appender.name)
-            context.updateLoggers()
-            appender.stop()
-        }
-
-        return lines.joinToString("")
-    }
-
     /** 초기화가 바꿀 수 있는 계정 상태 */
     private data class AccountState(
         val password: String,
@@ -391,10 +352,4 @@ class AdminMemberPasswordResetSpecTest {
         val passwordChangeRequired: Boolean,
         val status: MemberStatus,
     )
-
-    private companion object {
-
-        const val APP_LOGGER = "com.media.bus"
-        const val DRAIN_MARKER = "비밀번호 초기화 로그 수집 끝"
-    }
 }

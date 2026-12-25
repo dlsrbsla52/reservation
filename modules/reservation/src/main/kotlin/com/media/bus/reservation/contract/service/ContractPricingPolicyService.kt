@@ -2,6 +2,8 @@ package com.media.bus.reservation.contract.service
 
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.ServiceException
+import com.media.bus.common.persistence.SQLSTATE_UNIQUE_VIOLATION
+import com.media.bus.common.persistence.flushTranslating
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.reservation.contract.dto.response.ContractPricingPolicyView
 import com.media.bus.reservation.contract.dto.response.EffectivePricingRule
@@ -14,10 +16,9 @@ import com.media.bus.reservation.contract.pricing.PricingPolicyState
 import com.media.bus.reservation.contract.pricing.PricingRule
 import com.media.bus.reservation.contract.repository.ContractPricingPolicyRepository
 import com.media.bus.reservation.contract.result.ContractResult
-import com.media.bus.reservation.support.SQLSTATE_UNIQUE_VIOLATION
-import com.media.bus.reservation.support.flushTranslating
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
 import java.util.*
@@ -39,8 +40,8 @@ class ContractPricingPolicyService(
         return EffectivePricingRule(policy.id.value, policy.effectiveFrom, rulesOf(listOf(policy)).getValue(policy.id.value))
     }
 
-    /** 모든 판을 적용 시작일이 늦은 순으로 오늘 기준 상태와 함께 조회한다. */
-    @Transactional(readOnly = true)
+    /** 모든 판을 적용 시작일이 늦은 순으로 오늘 기준 상태와 함께 조회한다. 읽는 도중 판이 지워져도 온전하도록 한 스냅숏으로 읽는다. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun findAll(today: LocalDate): List<ContractPricingPolicyView> {
         val policies = repository.findAll()
         val rules = rulesOf(policies)

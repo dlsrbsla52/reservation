@@ -1,13 +1,13 @@
 package com.media.bus.reservation.contract.service
 
 import com.media.bus.common.exceptions.BusinessException
-import com.media.bus.reservation.booking.lock.BookingLockRepository
 import com.media.bus.reservation.contract.dto.request.CreateContractRequest
 import com.media.bus.reservation.contract.entity.enums.PaymentCycle
 import com.media.bus.reservation.contract.entity.enums.PaymentMethod
 import com.media.bus.reservation.contract.repository.ContractRepository
 import com.media.bus.reservation.contract.result.ContractResult
 import com.media.bus.reservation.reservation.dto.response.StopInfo
+import com.media.bus.reservation.slot.BookingLockRepository
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test

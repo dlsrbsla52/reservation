@@ -28,7 +28,6 @@ import com.media.bus.app.support.outcomes
 import com.media.bus.app.support.partnerMe
 import com.media.bus.app.support.passHold
 import com.media.bus.app.support.prepareBookingTables
-import com.media.bus.app.support.readyPartnerNamed
 import com.media.bus.app.support.requestBookings
 import com.media.bus.app.support.saveStops
 import com.media.bus.app.support.searchStops
@@ -101,7 +100,7 @@ class PartnerBookingApiSpecTest {
         val agencyId = api.saveAgency()
         val otherAgencyId = api.saveAgency()
         val partner = api.readyPartner(agencyId)
-        val colleague = api.readyPartnerNamed(agencyId, COLLEAGUE_NAME)
+        val colleague = api.readyPartner(agencyId, COLLEAGUE_NAME)
         val other = api.readyPartner(otherAgencyId)
         val stops = api.inTransaction { saveStops(*(1..6).map { StopSpec("$token 정류장 $it") }.toTypedArray()) }
         val mine = bookedIds(api.requestBookings(partner.headers, listOf(stops[0].pk, stops[1].pk), startDate))
@@ -232,7 +231,7 @@ class PartnerBookingApiSpecTest {
     fun `내 부킹 목록과 상세는 계약의 칸 그대로이고 동료가 신청한 것도 신청한 직원 이름과 담당자와 함께 나온다`() {
         val agencyId = api.saveAgency()
         val partner = api.readyPartner(agencyId)
-        val colleague = api.readyPartnerNamed(agencyId, COLLEAGUE_NAME)
+        val colleague = api.readyPartner(agencyId, COLLEAGUE_NAME)
         val stops = api.inTransaction {
             saveStops(StopSpec("$token 광고주 있음"), StopSpec("$token 동료 신청"), StopSpec("$token 다른 회사"))
         }

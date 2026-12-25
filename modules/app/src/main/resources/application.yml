@@ -28,6 +28,8 @@ spring:
   datasource:
     hikari:
       maximum-pool-size: 20   # 예전 서비스 3개 × 20 → 1개 풀 20
+      connection-timeout: 3000 # ms. DB가 멈췄을 때 벌크헤드 퍼밋을 쥔 채 기본값 30초를 기다리지 않게 한다
+      validation-timeout: 2000 # ms. 응답이 멈춘 연결의 확인도 위 시간 안에 끝나게 더 짧게 둔다(기본값 5초)
       # 부킹 잠금을 얻은 뒤의 조회가 최신 커밋을 보려면 READ COMMITTED여야 한다. DB 서버 기본값에 맡기지 않는다
       transaction-isolation: TRANSACTION_READ_COMMITTED
     # 테이블이 스키마를 명시하므로("auth.member", "stop.stop" 등) ?schema= 가 필요 없다
@@ -40,8 +42,6 @@ spring:
     enabled: true
     # iam → stop → reservation 순서로 각 모듈 master 를 include 한다
     changeLog: classpath:/db/changelog/db.changelog-master.xml
-    parameters:
-      log-level: FINE
   jackson:
     default-property-inclusion: NON_NULL
   threads:
@@ -61,6 +61,11 @@ spring:
       redis:
         repository-type: indexed # 회원별 세션 조회·삭제(강제 로그아웃)에 필요하다
         namespace: bus:session
+  # multipart 를 받는 API 가 없다(이미지는 presigned URL 로 저장소에 직접 올린다). 켜 두면 핸들러를 찾기 전에 본문을 해석하다
+  # 실패해 500 이 된다. 끄면 다른 형식처럼 415 로 끝난다. 파일을 직접 받는 API 를 만들면 다시 켠다
+  servlet:
+    multipart:
+      enabled: false
 
 # Actuator 는 공개 포트(8080)와 분리해 루프백 8081 에만 연다.
 # 공개 포트에 두면 POST /actuator/loggers 로 외부에서 로그 레벨을 바꿀 수 있다.
@@ -114,7 +119,7 @@ content:
     api-call-timeout: 5s # 저장소 호출 1건(재시도 포함) 상한
     api-call-attempt-timeout: 2s # 저장소 호출 1회 시도 상한
   inquiry:
-    rate-limit: 5 # IP당 허용 횟수
+    rate-limit: 5 # IP당 허용 횟수. 1 이상이어야 한다. 0이면 앱이 기동하지 않는다(iam.rate-limit과 달리 "제한 없음"이 아니다)
     rate-window: 10m
     retention: 90d # 처리 완료(DONE) 후 이 기간이 지난 문의는 매일 새벽 3시 30분(KST)에 삭제한다
     purge-enabled: true

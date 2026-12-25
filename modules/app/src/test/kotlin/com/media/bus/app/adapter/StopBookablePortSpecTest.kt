@@ -9,6 +9,7 @@ import com.media.bus.app.support.saveGradeTable
 import com.media.bus.app.support.saveManagedStop
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.app.web.seedTestRegions
+import com.media.bus.iam.port.BookingStopLookupPort
 import com.media.bus.iam.port.StopAdminPort
 import com.media.bus.iam.port.StopGradeAdminPort
 import com.media.bus.iam.port.dto.stop.BookableStopInfo
@@ -44,6 +45,9 @@ class StopBookablePortSpecTest {
     @Autowired
     private lateinit var stopAdminPort: StopAdminPort
 
+    @Autowired
+    private lateinit var bookingStopLookupPort: BookingStopLookupPort
+
     private val token = UUID.randomUUID().toString().take(8)
     private val graded = newTestStop("$token-나 등급 있음")
     private val ungraded = newTestStop("$token-가 등급 없음")
@@ -64,9 +68,9 @@ class StopBookablePortSpecTest {
         val ids = saveAll()
         val expected = mapOf(ids[0] to true, ids[1] to false, ids[2] to false, ids[3] to false)
 
-        assertThat(stopLookupPort.getStopsByPks(ids).associate { it.id to it.bookable }).containsExactlyInAnyOrderEntriesOf(expected)
-        assertThat(stopLookupPort.getStopByPk(ids.toSet()).associate { it.id to it.bookable }).containsExactlyInAnyOrderEntriesOf(expected)
-        assertThat(ids.associateWith { stopLookupPort.getStopByPk(setOf(it)).single().bookable }).containsExactlyInAnyOrderEntriesOf(expected)
+        assertThat(stopLookupPort.findStopsForSale(ids).associate { it.id to it.bookable }).containsExactlyInAnyOrderEntriesOf(expected)
+        assertThat(ids.associateWith { stopLookupPort.findStopsForSale(listOf(it)).single().bookable })
+            .containsExactlyInAnyOrderEntriesOf(expected)
     }
 
     @Test
@@ -78,8 +82,7 @@ class StopBookablePortSpecTest {
             id
         }
 
-        assertThat(stopLookupPort.getStopsByPks(listOf(id)).map { it.bookable }).containsExactly(false)
-        assertThat(stopLookupPort.getStopByPk(setOf(id)).map { it.bookable }).containsExactly(false)
+        assertThat(stopLookupPort.findStopsForSale(listOf(id)).map { it.bookable }).containsExactly(false)
     }
 
     @Test
@@ -87,15 +90,26 @@ class StopBookablePortSpecTest {
         val ids = saveAll()
 
         val expected = mapOf(ids[0] to graded.arsNo, ids[1] to ungraded.arsNo, ids[2] to stopped.arsNo, ids[3] to null)
-        assertThat(stopLookupPort.getStopsByPks(ids).associate { it.id to it.arsNo }).containsExactlyInAnyOrderEntriesOf(expected)
-        assertThat(stopLookupPort.getStopByPk(ids.toSet()).associate { it.id to it.arsNo }).containsExactlyInAnyOrderEntriesOf(expected)
+        assertThat(stopLookupPort.findStopsForSale(ids).associate { it.id to it.arsNo }).containsExactlyInAnyOrderEntriesOf(expected)
+        assertThat(stopLookupPort.findStopNames(ids).associate { it.id to it.arsNo }).containsExactlyInAnyOrderEntriesOf(expected)
+    }
+
+    @Test
+    fun `화면용 조회는 번호와 이름을 주고 없는 정류장은 빼며 빈 입력이면 비어 있다`() {
+        val id = saveAll().first()
+
+        val names = stopLookupPort.findStopNames(listOf(id, UUID.randomUUID()))
+
+        assertThat(names.map { it.id to it.stopName }).containsExactly(id to graded.name)
+        assertThat(stopLookupPort.findStopNames(emptyList())).isEmpty()
+        assertThat(stopLookupPort.findStopsForSale(emptyList())).isEmpty()
     }
 
     @Test
     fun `iam이 받는 등급 정보는 등급 이름과 부킹 가능 여부이고 관리 대상이 아니면 맵에 없다`() {
         val ids = saveAll()
 
-        val infos = stopAdminPort.getManagedStopInfos(ids)
+        val infos = bookingStopLookupPort.getManagedStopInfos(ids)
 
         assertThat(infos).containsOnlyKeys(ids[0], ids[1], ids[2])
         assertThat(infos[ids[0]]).isEqualTo(ManagedStopInfo("SA", true))

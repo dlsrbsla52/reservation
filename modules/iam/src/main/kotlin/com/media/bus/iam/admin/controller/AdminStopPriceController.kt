@@ -3,13 +3,13 @@ package com.media.bus.iam.admin.controller
 import com.media.bus.common.web.response.ApiResponse
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.contract.entity.member.MemberCategory
-import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.admin.dto.*
 import com.media.bus.iam.admin.facade.AdminStopPriceFacade
+import com.media.bus.iam.support.ManagersOnly
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -22,7 +22,7 @@ import java.util.*
     description = "관리자 사이트 전용. 기본 ADMIN_MASTER/ADMIN_DEVELOPER + MANAGE, 단건 등록은 ADMIN + WRITE 권한 필요.",
 )
 @RestController
-@Authorize(types = [MemberType.ADMIN_MASTER, MemberType.ADMIN_DEVELOPER], permissions = [Permission.MANAGE])
+@ManagersOnly
 @RequestMapping("/api/v1/admin/stop")
 class AdminStopPriceController(
     private val adminStopPriceFacade: AdminStopPriceFacade,
@@ -46,16 +46,19 @@ class AdminStopPriceController(
         @RequestParam(required = false) stopsType: String?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int,
-    ): ApiResponse<PageResult<StopResponse>> {
-        val hasCriteria = pk != null || stopId != null || arsNo != null || stopName != null
-
-        return if (hasCriteria) {
-            val list = adminStopPriceFacade.getStop(pk = pk, stopId = stopId, arsNo = arsNo, stopName = stopName).map(StopResponse::of)
-            ApiResponse.success(PageResult(items = list, totalCnt = list.size.toLong(), pageRows = size, pageNum = 0))
-        } else {
-            ApiResponse.success(adminStopPriceFacade.getStopPage(page, size, keyword, stopsType).map(StopResponse::of))
-        }
-    }
+    ): ApiResponse<PageResult<StopResponse>> =
+        ApiResponse.success(
+            adminStopPriceFacade.findStops(
+                pk = pk,
+                stopId = stopId,
+                arsNo = arsNo,
+                stopName = stopName,
+                keyword = keyword,
+                stopsType = stopsType,
+                page = page,
+                size = size,
+            ).map(StopResponse::of),
+        )
 
     /** 정류소 단가를 조회한다. 등록된 단가가 없으면 data가 null인 성공 응답을 반환한다. */
     @Operation(summary = "정류소 단가 조회", description = "특정 정류소의 현재 단가를 조회합니다.")
@@ -131,10 +134,12 @@ class AdminStopPriceController(
     /** 서울 공공 API 전체 정류소를 일괄 등록·갱신한다. 장시간 걸릴 수 있다. */
     @Operation(
         summary = "정류소 일괄 등록",
-        description = "공공 API 전체 정류소를 가져와 저장·갱신합니다. 표준 정류소 ID(9자리)·좌표 형식이 맞지 않는 행은 건너뛰고 failedCount로 셉니다. " +
-            "모든 행이 거부되면 아무것도 저장하지 않고 500으로 끝납니다.",
+        description = "공공 API 전체 정류소를 가져와 저장·갱신합니다. 받을 수 없는 행은 건너뛰고 failedCount로 셉니다. " +
+            "모든 행이 거부되면 아무것도 저장하지 않고 500으로 끝납니다. " +
+            "공공 API가 정류소를 모자라게 돌려주면 409 S0031로 끝나며, 그 앞까지 저장한 정류소는 남으므로 다시 실행합니다. " +
+            "다른 일괄 등록이 실행 중이어도 409입니다.",
     )
     @PostMapping("/register/bulk")
-    fun registerBulk(): ApiResponse<StopBulkRegisterResponse> =
-        ApiResponse.success(StopBulkRegisterResponse.of(adminStopPriceFacade.registerBulk()))
+    fun registerBulk(@CurrentMember requester: MemberPrincipal): ApiResponse<StopBulkRegisterResponse> =
+        ApiResponse.success(StopBulkRegisterResponse.of(adminStopPriceFacade.registerBulk(requester.id)))
 }

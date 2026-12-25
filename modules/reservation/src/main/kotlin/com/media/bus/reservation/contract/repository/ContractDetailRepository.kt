@@ -11,9 +11,6 @@ import java.util.*
 @Repository
 class ContractDetailRepository {
 
-    @Transactional(readOnly = true)
-    fun findById(id: UUID): ContractDetailEntity? = ContractDetailEntity.findById(id)
-
     /** 복수 계약 ID 기반 일괄 조회. */
     @Transactional(readOnly = true)
     fun findByContractIds(contractIds: Collection<UUID>): List<ContractDetailEntity> {

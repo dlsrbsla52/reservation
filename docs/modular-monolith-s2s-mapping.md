@@ -12,26 +12,31 @@
 |---|---|---|---|
 | `com.media.bus.reservation.reservation.port.StopLookupPort` | reservation | `ReservationStopLookupAdapter` | `StopResolutionService` |
 | `com.media.bus.reservation.contract.port.MemberLookupPort` | reservation | `ReservationMemberLookupAdapter` | `MemberVerificationService` |
-| `com.media.bus.iam.port.StopAdminPort` | iam | `IamStopAdminAdapter` | `AdminStopPriceFacade` |
-| `com.media.bus.iam.port.ReservationAdminPort` | iam | `IamReservationAdminAdapter` | `AdminReservationFacade`, `AdminBusinessContractFacade` |
+| `com.media.bus.iam.port.StopAdminPort` | iam | `IamStopAdminAdapter` | `AdminStopPriceFacade`, `PartnerBookingApiFacade` |
+| `com.media.bus.iam.port.BookingStopLookupPort` | iam | `IamBookingStopLookupAdapter` | `AdminBookingViewAssembler`, `AdminPartnerBookingFacade`, `AdminBookingConfirmFacade`, `PartnerBookingApiFacade` |
+| `com.media.bus.iam.port.RegionLookupPort` | iam | `IamRegionLookupAdapter` | `AdminRegionFacade`, `SalesZoneService`, `CommissionRateService` |
+| `com.media.bus.iam.port.ContractAdminPort` | iam | `IamContractAdminAdapter` | `AdminBusinessContractFacade` |
+| `com.media.bus.iam.port.ReservationAdminPort` | iam | `IamReservationAdminAdapter` | `AdminReservationFacade` |
+| `com.media.bus.iam.port.ContractPricingAdminPort` | iam | `IamContractPricingAdminAdapter` | `AdminContractPricingFacade` |
 
 ## 대응표 (클라이언트 메서드 26개)
 
 "검증 위치"는 예전에 제공자 컨트롤러에서만 하던 검증이 지금 어디서 실행되는지다. "어댑터 할 일"은 3단계에서 어댑터가 직접 해야 하는 변환이다.
 
-### reservation → stop (3)
+### reservation → stop (2)
+
+예전 메서드 3개(`getStopByPk`, `getStopByStopId`, `getStopsByPks`)를 쓰임에 따라 둘로 합쳤다. 신청과 계약은 `findStopsForSale`, 목록과 상세의 이름 표시는 `findStopNames`를 쓴다.
 
 | 포트 메서드 | 제공자 매핑 | 제공자 진입점 | 검증 위치 | 어댑터 할 일 |
 |---|---|---|---|---|
-| `getStopByPk(Set<UUID>)` | `GET /api/v1/internal/stop?pk=` | `StopService.getBusStop(StopSearchCriteria.of(pk, null, null))` | `StopSearchCriteria.of` (stop 공개 함수) | `BusStopResponse` → reservation `StopInfo` |
-| `getStopByStopId(String)` | `GET /api/v1/internal/stop?stopId=` | `StopService.getBusStop(StopSearchCriteria.of(null, stopId, null))` | 같음 | 같음 |
-| `getStopsByPks(Collection<UUID>)` | `POST /api/v1/internal/stop/bulk` | `StopService.getBusStopsByIds` | **1단계 이관**: 빈 목록·200개 초과 → 400/`00260` | 빈 입력은 지금처럼 호출 없이 빈 리스트(이관한 검증이 빈 목록을 거절하므로 필수) |
+| `findStopNames(Collection<UUID>)` | `POST /api/v1/internal/stop/bulk` | `StopService.getBusStopsByIds` | **1단계 이관**: 빈 목록·200개 초과 → 400/`00260` | `BusStopResponse` → reservation `StopName`. 빈 입력은 호출 없이 빈 리스트(이관한 검증이 빈 목록을 거절하므로 필수) |
+| `findStopsForSale(Collection<UUID>)` | 같음 | `StopService.getBusStopsByIds` + `ManagedStopQueryService.findInfoByIds` | 같음 | reservation `StopInfo`(신청 가능 여부, 단가 포함). 빈 입력은 호출 없이 빈 리스트 |
 
 ### reservation → iam (1)
 
 | 포트 메서드 | 제공자 매핑 | 제공자 진입점 | 검증 위치 | 어댑터 할 일 |
 |---|---|---|---|---|
-| `findMemberById(UUID)` | `POST /api/v1/internal/iam/member/id` | `MemberService.findByMemberId(memberId.toString())` | `@NotBlank`는 UUID 타입이라 불필요 | `MemberResponse` → reservation `MemberInfo`. 회원 없음 4xx는 `BusinessException` 그대로 전파 |
+| `requireMember(UUID)` | `POST /api/v1/internal/iam/member/id` | `MemberService.findByMemberId(memberId.toString())` | `@NotBlank`는 UUID 타입이라 불필요 | 있는지만 확인하고 돌려주는 값은 없다. 회원 없음 4xx는 `BusinessException` 그대로 전파 |
 
 ### iam → stop (12)
 
@@ -40,7 +45,7 @@
 | `getStopByPk(UUID)` | `GET /api/v1/internal/stop?pk=` | `StopService.getBusStop(StopSearchCriteria.of(setOf(pk), null, null))` | `StopSearchCriteria.of` | `BusStopResponse` → iam `StopInfo`. **`unitPrice` 유지 계약 테스트**(기본값 `null`이라 빠뜨려도 컴파일됨) |
 | `getStopByStopId(String)` | `GET /api/v1/internal/stop?stopId=` | 같음(`stopId`) | 같음 | 같음 |
 | `getStopByStopName(String)` | `GET /api/v1/internal/stop?stopName=` | 같음(`stopName`) | 같음 | 같음 |
-| `getStopsByPks(Collection<UUID>)` | `POST /api/v1/internal/stop/bulk` | `StopService.getBusStopsByIds` | **1단계 이관** | 빈 입력은 호출 없이 빈 리스트 |
+| `BookingStopLookupPort.findBookingStops(Collection<UUID>)`(예전 `getStopsByPks`) | `POST /api/v1/internal/stop/bulk` | `StopConfirmQueryService.findBookingStops` | 200개 초과 → 400/`00260` | `BookingStopView` → iam `BookingStopInfo`(표준 ID·좌표·등급·지역 이름, 단가 없음). 빈 입력은 호출 없이 빈 맵 |
 | `getStopPage(page, size, keyword, stopsType)` | `GET /api/v1/internal/stop/page` | `StopService.getBusStopPage` | 기존부터 서비스(`StopType.parseFilter` → 400). 컨트롤러 보정 없음 | `PageResult` 필드 변환 |
 | `getStopPrice(UUID)` | `GET /api/v1/internal/stop/price/{stopId}` | `StopPriceService.getPrice` | 없음 | `null` 그대로 |
 | `createStopPrice(...)` | `POST /api/v1/internal/stop/price` | `StopPriceService.createPrice` | **1단계 이관**: 0 이하 단가 → 400/`00260` | `StopPriceResponse` → `StopPriceInfo` |
@@ -52,13 +57,15 @@
 
 ### iam → reservation (10)
 
+계약 메서드 4개는 `ContractAdminPort`, 예약 메서드 6개는 `ReservationAdminPort`에 있다.
+
 | 포트 메서드 | 제공자 매핑 | 제공자 진입점 | 검증 위치 | 어댑터 할 일 |
 |---|---|---|---|---|
 | `searchContracts(...)` | `GET /api/v1/internal/reservation/contract` | `InternalContractFacade.searchContracts` | **1단계 이관**: 검색어 100자, 시작일 범위 역전, 페이지 보정 | `status` 문자열 → `ContractStatus.fromName`, `null`이면 400/`00260`(예전 `MethodArgumentTypeMismatch`와 같은 코드) |
 | `createContract(request)` | `POST /api/v1/internal/reservation/contract` | `InternalContractFacade.createContract` | **1단계 이관**: DTO 제약 | iam DTO → reservation `CreateContractRequest`. 회원 재검증·정류소 결합은 Facade가 함 |
 | `getContractDetail(UUID)` | `GET /api/v1/internal/reservation/contract/{contractId}` | `InternalContractFacade.getContractDetail` | 없음 | DTO 변환 |
 | `getContractsByMember(...)` | `GET /api/v1/internal/reservation/contract/member/{memberId}` | `InternalContractFacade.getContractsByMemberId` | **1단계 이관**: 페이지 보정 | DTO 변환 |
-| `searchAdminReservations(...)` | `GET /api/v1/internal/reservation/reservations` | `ReservationFacade.searchAdminReservations` | **1단계 이관**: 페이지 보정 | `status` → `ReservationStatus.fromName`(`null`이면 400), `createdFrom/To` ISO 문자열 → `OffsetDateTime`(실패 시 400/`00260`) |
+| `searchAdminReservations(...)` | `GET /api/v1/internal/reservation/reservations` | `ReservationFacade.searchAdminReservations` | **1단계 이관**: 페이지 보정 | `status` → `ReservationStatus.fromName`(`null`이면 400). `createdFrom/To`는 관리자 컨트롤러가 `@DateTimeFormat`으로 `OffsetDateTime`으로 받는다(형식이 틀리면 400) |
 | `getReservationDetailForAdmin(UUID)` | `GET .../reservations/{reservationId}` | `ReservationFacade.getReservationDetailForAdmin` | 없음 | DTO 변환 |
 | `assignReservation(...)` | `PUT .../reservations/{id}/assignee` | `ReservationFacade.assignReservation` | UUID 타입이라 불필요 | 예전 `code != "00000"` 검사는 불필요(실패는 예외로 옴) |
 | `updateReservationStatus(...)` | `PUT .../reservations/{id}/status` | `ReservationFacade.updateReservationStatus` | **1단계 이관**: 상담 기록 1000자 | `status` → `ReservationStatus.fromName`, `null`이면 400/`00260`. 선점 캐시 해제는 Facade가 함 |
@@ -73,9 +80,9 @@
 
 ## 모든 어댑터 공통 (구현: `callProvider`, `parseCode`)
 
-- **과부하**: 제공자의 `BulkheadFullException`은 `BusinessException(result = CommonResult.BULKHEAD_FULL, cause = e, httpStatus = HttpStatus.TOO_MANY_REQUESTS)`로 바꾼다. `httpStatus`를 빼면 400이 된다(V3-01).
-- **4xx**: 제공자의 `BusinessException`과 `StorageException`(404)은 그대로 전파한다. 예전 S2S 경로와 같은 상태·코드·메시지가 나간다. 판단 기준은 예외 타입이 아니라 `ExceptionAdvisor`가 매기는 HTTP 상태다 — `StorageException`은 `BusinessException`이 아니지만 404다(검증 후 수정, 아래 참고).
-- **5xx**: 그 밖의 `BaseException`(`ServiceException` 등)은 `ServiceException(ERROR)`(500/`00100`)로 바꾸고 원인은 `cause`로 남긴다.
+- **과부하**: 제공자의 `BulkheadFullException`은 `BusinessException(CommonResult.BULKHEAD_FULL, e)`(429)로 바꾼다.
+- **4xx**: 제공자의 4xx 예외(`BusinessException`, 인증·권한)는 그대로 전파한다. 예전 S2S 경로와 같은 상태·코드·메시지가 나간다. 판단 기준은 예외 타입이 아니라 `BaseException.httpStatus`다. (전환 때 따로 있던 `StorageException`(404)은 2026-12에 `BusinessException`으로 합쳤다. 아래 검증 결과의 이름은 당시 기록이다)
+- **5xx**: 5xx 예외는 `ServiceException(ERROR)`(500/`00100`)로 바꾸고 원인은 `cause`로 남긴다.
 - **입력 검증 실패 응답**: 진입점 검증은 400/`00260`/기본 메시지로 던진다. 예전 S2S 경로도 제공자 필드 오류 목록(`errors`)을 버리고 같은 응답을 냈으므로 외부 계약이 같다.
 - 어댑터에 `@Transactional`을 붙이지 않는다. Exposed Entity·Table·Repository를 받지 않는다.
 

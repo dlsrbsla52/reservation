@@ -1,17 +1,20 @@
 package com.media.bus.iam.sales.service
 
 import com.media.bus.iam.auth.result.AuthResult
+import com.media.bus.iam.partner.entity.SalesAgencyMemberTable
+import com.media.bus.iam.partner.repository.SalesAgencyMemberRepository
 import com.media.bus.iam.sales.SalesTestDatabase
 import com.media.bus.iam.sales.entity.enums.SalesAgencyStatus
 import com.media.bus.iam.sales.repository.SalesAgencyRepository
 import org.assertj.core.api.Assertions.assertThat
+import org.jetbrains.exposed.v1.jdbc.SchemaUtils
 import org.junit.jupiter.api.Test
 import java.util.*
 
 class SalesAgencyServiceTest {
 
-    private val database = SalesTestDatabase()
-    private val service = SalesAgencyService(SalesAgencyRepository())
+    private val database = SalesTestDatabase().also { it.tx { SchemaUtils.create(SalesAgencyMemberTable) } }
+    private val service = SalesAgencyService(SalesAgencyRepository(), SalesAgencyMemberRepository())
     private val adminId = UUID.randomUUID()
 
     @Test
@@ -31,7 +34,7 @@ class SalesAgencyServiceTest {
 
         val change = database.tx { service.update(first.id, "대행사-C", SalesAgencyStatus.INACTIVE, editor) }
 
-        assertThat(change.before?.name to change.before?.status).isEqualTo("대행사-A" to SalesAgencyStatus.ACTIVE)
+        assertThat(change.before.name to change.before.status).isEqualTo("대행사-A" to SalesAgencyStatus.ACTIVE)
         assertThat(change.after.name to change.after.status).isEqualTo("대행사-C" to SalesAgencyStatus.INACTIVE)
         assertThat(change.after.updatedBy).isEqualTo(editor)
         database.assertRejected(AuthResult.SALES_AGENCY_NAME_DUPLICATED) {

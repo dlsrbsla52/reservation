@@ -1,141 +1,91 @@
 package com.media.bus.stop.service
 
-import com.media.bus.stop.entity.StopPriceEntity
-import com.media.bus.stop.entity.StopPriceHistoryEntity
+import com.media.bus.stop.entity.StopPriceHistoryTable
 import com.media.bus.stop.entity.StopPriceTable
-import com.media.bus.stop.entity.enums.StopPriceChangeType
+import com.media.bus.stop.grade.GradeTestDatabase
+import com.media.bus.stop.grade.GradeTestDatabase.Companion.arsNo
+import com.media.bus.stop.grade.GradeTestDatabase.Companion.standardId
 import com.media.bus.stop.guard.StopPriceCommandGuard
 import com.media.bus.stop.repository.StopPriceRepository
-import io.mockk.*
-import io.mockk.impl.annotations.InjectMockKs
-import io.mockk.impl.annotations.MockK
-import io.mockk.junit5.MockKExtension
+import com.media.bus.stop.repository.StopRepository
 import org.assertj.core.api.Assertions.assertThat
-import org.jetbrains.exposed.v1.core.dao.id.EntityID
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.SchemaUtils
+import org.jetbrains.exposed.v1.jdbc.deleteAll
+import org.jetbrains.exposed.v1.jdbc.update
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.api.TestInstance
 import java.math.BigDecimal
-import java.time.OffsetDateTime
 import java.util.*
 
-/** `StopPriceService` 단위 테스트. */
-@ExtendWith(MockKExtension::class)
+/** 정류장별 단가의 등록·수정·조회가 돌려주는 값을 H2로 확인한다. 저장되는 단가와 이력은 `StopPriceSpecTest`가 확인한다. 금액은 지어낸 값이다 */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@DisplayName("정류장별 단가 응답")
 class StopPriceServiceTest {
 
-    @MockK
-    lateinit var stopPriceRepository: StopPriceRepository
+    private val db = GradeTestDatabase()
+    private val repository = StopPriceRepository()
+    private val service = StopPriceService(repository, StopPriceCommandGuard(StopRepository(), repository))
+    private val creatorId = UUID.randomUUID()
 
-    @MockK
-    lateinit var stopPriceCommandGuard: StopPriceCommandGuard
+    init {
+        db.tx { SchemaUtils.create(StopPriceTable, StopPriceHistoryTable) }
+    }
 
-    @InjectMockKs
-    lateinit var stopPriceService: StopPriceService
-
-    @Test
-    fun `createPrice_Guard_검증_후_엔티티와_이력이_생성된다`() {
-        val stopId = UUID.randomUUID()
-        val registeredById = UUID.randomUUID()
-        val unitPrice = BigDecimal("1200000.00")
-        val entity = mockk<StopPriceEntity> {
-            every { id.value } returns UUID.randomUUID()
-            every { this@mockk.stopId } returns stopId
-            every { this@mockk.unitPrice } returns unitPrice
-            every { this@mockk.registeredById } returns registeredById
-            every { createdAt } returns java.time.OffsetDateTime.now()
-            every { updatedAt } returns java.time.OffsetDateTime.now()
+    @BeforeEach
+    fun clear() {
+        db.tx {
+            StopPriceHistoryTable.deleteAll()
+            StopPriceTable.deleteAll()
         }
-
-        justRun { stopPriceCommandGuard.validateStopExists(stopId) }
-        justRun { stopPriceCommandGuard.validateNotDuplicate(stopId) }
-
-        mockkObject(StopPriceEntity.Companion) {
-            mockkObject(StopPriceHistoryEntity.Companion) {
-                every { StopPriceEntity.create(stopId, unitPrice, registeredById) } returns entity
-                every {
-                    StopPriceHistoryEntity.create(stopId, null, unitPrice, StopPriceChangeType.CREATE, registeredById)
-                } returns mockk()
-
-                val response = stopPriceService.createPrice(stopId, unitPrice, registeredById)
-
-                assertThat(response.stopId).isEqualTo(stopId)
-                assertThat(response.unitPrice).isEqualByComparingTo(unitPrice)
-                verify { stopPriceCommandGuard.validateStopExists(stopId) }
-                verify { stopPriceCommandGuard.validateNotDuplicate(stopId) }
-                verify { StopPriceEntity.create(stopId, unitPrice, registeredById) }
-                verify {
-                    StopPriceHistoryEntity.create(stopId, null, unitPrice, StopPriceChangeType.CREATE, registeredById)
-                }
-            }
-        }
+        db.clear()
     }
 
     @Test
-    fun `updatePrice_이전_단가를_이력에_남기고_엔티티를_갱신한다`() {
-        val stopId = UUID.randomUUID()
-        val changedById = UUID.randomUUID()
-        val previousPrice = BigDecimal("1000000.00")
-        val newPrice = BigDecimal("1500000.00")
-        val entity = mockk<StopPriceEntity>(relaxUnitFun = true) {
-            every { id } returns EntityID(UUID.randomUUID(), StopPriceTable)
-            every { unitPrice } returns previousPrice
-            every { this@mockk.stopId } returns stopId
-            every { registeredById } returns null
-            every { createdAt } returns OffsetDateTime.now()
-            every { updatedAt } returns OffsetDateTime.now()
-        }
+    fun `등록하면 저장한 정류소와 단가와 등록자를 돌려준다`() {
+        val stop = saveStop()
 
-        every { stopPriceCommandGuard.validateExists(stopId) } returns entity
-        justRun { entity.updatePrice(newPrice) }
+        val created = db.tx { service.createPrice(stop, BigDecimal("1200000.00"), creatorId) }
 
-        mockkObject(StopPriceHistoryEntity.Companion) {
-            every {
-                StopPriceHistoryEntity.create(stopId, previousPrice, newPrice, StopPriceChangeType.UPDATE, changedById)
-            } returns mockk()
-
-            stopPriceService.updatePrice(stopId, newPrice, changedById)
-
-            verify { stopPriceCommandGuard.validateExists(stopId) }
-            verify { entity.updatePrice(newPrice) }
-            verify {
-                StopPriceHistoryEntity.create(stopId, previousPrice, newPrice, StopPriceChangeType.UPDATE, changedById)
-            }
-        }
+        assertThat(created.stopId).isEqualTo(stop)
+        assertThat(created.unitPrice).isEqualByComparingTo("1200000")
+        assertThat(created.registeredById).isEqualTo(creatorId)
+        assertThat(db.tx { service.getPrice(stop) }?.id).isEqualTo(created.id)
     }
 
     @Test
-    fun `deletePrice_이전_단가를_이력에_남기고_엔티티를_삭제한다`() {
-        val stopId = UUID.randomUUID()
-        val changedById = UUID.randomUUID()
-        val previousPrice = BigDecimal("1000000.00")
-        val entity = mockk<StopPriceEntity>(relaxUnitFun = true) {
-            every { unitPrice } returns previousPrice
-            every { this@mockk.stopId } returns stopId
-        }
+    fun `수정하면 같은 단가 줄의 새 단가를 돌려주고 등록자는 그대로다`() {
+        val stop = saveStop()
+        val created = db.tx { service.createPrice(stop, BigDecimal("1000000"), creatorId) }
 
-        every { stopPriceCommandGuard.validateExists(stopId) } returns entity
+        val updated = db.tx { service.updatePrice(stop, BigDecimal("1500000"), UUID.randomUUID()) }
 
-        mockkObject(StopPriceHistoryEntity.Companion) {
-            every {
-                StopPriceHistoryEntity.create(stopId, previousPrice, null, StopPriceChangeType.DELETE, changedById)
-            } returns mockk()
-
-            stopPriceService.deletePrice(stopId, changedById)
-
-            verify { stopPriceCommandGuard.validateExists(stopId) }
-            verify {
-                StopPriceHistoryEntity.create(stopId, previousPrice, null, StopPriceChangeType.DELETE, changedById)
-            }
-            verify { entity.delete() }
-        }
+        assertThat(updated.id).isEqualTo(created.id)
+        assertThat(updated.stopId).isEqualTo(stop)
+        assertThat(updated.unitPrice).isEqualByComparingTo("1500000")
+        assertThat(updated.registeredById).isEqualTo(creatorId)
     }
 
     @Test
-    fun `getPrice_등록된_단가가_없으면_null_반환`() {
-        val stopId = UUID.randomUUID()
-        every { stopPriceRepository.findByStopId(stopId) } returns null
-
-        val response = stopPriceService.getPrice(stopId)
-
-        assertThat(response).isNull()
+    fun `등록된 단가가 없으면 조회 결과가 null이다`() {
+        assertThat(db.tx { service.getPrice(saveStop()) }).isNull()
     }
+
+    @Test
+    fun `이미 읽은 단가도 잠금 조회는 DB의 최신 값으로 돌려준다`() {
+        val stop = saveStop()
+        db.tx { service.createPrice(stop, BigDecimal("1000000"), creatorId) }
+
+        val locked = db.tx {
+            repository.findByStopId(stop)
+            StopPriceTable.update({ StopPriceTable.stopId eq stop }) { it[unitPrice] = BigDecimal("1500000") }
+            repository.findByStopIdForUpdate(stop)?.unitPrice
+        }
+
+        assertThat(locked).isEqualByComparingTo("1500000")
+    }
+
+    private fun saveStop(): UUID = db.saveStop(standardId(1), arsNo(1))
 }

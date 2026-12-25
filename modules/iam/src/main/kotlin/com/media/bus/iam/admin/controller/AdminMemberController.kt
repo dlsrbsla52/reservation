@@ -4,15 +4,14 @@ import com.media.bus.common.web.response.ApiResponse
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.contract.entity.member.MemberCategory
 import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.admin.dto.*
 import com.media.bus.iam.admin.facade.AdminMemberFacade
 import com.media.bus.iam.admin.facade.MemberSearchFacade
 import com.media.bus.iam.member.dto.MemberSearchCondition
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
+import com.media.bus.iam.support.MasterOnly
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -26,7 +25,7 @@ import java.util.*
 @Tag(name = "어드민 멤버 관리 API", description = "어드민 사이트 전용 멤버 생성 API. ADMIN_MASTER + MANAGE 권한 필요.")
 @RestController
 @RequestMapping("/api/v1/admin")
-@Authorize(types = [MemberType.ADMIN_MASTER], permissions = [Permission.MANAGE])
+@MasterOnly
 class AdminMemberController(
     private val adminMemberFacade: AdminMemberFacade,
     private val memberSearchFacade: MemberSearchFacade,
@@ -35,7 +34,7 @@ class AdminMemberController(
     /** 어드민 멤버 생성. */
     @Operation(
         summary = "어드민 멤버 생성",
-        description = "어드민 사이트에서 새 어드민 계정을 생성합니다. ADMIN_MASTER + MANAGE 권한 필요.",
+        description = "어드민 사이트에서 새 어드민 계정을 생성합니다. ADMIN_MASTER + MANAGE 권한 필요. 요청한 관리자가 활성 상태가 아니면 403 A0069입니다.",
     )
     @PostMapping("/members")
     @ResponseStatus(HttpStatus.CREATED)
@@ -97,7 +96,11 @@ class AdminMemberController(
         ApiResponse.success(adminMemberFacade.findMemberDetail(requester.id, memberId))
 
     /** 회원 계정을 정지한다. 사유를 필수로 입력받는다. */
-    @Operation(summary = "회원 정지", description = "대상 회원의 계정을 정지합니다. 정지 사유를 필수로 입력해야 합니다.")
+    @Operation(
+        summary = "회원 정지",
+        description = "대상 회원의 계정을 정지합니다. 정지 사유를 필수로 입력해야 합니다. 이미 정지된 회원이면 200이고 남은 세션만 다시 끊습니다. " +
+            "마지막 활성 최고 관리자는 정지할 수 없습니다(409 A0067). 요청한 관리자가 활성 상태가 아니면 403 A0069입니다.",
+    )
     @PutMapping("/members/{memberId}/suspend")
     fun suspendMember(
         @CurrentMember requester: MemberPrincipal,
@@ -110,7 +113,11 @@ class AdminMemberController(
     }
 
     /** 정지된 회원의 계정을 해제한다. 해제 사유를 필수로 입력받는다. */
-    @Operation(summary = "회원 정지 해제", description = "정지된 회원의 계정을 다시 활성화합니다. 해제 사유를 필수로 입력해야 합니다.")
+    @Operation(
+        summary = "회원 정지 해제",
+        description = "정지된 회원의 계정을 다시 활성화합니다. 해제 사유를 필수로 입력해야 합니다. " +
+            "본인의 정지는 해제할 수 없습니다(400 A0068). 요청한 관리자가 활성 상태가 아니면 403 A0069입니다.",
+    )
     @PutMapping("/members/{memberId}/unsuspend")
     fun unsuspendMember(
         @CurrentMember requester: MemberPrincipal,
@@ -123,7 +130,10 @@ class AdminMemberController(
     }
 
     /** 회원을 모든 기기에서 로그아웃시킨다. */
-    @Operation(summary = "회원 강제 로그아웃", description = "대상 회원을 모든 기기에서 바로 로그아웃시킵니다. 계정은 정지되지 않습니다.")
+    @Operation(
+        summary = "회원 강제 로그아웃",
+        description = "대상 회원을 모든 기기에서 바로 로그아웃시킵니다. 계정은 정지되지 않습니다. 요청한 관리자가 활성 상태가 아니면 403 A0069입니다.",
+    )
     @PostMapping("/members/{memberId}/logout")
     fun forceLogout(@CurrentMember requester: MemberPrincipal, @PathVariable memberId: UUID): ApiResponse<Unit?> {
         adminMemberFacade.forceLogout(requester.id, memberId)
@@ -134,7 +144,8 @@ class AdminMemberController(
     /** 회원의 비밀번호를 임시 비밀번호로 초기화한다. */
     @Operation(
         summary = "회원 비밀번호 초기화",
-        description = "모든 세션을 끝내고 다음 로그인 때 비밀번호를 바꾸게 합니다. 정지 상태는 풀리지 않습니다. 본인(A0064)과 탈퇴 회원(A0013)은 거절됩니다.",
+        description = "모든 세션을 끝내고 다음 로그인 때 비밀번호를 바꾸게 합니다. 정지 상태는 풀리지 않습니다. 본인(A0064)과 탈퇴 회원(A0013)은 거절됩니다. " +
+            "요청한 관리자가 활성 상태가 아니면 403 A0069입니다.",
     )
     @PostMapping("/members/{memberId}/temporary-password")
     fun resetPassword(

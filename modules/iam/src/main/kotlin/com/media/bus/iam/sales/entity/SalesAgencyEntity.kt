@@ -5,8 +5,6 @@ import com.media.bus.common.entity.common.UuidV7
 import com.media.bus.iam.sales.entity.enums.SalesAgencyStatus
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.dao.java.UUIDEntityClass
-import java.time.OffsetDateTime
-import java.time.ZoneId
 import java.util.*
 
 /** 대행사(파트너사) Exposed DAO 엔티티 */
@@ -39,6 +37,5 @@ class SalesAgencyEntity(
         this.name = name
         this.status = status
         this.updatedBy = changedBy
-        this.updatedAt = OffsetDateTime.now(ZoneId.of("Asia/Seoul"))
     }
 }

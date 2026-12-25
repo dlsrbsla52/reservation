@@ -1,6 +1,7 @@
 package com.media.bus.iam.duplicate
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.test.PostgresTestDatabase
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.iam.admin.dto.CreateAdminMemberRequest
 import com.media.bus.iam.admin.facade.AdminMemberFacade
@@ -13,10 +14,6 @@ import com.media.bus.iam.sales.zone.dto.CreateSalesZoneRequest
 import com.media.bus.iam.sales.zone.entity.SalesZoneEntity
 import com.media.bus.iam.sales.zone.entity.enums.ZoneType
 import com.media.bus.iam.sales.zone.facade.AdminSalesZoneFacade
-import liquibase.Liquibase
-import liquibase.database.DatabaseFactory
-import liquibase.database.jvm.JdbcConnection
-import liquibase.resource.ClassLoaderResourceAccessor
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.core.DatabaseConfig
 import org.jetbrains.exposed.v1.dao.flushCache
@@ -47,9 +44,7 @@ import java.util.concurrent.TimeoutException
 @DisplayName("동시 중복 등록 PostgreSQL 검증")
 class ConcurrentDuplicatePostgresIT {
 
-    private lateinit var url: String
-    private val user = System.getenv("IAM_IT_DB_USER") ?: "postgres"
-    private val password = System.getenv("IAM_IT_DB_PASSWORD") ?: "it"
+    private lateinit var database: PostgresTestDatabase
     private lateinit var db: Database
     private lateinit var context: AnnotationConfigApplicationContext
     private lateinit var zoneFacade: AdminSalesZoneFacade
@@ -58,19 +53,15 @@ class ConcurrentDuplicatePostgresIT {
 
     @BeforeAll
     fun setUp() {
-        url = System.getenv("IAM_IT_JDBC_URL")
-        DriverManager.getConnection(url, user, password).use { connection ->
-            val database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
-            Liquibase("db/changelog/iam/db.changelog-master.xml", ClassLoaderResourceAccessor(), database).update("")
-        }
+        database = PostgresTestDatabase.create("IAM", "iam_it_duplicate", "db/changelog/iam/db.changelog-master.xml")
         db = Database.connect(
-            url = url,
+            url = database.url,
             driver = "org.postgresql.Driver",
-            user = user,
-            password = password,
+            user = database.user,
+            password = database.password,
             databaseConfig = DatabaseConfig { defaultMaxAttempts = 1 },
         )
-        context = duplicateTestContext(DriverManagerDataSource(url, user, password))
+        context = duplicateTestContext(DriverManagerDataSource(database.url, database.user, database.password))
         zoneFacade = context.getBean(AdminSalesZoneFacade::class.java)
         partnerFacade = context.getBean(PartnerAccountFacade::class.java)
         adminFacade = context.getBean(AdminMemberFacade::class.java)
@@ -79,6 +70,7 @@ class ConcurrentDuplicatePostgresIT {
     @AfterAll
     fun tearDown() {
         if (::context.isInitialized) context.close()
+        if (::database.isInitialized) database.close()
     }
 
     @Test
@@ -170,15 +162,15 @@ class ConcurrentDuplicatePostgresIT {
     @Test
     fun `같은 아이디로 파트너 계정을 동시에 만들면 매번 하나만 저장되고 나머지는 모두 00250(409)이며 회원·역할·회사 연결·감사 로그를 남기지 않는다`() {
         val rounds = List(ROUNDS) {
-            val adminId = UUID.randomUUID()
-            val agencyId = saveAgency(adminId)
+            val adminIds = saveMasters(CONCURRENCY)
+            val agencyId = saveAgency(adminIds.first())
             val key = newKey()
             val requests = List(CONCURRENCY) { partnerRequest(loginId = key, email = "${key}_$it@example.com") }
 
-            val outcomes = race { index -> partnerFacade.create(adminId, agencyId, requests[index]) }
+            val outcomes = race { index -> partnerFacade.create(adminIds[index], agencyId, requests[index]) }
 
             val winner = requests.getOrNull(outcomes.indexOf(null))?.let { it.loginId to it.email }
-            resultOf(outcomes, *partnerRows(key, winner, adminId, agencyId))
+            resultOf(outcomes, *partnerRows(key, winner, adminIds, agencyId))
         }
 
         assertThat(rounds).containsOnly(expectedRace("00250/409", *PARTNER_ROWS_ONE_SAVED))
@@ -187,15 +179,15 @@ class ConcurrentDuplicatePostgresIT {
     @Test
     fun `같은 이메일로 파트너 계정을 동시에 만들면 매번 하나만 저장되고 나머지는 모두 00251(409)이며 회원·역할·회사 연결·감사 로그를 남기지 않는다`() {
         val rounds = List(ROUNDS) {
-            val adminId = UUID.randomUUID()
-            val agencyId = saveAgency(adminId)
+            val adminIds = saveMasters(CONCURRENCY)
+            val agencyId = saveAgency(adminIds.first())
             val key = newKey()
             val requests = List(CONCURRENCY) { partnerRequest(loginId = "${key}_$it", email = "$key@example.com") }
 
-            val outcomes = race { index -> partnerFacade.create(adminId, agencyId, requests[index]) }
+            val outcomes = race { index -> partnerFacade.create(adminIds[index], agencyId, requests[index]) }
 
             val winner = requests.getOrNull(outcomes.indexOf(null))?.let { it.loginId to it.email }
-            resultOf(outcomes, *partnerRows(key, winner, adminId, agencyId))
+            resultOf(outcomes, *partnerRows(key, winner, adminIds, agencyId))
         }
 
         assertThat(rounds).containsOnly(expectedRace("00251/409", *PARTNER_ROWS_ONE_SAVED))
@@ -203,7 +195,8 @@ class ConcurrentDuplicatePostgresIT {
 
     @Test
     fun `같은 아이디나 이메일의 회원이 커밋되기 전에 파트너 계정을 만들면 그 커밋을 기다린 뒤 00250과 00251(409)이고 아무것도 남기지 않는다`() {
-        val adminId = UUID.randomUUID()
+        val adminIds = saveMasters(1)
+        val adminId = adminIds.single()
         val agencyId = saveAgency(adminId)
         val sameLoginId = newKey()
         val sameEmail = newKey()
@@ -216,23 +209,23 @@ class ConcurrentDuplicatePostgresIT {
         }
 
         assertThat(listOf(byLoginId, byEmail)).containsExactly(Pending(true, "00250/409"), Pending(true, "00251/409"))
-        assertThat(mapOf(*partnerRows(sameLoginId, sameLoginId to "$sameLoginId@example.com", adminId, agencyId)))
+        assertThat(mapOf(*partnerRows(sameLoginId, sameLoginId to "$sameLoginId@example.com", adminIds, agencyId)))
             .isEqualTo(mapOf(*PARTNER_ROWS_ONLY_HOLDER))
-        assertThat(mapOf(*partnerRows(sameEmail, sameEmail to "$sameEmail@example.com", adminId, agencyId)))
+        assertThat(mapOf(*partnerRows(sameEmail, sameEmail to "$sameEmail@example.com", adminIds, agencyId)))
             .isEqualTo(mapOf(*PARTNER_ROWS_ONLY_HOLDER))
     }
 
     @Test
     fun `같은 아이디로 관리자 계정을 동시에 등록하면 매번 하나만 저장되고 나머지는 모두 00250(409)이며 회원·역할·감사 로그를 남기지 않는다`() {
         val rounds = List(ROUNDS) {
-            val adminId = UUID.randomUUID()
+            val adminIds = saveMasters(CONCURRENCY)
             val key = newKey()
             val requests = List(CONCURRENCY) { adminRequest(loginId = key, email = "${key}_$it@example.com") }
 
-            val outcomes = race { index -> adminFacade.createAdminMember(adminId, requests[index]) }
+            val outcomes = race { index -> adminFacade.createAdminMember(adminIds[index], requests[index]) }
 
             val winner = requests.getOrNull(outcomes.indexOf(null))?.let { it.loginId to it.email }
-            resultOf(outcomes, *memberRows(key, winner, adminId, AuditAction.ADMIN_CREATE))
+            resultOf(outcomes, *memberRows(key, winner, adminIds, AuditAction.ADMIN_CREATE))
         }
 
         assertThat(rounds).containsOnly(expectedRace("00250/409", *ADMIN_ROWS_ONE_SAVED))
@@ -241,14 +234,14 @@ class ConcurrentDuplicatePostgresIT {
     @Test
     fun `같은 이메일로 관리자 계정을 동시에 등록하면 매번 하나만 저장되고 나머지는 모두 00251(409)이며 회원·역할·감사 로그를 남기지 않는다`() {
         val rounds = List(ROUNDS) {
-            val adminId = UUID.randomUUID()
+            val adminIds = saveMasters(CONCURRENCY)
             val key = newKey()
             val requests = List(CONCURRENCY) { adminRequest(loginId = "${key}_$it", email = "$key@example.com") }
 
-            val outcomes = race { index -> adminFacade.createAdminMember(adminId, requests[index]) }
+            val outcomes = race { index -> adminFacade.createAdminMember(adminIds[index], requests[index]) }
 
             val winner = requests.getOrNull(outcomes.indexOf(null))?.let { it.loginId to it.email }
-            resultOf(outcomes, *memberRows(key, winner, adminId, AuditAction.ADMIN_CREATE))
+            resultOf(outcomes, *memberRows(key, winner, adminIds, AuditAction.ADMIN_CREATE))
         }
 
         assertThat(rounds).containsOnly(expectedRace("00251/409", *ADMIN_ROWS_ONE_SAVED))
@@ -256,7 +249,8 @@ class ConcurrentDuplicatePostgresIT {
 
     @Test
     fun `같은 아이디나 이메일의 회원이 커밋되기 전에 관리자 계정을 등록하면 그 커밋을 기다린 뒤 00250과 00251(409)이고 아무것도 남기지 않는다`() {
-        val adminId = UUID.randomUUID()
+        val adminIds = saveMasters(1)
+        val adminId = adminIds.single()
         val sameLoginId = newKey()
         val sameEmail = newKey()
 
@@ -268,9 +262,9 @@ class ConcurrentDuplicatePostgresIT {
         }
 
         assertThat(listOf(byLoginId, byEmail)).containsExactly(Pending(true, "00250/409"), Pending(true, "00251/409"))
-        assertThat(mapOf(*memberRows(sameLoginId, sameLoginId to "$sameLoginId@example.com", adminId, AuditAction.ADMIN_CREATE)))
+        assertThat(mapOf(*memberRows(sameLoginId, sameLoginId to "$sameLoginId@example.com", adminIds, AuditAction.ADMIN_CREATE)))
             .isEqualTo(mapOf(*ADMIN_ROWS_ONLY_HOLDER))
-        assertThat(mapOf(*memberRows(sameEmail, sameEmail to "$sameEmail@example.com", adminId, AuditAction.ADMIN_CREATE)))
+        assertThat(mapOf(*memberRows(sameEmail, sameEmail to "$sameEmail@example.com", adminIds, AuditAction.ADMIN_CREATE)))
             .isEqualTo(mapOf(*ADMIN_ROWS_ONLY_HOLDER))
     }
 
@@ -377,33 +371,35 @@ class ConcurrentDuplicatePostgresIT {
             }.filterIsInstance<SQLException>().firstOrNull()?.sqlState})"
     }
 
-    /** key로 시작하는 아이디나 이메일의 회원, 그 역할 연결, 관리자의 감사 로그와 저장된 회원을 가리키는 감사 로그의 수 */
+    /** key로 시작하는 아이디나 이메일의 회원, 그 역할 연결, 요청한 관리자들의 감사 로그와 저장된 회원을 가리키는 감사 로그의 수 */
     private fun memberRows(
         key: String,
         winner: Pair<String, String>?,
-        adminId: UUID,
+        adminIds: List<UUID>,
         action: String,
     ): Array<Pair<String, Int>> = arrayOf(
         "회원" to count("SELECT count(*) FROM auth.member m WHERE $OF_KEY", "$key%", "$key%"),
         "요청한 회원" to (winner?.let { count("SELECT count(*) FROM auth.member WHERE login_id = ? AND email = ?", it.first, it.second) } ?: 0),
         "역할 연결" to count("SELECT count(*) FROM auth.member_role r JOIN auth.member m ON m.id = r.member_id WHERE $OF_KEY", "$key%", "$key%"),
-        "감사 로그" to auditCount(adminId),
-        "저장된 회원의 감사 로그" to count(
-            "SELECT count(*) FROM audit.audit_log a JOIN auth.member m ON a.target_id = m.id::text WHERE a.actor_id = ? AND a.action = ? AND $OF_KEY",
-            adminId.toString(),
-            action,
-            "$key%",
-            "$key%",
-        ),
+        "감사 로그" to adminIds.sumOf { auditCount(it) },
+        "저장된 회원의 감사 로그" to adminIds.sumOf {
+            count(
+                "SELECT count(*) FROM audit.audit_log a JOIN auth.member m ON a.target_id = m.id::text WHERE a.actor_id = ? AND a.action = ? AND $OF_KEY",
+                it.toString(),
+                action,
+                "$key%",
+                "$key%",
+            )
+        },
     )
 
     private fun partnerRows(
         key: String,
         winner: Pair<String, String>?,
-        adminId: UUID,
+        adminIds: List<UUID>,
         agencyId: UUID,
     ): Array<Pair<String, Int>> =
-        memberRows(key, winner, adminId, AuditAction.PARTNER_ACCOUNT_CREATE) +
+        memberRows(key, winner, adminIds, AuditAction.PARTNER_ACCOUNT_CREATE) +
             ("회사 연결" to count("SELECT count(*) FROM auth.sales_agency_member WHERE agency_id = ?", agencyId))
 
     private fun auditCount(adminId: UUID): Int = count("SELECT count(*) FROM audit.audit_log WHERE actor_id = ?", adminId.toString())
@@ -421,17 +417,21 @@ class ConcurrentDuplicatePostgresIT {
         )
     } ?: 0
 
-    private fun count(sql: String, vararg params: Any): Int = DriverManager.getConnection(url, user, password).use { connection ->
-        connection.prepareStatement(sql).use { statement ->
-            params.forEachIndexed { index, param -> statement.setObject(index + 1, param) }
-            statement.executeQuery().use { rows ->
-                rows.next()
-                rows.getInt(1)
+    private fun count(sql: String, vararg params: Any): Int =
+        DriverManager.getConnection(database.url, database.user, database.password).use { connection ->
+            connection.prepareStatement(sql).use { statement ->
+                params.forEachIndexed { index, param -> statement.setObject(index + 1, param) }
+                statement.executeQuery().use { rows ->
+                    rows.next()
+                    rows.getInt(1)
+                }
             }
         }
-    }
 
     private fun saveAgency(adminId: UUID): UUID = transaction(db) { SalesAgencyEntity.create("테스트파트너-${UUID.randomUUID()}", adminId).id.value }
+
+    /** 계정 생성은 요청자 행을 잠그므로, 등록끼리 겹치게 하려면 요청마다 다른 관리자를 쓴다 */
+    private fun saveMasters(count: Int): List<UUID> = transaction(db) { List(count) { saveActiveMaster() } }
 
     private fun saveMember(loginId: String, email: String) {
         MemberEntity.createAdmin(loginId, "encoded", email, "01012345678", "테스트직원")

@@ -2,10 +2,7 @@ package com.media.bus.iam.partner.controller
 
 import com.media.bus.common.web.response.ApiResponse
 import com.media.bus.common.web.wrapper.PageResult
-import com.media.bus.contract.entity.member.MemberType
-import com.media.bus.contract.entity.member.Permission
 import com.media.bus.contract.security.MemberPrincipal
-import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.partner.dto.AdminBookingConfirmation
 import com.media.bus.iam.partner.dto.AdminPartnerBooking
@@ -22,8 +19,10 @@ import com.media.bus.iam.partner.dto.RevertPartnerBookingConfirmsRequest
 import com.media.bus.iam.partner.dto.UpdatePartnerBookingConfirmNotesRequest
 import com.media.bus.iam.partner.dto.UpdatePartnerBookingConfirmRequest
 import com.media.bus.iam.partner.dto.UpdatePartnerBookingSettingRequest
+import com.media.bus.iam.partner.facade.AdminBookingConfirmFacade
 import com.media.bus.iam.partner.facade.AdminPartnerBookingFacade
 import com.media.bus.iam.port.dto.booking.PartnerBookingSearch
+import com.media.bus.iam.support.ManagersOnly
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -39,10 +38,11 @@ import java.util.*
         "ADMIN_MASTER/ADMIN_DEVELOPER + MANAGE 권한 필요.",
 )
 @RestController
-@Authorize(types = [MemberType.ADMIN_MASTER, MemberType.ADMIN_DEVELOPER], permissions = [Permission.MANAGE])
+@ManagersOnly
 @RequestMapping("/api/v1/admin/reservation/partner-bookings")
 class AdminPartnerBookingController(
     private val adminPartnerBookingFacade: AdminPartnerBookingFacade,
+    private val adminBookingConfirmFacade: AdminBookingConfirmFacade,
 ) {
 
     @Operation(
@@ -75,7 +75,8 @@ class AdminPartnerBookingController(
 
     @Operation(
         summary = "가부킹 승인",
-        description = "건별로 처리하고 결과는 요청 순서다. 없음(R0017) → 가부킹 신청이 아님(R0006) → 거래 중지(A0063) → 등급 없음(R0015) 순서로 하나만 준다.",
+        description = "건별로 처리하고 결과는 요청 순서다. 없음(R0017) → 가부킹 신청이 아님(R0006) → 거래 중지(A0063) → 등급 없음(R0015) 순서로 하나만 준다. " +
+            "만료 시각이 지난 신청이면 이어서 같은 회사의 다른 요청과 겹침(R0014) → 회사 한도 초과(R0009)를 본다.",
     )
     @PostMapping("/approve")
     fun approve(
@@ -91,7 +92,7 @@ class AdminPartnerBookingController(
     )
     @PostMapping("/confirm/check")
     fun checkConfirm(@RequestBody @Valid request: ConfirmPartnerBookingsRequest): ApiResponse<BookingConfirmResponse> =
-        ApiResponse.success(adminPartnerBookingFacade.checkConfirm(request))
+        ApiResponse.success(adminBookingConfirmFacade.checkConfirm(request))
 
     @Operation(
         summary = "확정",
@@ -102,7 +103,7 @@ class AdminPartnerBookingController(
     fun confirm(
         @CurrentMember principal: MemberPrincipal,
         @RequestBody @Valid request: ConfirmPartnerBookingsRequest,
-    ): ApiResponse<BookingConfirmResponse> = ApiResponse.success(adminPartnerBookingFacade.confirm(principal.id, request))
+    ): ApiResponse<BookingConfirmResponse> = ApiResponse.success(adminBookingConfirmFacade.confirm(principal.id, request))
 
     @Operation(
         summary = "확정 정보 수정",
@@ -112,7 +113,7 @@ class AdminPartnerBookingController(
     fun updateConfirm(
         @CurrentMember principal: MemberPrincipal,
         @RequestBody @Valid request: UpdatePartnerBookingConfirmRequest,
-    ): ApiResponse<BookingConfirmResponse> = ApiResponse.success(adminPartnerBookingFacade.updateConfirm(principal.id, request))
+    ): ApiResponse<BookingConfirmResponse> = ApiResponse.success(adminBookingConfirmFacade.updateConfirm(principal.id, request))
 
     @Operation(summary = "확정 되돌리기", description = "건별로 가부킹 완료로 되돌린다. 정류장은 계속 잡혀 있고 만료는 없다. 사유는 필수다.")
     @PostMapping("/confirm/revert")

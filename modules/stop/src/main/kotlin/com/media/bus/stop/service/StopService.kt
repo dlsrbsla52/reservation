@@ -1,6 +1,8 @@
 package com.media.bus.stop.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.persistence.SQLSTATE_UNIQUE_VIOLATION
+import com.media.bus.common.persistence.flushTranslating
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.common.validation.InputValidator
 import com.media.bus.common.web.wrapper.PageResult
@@ -14,6 +16,7 @@ import com.media.bus.stop.repository.StopPriceRepository
 import com.media.bus.stop.repository.StopRepository
 import com.media.bus.stop.result.StopResult
 import com.media.bus.stop.support.StopIdentity
+import com.media.bus.stop.support.StopPaging
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -36,6 +39,7 @@ class StopService(
         val normalized = request.copy(arsNo = StopIdentity.normalizeArsNo(request.arsNo))
         stopCommandGuard.validateNotDuplicate(normalized.stopId)
         StopEntity.createFromRequest(normalized, registeredById)
+        flushTranslating(SQLSTATE_UNIQUE_VIOLATION) { BusinessException(StopResult.STOP_ALREADY_EXISTS) }
         log.info("[StopService] 정류소 수기 등록: stopId={}, registeredById={}", normalized.stopId, registeredById)
     }
 
@@ -65,11 +69,9 @@ class StopService(
         stopsType: String? = null,
         bookableOnly: Boolean = false,
     ): PageResult<BusStopResponse> {
-        if (page < 0 || size !in 1..100 || (keyword?.length ?: 0) > 200) {
-            throw BusinessException(StopResult.INVALID_PAGE_REQUEST)
-        }
+        StopPaging.requireValid(keyword, page, size)
 
-        val kw = keyword?.trim()?.takeIf { it.isNotEmpty() }
+        val kw = StopPaging.normalizeKeyword(keyword)
         val type = StopType.parseFilter(stopsType)
 
         return PageResult(

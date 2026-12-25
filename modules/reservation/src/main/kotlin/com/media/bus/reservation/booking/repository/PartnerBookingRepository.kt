@@ -1,5 +1,7 @@
 package com.media.bus.reservation.booking.repository
 
+import com.media.bus.common.persistence.containsPattern
+import com.media.bus.common.web.wrapper.PageWindow
 import com.media.bus.reservation.booking.entity.BookingConfirmGroupTable
 import com.media.bus.reservation.booking.entity.ReservationHistoryEntity
 import com.media.bus.reservation.booking.entity.ReservationHistoryTable
@@ -8,6 +10,7 @@ import com.media.bus.reservation.reservation.entity.ReservationEntity
 import com.media.bus.reservation.reservation.entity.ReservationTable
 import com.media.bus.reservation.reservation.entity.enums.BookingChannel
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
+import com.media.bus.reservation.reservation.repository.isActiveHold
 import org.jetbrains.exposed.v1.core.*
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -44,6 +47,19 @@ class PartnerBookingRepository {
     fun findByIdForUpdate(id: UUID): ReservationEntity? =
         ReservationEntity.find { (ReservationTable.id eq id) and isPartner() }.forUpdate().firstOrNull()
 
+    /** 파트너 부킹이 [now]에 만료 시각이 지난 선점이면 그 거래처. 아니거나 회원 예약이면 null이다. 잠그지 않고, 뒤의 잠금 조회와 섞이지 않게 엔티티로 읽지 않는다 */
+    @Transactional(readOnly = true)
+    fun findAgencyOfExpiredHold(id: UUID, now: OffsetDateTime): UUID? =
+        ReservationTable.select(ReservationTable.agencyId)
+            .where {
+                (ReservationTable.id eq id) and
+                    isPartner() and
+                    (ReservationTable.status inList ReservationStatus.HOLDING) and
+                    (ReservationTable.holdExpiresAt less now)
+            }
+            .firstOrNull()
+            ?.get(ReservationTable.agencyId)
+
     @Transactional(readOnly = true)
     fun findByIds(ids: Collection<UUID>): List<ReservationEntity> =
         if (ids.isEmpty()) emptyList() else ReservationEntity.find { (ReservationTable.id inList ids) and isPartner() }.toList()
@@ -55,14 +71,14 @@ class PartnerBookingRepository {
         slotNo: Short,
         now: OffsetDateTime,
     ): List<ReservationEntity> =
-        ReservationEntity.find { (ReservationTable.stopId inList stopIds) and (ReservationTable.slotNo eq slotNo) and isActive(now) }
+        ReservationEntity.find { (ReservationTable.stopId inList stopIds) and (ReservationTable.slotNo eq slotNo) and isActiveHold(now) }
             .toList()
 
     /** 회사가 지금 쓰는 부킹 수. 만료 시각이 지난 것은 세지 않고 만료 없는 것은 센다 */
     @Transactional(readOnly = true)
     fun countActiveByAgency(agencyId: UUID, now: OffsetDateTime): Long =
         ReservationTable.selectAll()
-            .where { isPartner() and (ReservationTable.agencyId eq agencyId) and isActive(now) }
+            .where { isPartner() and (ReservationTable.agencyId eq agencyId) and isActiveHold(now) }
             .count()
 
     /** 현황판. 지금 잡혀 있는 회원 예약과 파트너 부킹을 최신순으로 */
@@ -70,9 +86,8 @@ class PartnerBookingRepository {
     fun findBoard(
         keyword: String?,
         now: OffsetDateTime,
-        page: Int,
-        size: Int,
-    ): List<ReservationEntity> = page(boardPredicate(keyword, now), page, size)
+        window: PageWindow,
+    ): List<ReservationEntity> = page(boardPredicate(keyword, now), window)
 
     @Transactional(readOnly = true)
     fun countBoard(keyword: String?, now: OffsetDateTime): Long =
@@ -80,11 +95,7 @@ class PartnerBookingRepository {
 
     /** 파트너 부킹을 조건으로 걸러 최신순으로 */
     @Transactional(readOnly = true)
-    fun search(
-        filter: Filter,
-        page: Int,
-        size: Int,
-    ): List<ReservationEntity> = page(searchPredicate(filter), page, size)
+    fun search(filter: Filter, window: PageWindow): List<ReservationEntity> = page(searchPredicate(filter), window)
 
     @Transactional(readOnly = true)
     fun count(filter: Filter): Long = ReservationTable.selectAll().where { searchPredicate(filter) }.count()
@@ -122,26 +133,17 @@ class PartnerBookingRepository {
             .associate { it[ReservationHistoryTable.reservationId].value to it[ReservationHistoryTable.reason] }
     }
 
-    private fun page(
-        predicate: Op<Boolean>,
-        page: Int,
-        size: Int,
-    ): List<ReservationEntity> =
+    private fun page(predicate: Op<Boolean>, window: PageWindow): List<ReservationEntity> =
         ReservationEntity.find { predicate }
             .orderBy(ReservationTable.createdAt to SortOrder.DESC, ReservationTable.id to SortOrder.DESC)
-            .limit(size)
-            .offset(start = page.toLong() * size)
+            .limit(window.size)
+            .offset(window.offset)
             .toList()
 
     private fun isPartner(): Op<Boolean> = ReservationTable.channel eq BookingChannel.PARTNER
 
-    /** 진행 중이고 만료 시각이 지나지 않았다. 만료 일시가 없으면 만료되지 않은 것이다 */
-    private fun isActive(now: OffsetDateTime): Op<Boolean> =
-        (ReservationTable.status inList ReservationStatus.HOLDING) and
-            (ReservationTable.holdExpiresAt.isNull() or (ReservationTable.holdExpiresAt greaterEq now))
-
     private fun boardPredicate(keyword: String?, now: OffsetDateTime): Op<Boolean> =
-        listOfNotNull(isActive(now), keywordPredicate(keyword)).reduce { acc, op -> acc and op }
+        listOfNotNull(isActiveHold(now), keywordPredicate(keyword)).reduce { acc, op -> acc and op }
 
     private fun searchPredicate(filter: Filter): Op<Boolean> {
         val conditions = mutableListOf(isPartner())
@@ -170,9 +172,8 @@ class PartnerBookingRepository {
     /** 정류장 이름의 일부나 정류장 번호로 찾는다 */
     private fun keywordPredicate(keyword: String?): Op<Boolean>? {
         val word = keyword?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val pattern = LikePattern("%", '\\') + LikePattern.ofLiteral(word) + LikePattern("%", '\\')
 
-        return (ReservationTable.stopName like pattern) or (ReservationTable.arsNo eq word)
+        return (ReservationTable.stopName like containsPattern(word)) or (ReservationTable.arsNo eq word)
     }
 
     private companion object {

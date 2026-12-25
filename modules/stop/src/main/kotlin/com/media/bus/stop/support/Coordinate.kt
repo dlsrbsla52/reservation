@@ -10,6 +10,9 @@ object Coordinate {
 
     const val SCALE: Int = 7
 
+    private const val MAX_INPUT_LENGTH = 100
+    private const val MAX_INPUT_SCALE = 50
+
     private val LONGITUDE_MIN = BigDecimal("-180")
     private val LONGITUDE_MAX = BigDecimal("180")
     private val LATITUDE_MIN = BigDecimal("-90")
@@ -49,7 +52,9 @@ object Coordinate {
         max: BigDecimal,
     ): BigDecimal? {
         val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (trimmed.length > MAX_INPUT_LENGTH) return null
         val parsed = trimmed.toBigDecimalOrNull() ?: return null
+        if (parsed.scale() > MAX_INPUT_SCALE) return null
         if (parsed < min || parsed > max) return null
 
         return normalize(parsed)

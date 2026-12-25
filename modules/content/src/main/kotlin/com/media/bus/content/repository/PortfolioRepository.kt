@@ -1,5 +1,6 @@
 package com.media.bus.content.repository
 
+import com.media.bus.common.persistence.containsPattern
 import com.media.bus.content.entity.PortfolioEntity
 import com.media.bus.content.entity.PortfolioTable
 import com.media.bus.content.entity.enums.PortfolioCategory
@@ -60,8 +61,13 @@ class PortfolioRepository {
         return PortfolioTable.select(max).firstOrNull()?.get(max) ?: 0
     }
 
-    @Transactional(readOnly = true)
-    fun findAll(): List<PortfolioEntity> = PortfolioEntity.all().toList()
+    /** 행을 잠그고 읽는다. 겹친 수정·삭제를 한 건씩 처리한다. */
+    @Transactional
+    fun lockById(id: UUID): PortfolioEntity? = PortfolioEntity.find { PortfolioTable.id eq id }.forUpdate().firstOrNull()
+
+    /** 모든 행을 ID 순으로 잠그고 읽는다. 겹친 순서 변경을 한 건씩 처리한다. */
+    @Transactional
+    fun lockAll(): List<PortfolioEntity> = PortfolioEntity.all().orderBy(PortfolioTable.id to SortOrder.ASC).forUpdate().toList()
 
     private fun predicate(
         category: PortfolioCategory?,
@@ -70,7 +76,7 @@ class PortfolioRepository {
     ): Op<Boolean> {
         val conditions = mutableListOf<Op<Boolean>>()
         category?.let { conditions += PortfolioTable.category eq it }
-        keyword?.let { conditions += PortfolioTable.title like "%${ContentQueries.escapeLike(it)}%" }
+        keyword?.let { conditions += PortfolioTable.title like containsPattern(it) }
         if (visibleOnly) conditions += PortfolioTable.visible eq true
 
         return conditions.reduceOrNull { acc, op -> acc and op } ?: Op.TRUE

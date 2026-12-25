@@ -7,25 +7,23 @@ import com.media.bus.common.result.type.CommonResult
 import com.media.bus.contract.entity.member.MemberType
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
+import com.media.bus.iam.audit.AuditAction
+import com.media.bus.iam.audit.AuditTargetType
+import com.media.bus.iam.audit.entity.enumerated.AuditActorType
 import com.media.bus.iam.auth.dto.*
 import com.media.bus.iam.auth.guard.AuthRateLimiter
 import com.media.bus.iam.auth.guard.PasswordResetValidator
 import com.media.bus.iam.auth.result.AuthResult
-import com.media.bus.iam.member.entity.MemberEntity
-import com.media.bus.iam.member.entity.enumerated.MemberStatus
-import com.media.bus.iam.member.repository.MemberRepository
 import io.mockk.*
 import io.mockk.impl.annotations.InjectMockKs
 import io.mockk.impl.annotations.MockK
 import io.mockk.junit5.MockKExtension
 import org.assertj.core.api.Assertions.*
-import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
-import org.springframework.data.redis.core.StringRedisTemplate
-import org.springframework.data.redis.core.ValueOperations
+import org.springframework.data.redis.RedisConnectionFailureException
 import java.util.*
 import java.util.function.Consumer
 
@@ -35,40 +33,24 @@ class AuthServiceTest {
 
     @MockK(relaxUnitFun = true) private lateinit var loginSessionService: com.media.bus.iam.auth.session.LoginSessionService
 
-    @MockK private lateinit var memberRepository: MemberRepository
-
     @MockK private lateinit var authMemberStore: AuthMemberStore
+
+    @MockK(relaxUnitFun = true) private lateinit var authTokenStore: AuthTokenStore
+
+    @MockK(relaxUnitFun = true) private lateinit var memberVerificationStore: MemberVerificationStore
 
     @MockK private lateinit var passwordVerifier: PasswordVerifier
 
     @MockK(relaxUnitFun = true) private lateinit var authRateLimiter: AuthRateLimiter
 
-    @MockK private lateinit var redisTemplate: StringRedisTemplate
-
     @MockK private lateinit var passwordResetValidator: PasswordResetValidator
 
     @MockK(relaxUnitFun = true) private lateinit var auditLogService: com.media.bus.iam.audit.service.AuditLogService
 
-    @MockK private lateinit var valueOps: ValueOperations<String, String>
-
     @InjectMockKs private lateinit var authService: AuthService
 
     private val testMemberId = UUID.randomUUID()
-    private val testMemberIdStr = testMemberId.toString()
-
-    private fun mockMember(status: MemberStatus = MemberStatus.ACTIVE, password: String = "encodedPassword"): MemberEntity {
-        val member = mockk<MemberEntity>(relaxUnitFun = true)
-        val entityId = mockk<EntityID<UUID>>()
-        every { entityId.value } returns testMemberId
-        every { member.id } returns entityId
-        every { member.loginId } returns "testuser"
-        every { member.email } returns "test@example.com"
-        every { member.password } returns password
-        every { member.status } returns status
-        every { member.emailVerified } returns true
-
-        return member
-    }
+    private val ticket = PasswordResetTicket(testMemberId, UUID.randomUUID())
 
     private fun givenCredential(matches: Boolean): MemberCredential {
         val credential = MemberCredential(testMemberId, "encodedPassword")
@@ -96,28 +78,28 @@ class AuthServiceTest {
             listOf<() -> Unit>(
                 { authService.login(login, LoginSite.USER, CLIENT_IP) },
                 { authService.reactivate(login, LoginSite.USER, CLIENT_IP) },
-                { authService.verifyMember(testMemberIdStr, VerifyMemberRequest("Password123!")) },
-                { authService.changePassword(testMemberIdStr, PasswordChangeRequest("Password123!", "NewPass123!")) },
+                { authService.verifyMember(testMemberId, VerifyMemberRequest("Password123!")) },
+                { authService.changePassword(testMemberId, PasswordChangeRequest("Password123!", "NewPass123!")) },
                 { authService.register(mockk(), CLIENT_IP) },
                 { authService.confirmPasswordReset(PasswordResetConfirmRequest("token", "NewPass123!"), CLIENT_IP) },
             ).forEach { assertThatThrownBy { it() }.isSameAs(limited) }
 
-            verify { listOf(passwordVerifier, authMemberStore, auditLogService) wasNot Called }
+            verify { listOf(passwordVerifier, authMemberStore, authTokenStore, auditLogService) wasNot Called }
         }
 
         @Test
         fun `성공했을 때만 횟수를 지운다`() {
             givenCredential(matches = false)
             runCatching { authService.login(LoginRequest("testuser", "Password123!"), LoginSite.USER, CLIENT_IP) }
-            runCatching { authService.verifyMember(testMemberIdStr, VerifyMemberRequest("Password123!")) }
+            runCatching { authService.verifyMember(testMemberId, VerifyMemberRequest("Password123!")) }
             verify(exactly = 0) { authRateLimiter.clearLogin(any()) }
             verify(exactly = 0) { authRateLimiter.clearPassword(any()) }
 
             givenCredential(matches = true)
-            every { authMemberStore.createPrincipal(any(), any()) } returns mockk()
-            every { redisTemplate.opsForValue() } returns mockk(relaxUnitFun = true)
+            every { authMemberStore.createPrincipal(any(), any()) } returns
+                MemberPrincipal(testMemberId, MemberType.MEMBER, true, emptySet(), LoginSite.USER)
             authService.login(LoginRequest("testuser", "Password123!"), LoginSite.USER, CLIENT_IP)
-            authService.verifyMember(testMemberIdStr, VerifyMemberRequest("Password123!"))
+            authService.verifyMember(testMemberId, VerifyMemberRequest("Password123!"))
             verify(exactly = 1) { authRateLimiter.clearLogin("testuser") }
             verify(exactly = 1) { authRateLimiter.clearPassword(testMemberId) }
         }
@@ -186,6 +168,26 @@ class AuthServiceTest {
                 .isInstanceOf(NoAuthenticationException::class.java)
             verify(exactly = 0) { authMemberStore.reactivate(any(), any()) }
         }
+
+        @Test
+        fun `재활성화한 뒤 로그인 횟수를 지우지 못해도 감사 기록을 남기고 성공한다`() {
+            val credential = givenCredential(matches = true)
+            val principal = MemberPrincipal(testMemberId, MemberType.MEMBER, true, emptySet(), LoginSite.USER)
+            every { authMemberStore.reactivate(credential, LoginSite.USER) } returns principal
+            every { authRateLimiter.clearLogin("testuser") } throws RedisConnectionFailureException("down")
+
+            assertThat(authService.reactivate(request, LoginSite.USER, CLIENT_IP)).isEqualTo(principal)
+            verify(exactly = 1) {
+                auditLogService.success(
+                    actorId = testMemberId,
+                    actorType = AuditActorType.MEMBER,
+                    action = AuditAction.MEMBER_REACTIVATE,
+                    targetType = AuditTargetType.MEMBER,
+                    targetId = testMemberId.toString(),
+                    detail = null,
+                )
+            }
+        }
     }
 
     @Nested
@@ -194,22 +196,42 @@ class AuthServiceTest {
 
         @Test
         fun `정상 인증`() {
-            val member = mockMember()
-            every { redisTemplate.opsForValue() } returns valueOps
-            every { valueOps.getAndDelete("email-verify:valid-token") } returns testMemberIdStr
-            every { memberRepository.findById(testMemberId) } returns member
+            every { authTokenStore.findEmailMemberId("valid-token") } returns testMemberId
+            every { authMemberStore.verifyEmail(testMemberId) } just Runs
 
             assertThatNoException().isThrownBy { authService.verifyEmail("valid-token") }
-            verify { member.verifyEmail() }
+            verifyOrder {
+                authMemberStore.verifyEmail(testMemberId)
+                authTokenStore.deleteEmailToken("valid-token")
+            }
+        }
+
+        @Test
+        fun `저장하지 못하면 토큰을 지우지 않는다`() {
+            val failure = NoAuthenticationException(CommonResult.USER_NOT_FOUND_FAIL)
+            every { authTokenStore.findEmailMemberId("valid-token") } returns testMemberId
+            every { authMemberStore.verifyEmail(testMemberId) } throws failure
+
+            assertThatThrownBy { authService.verifyEmail("valid-token") }.isSameAs(failure)
+            verify(exactly = 0) { authTokenStore.deleteEmailToken(any()) }
+        }
+
+        @Test
+        fun `저장한 뒤 토큰을 지우지 못해도 성공으로 끝난다`() {
+            every { authTokenStore.findEmailMemberId("valid-token") } returns testMemberId
+            every { authMemberStore.verifyEmail(testMemberId) } just Runs
+            every { authTokenStore.deleteEmailToken("valid-token") } throws RedisConnectionFailureException("down")
+
+            assertThatNoException().isThrownBy { authService.verifyEmail("valid-token") }
         }
 
         @Test
         fun `유효하지 않은 토큰`() {
-            every { redisTemplate.opsForValue() } returns valueOps
-            every { valueOps.getAndDelete("email-verify:invalid-token") } returns null
+            every { authTokenStore.findEmailMemberId("invalid-token") } returns null
 
             assertThatThrownBy { authService.verifyEmail("invalid-token") }
                 .isInstanceOf(NoAuthenticationException::class.java)
+            verify(exactly = 0) { authMemberStore.verifyEmail(any()) }
         }
     }
 
@@ -220,13 +242,11 @@ class AuthServiceTest {
         @Test
         fun `verifyMember 정상`() {
             givenCredential(matches = true)
-            every { redisTemplate.opsForValue() } returns valueOps
-            every { valueOps.set(any(), any(), any<java.time.Duration>()) } just Runs
 
             assertThatNoException().isThrownBy {
-                authService.verifyMember(testMemberIdStr, VerifyMemberRequest("Password123!"))
+                authService.verifyMember(testMemberId, VerifyMemberRequest("Password123!"))
             }
-            verify { valueOps.set("member-verify:$testMemberIdStr", "verified", any<java.time.Duration>()) }
+            verify { memberVerificationStore.mark(testMemberId) }
         }
 
         @Test
@@ -234,39 +254,9 @@ class AuthServiceTest {
             givenCredential(matches = false)
 
             assertThatThrownBy {
-                authService.verifyMember(testMemberIdStr, VerifyMemberRequest("Password123!"))
+                authService.verifyMember(testMemberId, VerifyMemberRequest("Password123!"))
             }.isInstanceOf(NoAuthenticationException::class.java)
-        }
-
-        @Test
-        fun `checkVerified 성공`() {
-            every { redisTemplate.opsForValue() } returns valueOps
-            every { valueOps.get("member-verify:$testMemberIdStr") } returns "verified"
-
-            assertThatNoException().isThrownBy { authService.checkVerified(testMemberIdStr) }
-        }
-
-        @Test
-        fun `checkVerified 미인증`() {
-            every { redisTemplate.opsForValue() } returns valueOps
-            every { valueOps.get("member-verify:$testMemberIdStr") } returns null
-
-            assertThatThrownBy { authService.checkVerified(testMemberIdStr) }
-                .isInstanceOf(NoAuthenticationException::class.java)
-                .satisfies(
-                    Consumer { ex ->
-                        assertThat((ex as NoAuthenticationException).result).isEqualTo(AuthResult.VERIFY_REQUIRED)
-                    },
-                )
-        }
-
-        @Test
-        fun `clearVerification은 Redis 인증 키를 삭제한다`() {
-            every { redisTemplate.delete("member-verify:$testMemberIdStr") } returns true
-
-            authService.clearVerification(testMemberIdStr)
-
-            verify { redisTemplate.delete("member-verify:$testMemberIdStr") }
+            verify(exactly = 0) { memberVerificationStore.mark(any()) }
         }
     }
 
@@ -278,19 +268,15 @@ class AuthServiceTest {
 
         private fun requestPasswordReset() {
             every { passwordResetValidator.validate(request) } just Runs
-            every { redisTemplate.opsForValue() } returns valueOps
-            every { valueOps.set(any(), any(), any<java.time.Duration>()) } just Runs
 
             authService.requestPasswordReset(request, CLIENT_IP)
         }
 
-        private fun verifyTokenSaved(times: Int) = verify(exactly = times) {
-            valueOps.set(match { it.startsWith("password-reset:") }, eq(testMemberIdStr), any<java.time.Duration>())
-        }
+        private fun verifyTokenSaved(times: Int) = verify(exactly = times) { authTokenStore.issueResetToken(ticket) }
 
         @Test
         fun `requestPasswordReset 정상`() {
-            every { authMemberStore.findResettableMemberId(request) } returns testMemberId
+            every { authMemberStore.findResettable(request) } returns ticket
             every { authRateLimiter.allowPasswordResetMail(testMemberId) } returns true
 
             requestPasswordReset()
@@ -300,7 +286,7 @@ class AuthServiceTest {
 
         @Test
         fun `requestPasswordReset 회원 없음`() {
-            every { authMemberStore.findResettableMemberId(request) } returns null
+            every { authMemberStore.findResettable(request) } returns null
 
             requestPasswordReset()
 
@@ -309,7 +295,7 @@ class AuthServiceTest {
 
         @Test
         fun `같은 회원에게 너무 자주 요청하면 오류 없이 토큰만 만들지 않는다`() {
-            every { authMemberStore.findResettableMemberId(request) } returns testMemberId
+            every { authMemberStore.findResettable(request) } returns ticket
             every { authRateLimiter.allowPasswordResetMail(testMemberId) } returns false
 
             requestPasswordReset()
@@ -319,16 +305,14 @@ class AuthServiceTest {
 
         @Test
         fun `verifyPasswordResetToken 정상`() {
-            every { redisTemplate.opsForValue() } returns valueOps
-            every { valueOps.get("password-reset:valid-token") } returns testMemberIdStr
+            every { authTokenStore.findResetTicket("valid-token") } returns ticket
 
             assertThatNoException().isThrownBy { authService.verifyPasswordResetToken("valid-token", CLIENT_IP) }
         }
 
         @Test
         fun `verifyPasswordResetToken 만료`() {
-            every { redisTemplate.opsForValue() } returns valueOps
-            every { valueOps.get("password-reset:expired-token") } returns null
+            every { authTokenStore.findResetTicket("expired-token") } returns null
 
             assertThatThrownBy { authService.verifyPasswordResetToken("expired-token", CLIENT_IP) }
                 .isInstanceOf(BusinessException::class.java)
@@ -342,25 +326,53 @@ class AuthServiceTest {
         @Test
         fun `confirmPasswordReset 정상`() {
             val request = PasswordResetConfirmRequest(token = "reset-token", newPassword = "NewPass123!")
-            every { redisTemplate.opsForValue() } returns valueOps
-            every { valueOps.getAndDelete("password-reset:reset-token") } returns testMemberIdStr
+            every { authTokenStore.findResetTicket("reset-token") } returns ticket
             every { passwordVerifier.encode("NewPass123!") } returns "newEncodedPassword"
-            every { authMemberStore.resetPassword(testMemberId, "newEncodedPassword") } just Runs
+            every { authMemberStore.resetPassword(ticket, "newEncodedPassword") } just Runs
 
             assertThatNoException().isThrownBy { authService.confirmPasswordReset(request, CLIENT_IP) }
 
             verifyOrder {
-                valueOps.getAndDelete("password-reset:reset-token")
-                authMemberStore.resetPassword(testMemberId, "newEncodedPassword")
-                loginSessionService.endAll(testMemberId)
+                passwordVerifier.encode("NewPass123!")
+                authMemberStore.resetPassword(ticket, "newEncodedPassword")
+                authTokenStore.deleteResetToken("reset-token")
+                auditLogService.success(testMemberId, any(), AuditAction.PASSWORD_RESET_CONFIRM, any(), any(), any())
+                loginSessionService.endAllAfterCommit(testMemberId, any())
             }
+        }
+
+        @Test
+        fun `비밀번호를 계산하는 사이에 다른 요청이 토큰을 써서 저장이 거절되면 감사 기록도 세션 끊기도 하지 않는다`() {
+            every { authTokenStore.findResetTicket("reset-token") } returns ticket
+            every { passwordVerifier.encode("NewPass123!") } returns "newEncodedPassword"
+            every { authMemberStore.resetPassword(ticket, "newEncodedPassword") } throws
+                BusinessException(AuthResult.PASSWORD_RESET_TOKEN_INVALID)
+
+            assertThatThrownBy { authService.confirmPasswordReset(PasswordResetConfirmRequest("reset-token", "NewPass123!"), CLIENT_IP) }
+                .extracting("result").isEqualTo(AuthResult.PASSWORD_RESET_TOKEN_INVALID)
+            verify(exactly = 0) { authTokenStore.deleteResetToken(any()) }
+            verify { listOf(auditLogService, loginSessionService) wasNot Called }
+        }
+
+        @Test
+        fun `저장한 뒤 토큰을 지우지 못해도 감사 기록을 남기고 세션을 끊는다`() {
+            every { authTokenStore.findResetTicket("reset-token") } returns ticket
+            every { authTokenStore.deleteResetToken("reset-token") } throws RedisConnectionFailureException("down")
+            every { passwordVerifier.encode("NewPass123!") } returns "newEncodedPassword"
+            every { authMemberStore.resetPassword(ticket, "newEncodedPassword") } just Runs
+
+            authService.confirmPasswordReset(PasswordResetConfirmRequest("reset-token", "NewPass123!"), CLIENT_IP)
+
+            verify(exactly = 1) {
+                auditLogService.success(testMemberId, any(), AuditAction.PASSWORD_RESET_CONFIRM, any(), any(), any())
+            }
+            verify(exactly = 1) { loginSessionService.endAllAfterCommit(testMemberId, any()) }
         }
 
         @Test
         fun `confirmPasswordReset 유효하지 않은 토큰`() {
             val request = PasswordResetConfirmRequest(token = "bad-token", newPassword = "NewPass123!")
-            every { redisTemplate.opsForValue() } returns valueOps
-            every { valueOps.getAndDelete("password-reset:bad-token") } returns null
+            every { authTokenStore.findResetTicket("bad-token") } returns null
 
             assertThatThrownBy { authService.confirmPasswordReset(request, CLIENT_IP) }
                 .isInstanceOf(BusinessException::class.java)
@@ -380,7 +392,7 @@ class AuthServiceTest {
         private val request = PasswordChangeRequest(currentPassword = "Password123!", newPassword = "NewPass123!")
 
         private fun assertRejected(request: PasswordChangeRequest, result: AuthResult) {
-            assertThatThrownBy { authService.changePassword(testMemberIdStr, request) }
+            assertThatThrownBy { authService.changePassword(testMemberId, request) }
                 .extracting("result").isEqualTo(result)
             verify(exactly = 0) { authMemberStore.changePassword(any(), any()) }
         }
@@ -391,12 +403,24 @@ class AuthServiceTest {
             every { passwordVerifier.encode("NewPass123!") } returns "encodedNew"
             every { authMemberStore.changePassword(credential, "encodedNew") } just Runs
 
-            authService.changePassword(testMemberIdStr, request)
+            authService.changePassword(testMemberId, request)
 
             verifyOrder {
                 authMemberStore.changePassword(credential, "encodedNew")
-                loginSessionService.endAll(testMemberId)
+                auditLogService.success(testMemberId, any(), AuditAction.PASSWORD_CHANGE, any(), any(), any())
+                loginSessionService.endAllAfterCommit(testMemberId, any())
+                authRateLimiter.clearPassword(testMemberId)
             }
+        }
+
+        @Test
+        fun `횟수를 지우다 저장소 장애가 나도 비밀번호 변경은 성공으로 끝난다`() {
+            val credential = givenCredential(matches = true)
+            every { passwordVerifier.encode("NewPass123!") } returns "encodedNew"
+            every { authMemberStore.changePassword(credential, "encodedNew") } just Runs
+            every { authRateLimiter.clearPassword(testMemberId) } throws RedisConnectionFailureException("테스트 장애")
+
+            assertThatNoException().isThrownBy { authService.changePassword(testMemberId, request) }
         }
 
         @Test

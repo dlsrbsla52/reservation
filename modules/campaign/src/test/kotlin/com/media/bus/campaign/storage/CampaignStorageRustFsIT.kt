@@ -1,5 +1,6 @@
 package com.media.bus.campaign.storage
 
+import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.common.storage.ObjectStorageClientFactory
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterAll
@@ -7,6 +8,7 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest
@@ -54,17 +56,52 @@ class CampaignStorageRustFsIT {
         admin.close()
     }
 
-    private fun upload(key: String) {
+    private fun upload(key: String): PresignedUrl {
         val upload = storage.presignUpload(key, "image/png", body.size.toLong())
-        val request = HttpRequest.newBuilder(URI.create(upload.url))
-            .header("Content-Type", "image/png")
-            .PUT(HttpRequest.BodyPublishers.ofByteArray(body))
-            .build()
-        assertThat(http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200)
+        assertThat(put(upload, body)).isEqualTo(200)
+
+        return upload
+    }
+
+    /** 발급받은 헤더를 모두 붙여 PUT을 보내고 상태 코드를 돌려준다 */
+    private fun put(upload: PresignedUrl, content: ByteArray): Int {
+        val request = HttpRequest.newBuilder(URI.create(upload.url)).PUT(HttpRequest.BodyPublishers.ofByteArray(content))
+        upload.headers.forEach { (name, value) -> request.header(name, value) }
+
+        return http.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode()
     }
 
     private fun get(url: String): HttpResponse<ByteArray> =
         http.send(HttpRequest.newBuilder(URI.create(url)).GET().build(), HttpResponse.BodyHandlers.ofByteArray())
+
+    @Test
+    fun `같은 업로드 URL로 다시 올리면 412이고 처음 내용이 그대로다`() {
+        val key = "creative/${UUID.randomUUID()}.png"
+        val upload = upload(key)
+        val other = body.reversedArray()
+
+        assertThat(other).isNotEqualTo(body)
+        assertThat(put(upload, other)).isEqualTo(412)
+        assertThat(get(storage.presignDownload(key, null).url).body()).isEqualTo(body)
+    }
+
+    @Test
+    fun `덮어쓰기 방지 헤더를 빼고 다시 올리면 403이고 처음 내용이 그대로다`() {
+        val key = "creative/${UUID.randomUUID()}.png"
+        val upload = upload(key)
+
+        assertThat(put(upload.copy(headers = upload.headers - "If-None-Match"), body.reversedArray())).isEqualTo(403)
+        assertThat(get(storage.presignDownload(key, null).url).body()).isEqualTo(body)
+    }
+
+    @Test
+    fun `없는 버킷의 범위 읽기는 객체 없음이 아니라 저장소 오류다`() {
+        val missingBucket = CampaignStorage(properties.copy(bucket = "campaign-it-missing-${UUID.randomUUID()}"))
+
+        val thrown = assertThrows<ServiceException> { missingBucket.readRange("creative/a.png", 0, 16) }
+
+        assertThat(thrown.result.code).isEqualTo("G0011")
+    }
 
     @Test
     fun `비공개 객체는 익명 GET이 403이고 presigned GET으로만 읽힌다`() {

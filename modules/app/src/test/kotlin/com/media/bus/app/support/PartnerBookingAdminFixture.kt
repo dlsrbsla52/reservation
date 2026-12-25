@@ -14,6 +14,7 @@ import com.media.bus.reservation.booking.dto.ConfirmBookingsCommand
 import com.media.bus.reservation.booking.dto.ConfirmItemCommand
 import com.media.bus.reservation.booking.dto.ConfirmNotes
 import com.media.bus.reservation.booking.dto.ConfirmResult
+import com.media.bus.reservation.booking.dto.ConfirmTerms
 import com.media.bus.reservation.booking.dto.CreatePartnerBookingCommand
 import com.media.bus.reservation.booking.entity.BookingConfirmGroupTable
 import com.media.bus.reservation.booking.entity.BookingConfirmItemTable
@@ -26,7 +27,6 @@ import com.media.bus.reservation.booking.service.PartnerBookingFacade
 import com.media.bus.reservation.contract.entity.ContractTable
 import com.media.bus.reservation.contract.entity.enums.ContractStatus
 import com.media.bus.reservation.contract.pricing.PaymentPlan
-import com.media.bus.reservation.contracttarget.entity.ContractTargetEntity
 import com.media.bus.reservation.contracttarget.entity.ContractTargetTable
 import com.media.bus.reservation.contracttarget.entity.enums.ContractTargetStatus
 import com.media.bus.reservation.reservation.entity.ReservationEntity
@@ -53,9 +53,7 @@ import org.springframework.context.ApplicationContext
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.math.BigDecimal
-import java.net.URLEncoder
 import java.net.http.HttpResponse
-import java.nio.charset.StandardCharsets
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -63,7 +61,7 @@ import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
-val KST: ZoneId = ZoneId.of("Asia/Seoul")
+val KST: ZoneId = KOREA
 
 /** 부킹 관리 테스트가 만든 관리 대상 정류장. grade는 만들 때 넣은 등급이다 */
 data class AdminBookingStop(
@@ -214,22 +212,23 @@ class PartnerBookingAdminFixture(
     private val nextStop = AtomicInteger()
     private val stopsByBooking = ConcurrentHashMap<UUID, AdminBookingStop>()
 
-    /** 테이블을 만들고 등급표와 판매 구역과 부킹 설정을 비운다. 적용 중인 등급표, 지역 배정, 설정은 DB에 하나씩만 있어야 해서 테스트마다 비운다 */
+    /** 테이블을 만들고 등급표와 등급별 단가와 판매 구역과 부킹 설정을 비운다. 적용 중인 등급표, 지역 배정, 설정은 DB에 하나씩만 있어야 해서 테스트마다 비운다 */
     fun prepare() {
         api.prepareTables()
         api.inTransaction {
             seedTestRegions()
             clearGradeTables()
+            deleteGradePrices()
             SalesZoneDistrictTable.deleteAll()
             SalesZoneTable.deleteAll()
             PartnerBookingSettingTable.deleteAll()
         }
     }
 
-    fun today(): LocalDate = LocalDate.now(KST)
+    fun today(): LocalDate = koreaToday()
 
     /** 그날 0시(한국 시각) */
-    fun startOf(date: LocalDate): OffsetDateTime = date.atStartOfDay(KST).toOffsetDateTime()
+    fun startOf(date: LocalDate): OffsetDateTime = date.startInKorea()
 
     /** 따로 정하지 않은 확정의 시작일. 신청의 기본 희망 시작일과 같다 */
     fun periodStart(): LocalDate = today().plusDays(30)
@@ -243,15 +242,7 @@ class PartnerBookingAdminFixture(
     }
 
     /** 계정 만들기 API로 회사에 연결된 파트너 계정을 만든다. 이름은 10자 이하다 */
-    fun partner(agencyId: UUID, name: String = "테스트직원"): SavedMember {
-        val loginId = api.newLoginId()
-        val response = api.send("POST", api.accountsPath(agencyId), zoneAdmin.headers, api.accountBody(loginId, memberName = name))
-        api.assertSuccess(response)
-
-        val memberId = UUID.fromString(api.data(response).path("memberId").asString())
-
-        return SavedMember(memberId, loginId, api.emailOf(loginId), PartnerApiFixture.PASSWORD)
-    }
+    fun partner(agencyId: UUID, name: String = PartnerApiFixture.MEMBER_NAME): SavedMember = api.createPartner(agencyId, zoneAdmin, name)
 
     /** 이름을 정한 관리자를 만들고 모든 권한이 있는 관리자 사이트 세션을 돌려준다 */
     fun admin(name: String, type: MemberType = MemberType.ADMIN_MASTER): LoggedIn {
@@ -292,6 +283,16 @@ class PartnerBookingAdminFixture(
     fun changeGrade(stop: AdminBookingStop, grade: String) = api.inTransaction {
         StopGradeTable.update({ StopGradeTable.standardStopId eq stop.stop.stopId }) { it[StopGradeTable.grade] = grade }
     }
+
+    /** 등급별 단가 한 줄을 적용 시작일과 함께 더한다. 같은 등급과 시작일은 한 줄만 넣을 수 있다 */
+    fun putGradePrice(
+        grade: String,
+        effectiveFrom: LocalDate,
+        monthlyPrice: Long,
+    ) = api.inTransaction { saveGradePrice(grade, effectiveFrom, monthlyPrice) }
+
+    /** 등급별 단가를 모두 지운다 */
+    fun clearGradePrices() = api.inTransaction { deleteGradePrices() }
 
     /** 정류장 예외 단가를 바꾼다. null이면 지운다 */
     fun setStopPrice(stop: AdminBookingStop, price: Long?) = api.inTransaction {
@@ -348,7 +349,7 @@ class PartnerBookingAdminFixture(
         val marker = UUID.randomUUID().toString()
         val businessNo = marker.filter(Char::isDigit).padEnd(BUSINESS_NO_LENGTH, '7').take(BUSINESS_NO_LENGTH)
         val id = api.inTransaction {
-            ContractTargetEntity.create("target-$marker", businessNo, "address-$marker", "target-memo-$marker", UUID.randomUUID()).id.value
+            insertContractTarget(TargetSpec("target-$marker", businessNo, "address-$marker", "target-memo-$marker"))
         }
         if (status != ContractTargetStatus.ACTIVE) changeTarget(id, status)
 
@@ -445,7 +446,8 @@ class PartnerBookingAdminFixture(
                 notes = ConfirmNotes(notes.creativeNote, notes.reportNote, notes.replacementNote, notes.note),
             )
         }
-        val command = ConfirmBookingsCommand(bookingIds.toList(), targetId, today(), start, end, PaymentPlan.MONTHLY, items)
+        val terms = ConfirmTerms(targetId, today(), start, end, PaymentPlan.MONTHLY)
+        val command = ConfirmBookingsCommand(bookingIds.toList(), terms, items)
         val result = bookings.confirm(UUID.randomUUID(), command)
         assertThat(result).describedAs("확정 준비").isInstanceOf(ConfirmResult.Confirmed::class.java)
 
@@ -454,7 +456,7 @@ class PartnerBookingAdminFixture(
 
     /** 만료 시각을 지나게 하고 만료 정리를 돌린다 */
     fun expire(bookingId: UUID) {
-        setHoldExpiresAt(bookingId, OffsetDateTime.now(KST).minusMinutes(1))
+        api.inTransaction { passHold(bookingId) }
         reservations.expireOverdueHolds()
     }
 
@@ -831,7 +833,7 @@ class PartnerBookingAdminFixture(
     /** 금액 칸을 원 단위 정수로 읽는다. 없으면 null이다 */
     fun wonOrNull(node: JsonNode, name: String): Long? = textOrNull(node, name)?.let { BigDecimal(it).longValueExact() }
 
-    fun encode(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8)
+    fun encode(value: String): String = encodeQuery(value)
 
     private fun notesFields(notes: TestNotes): Map<String, String> = buildMap {
         notes.creativeNote?.let { put("creativeNote", it) }

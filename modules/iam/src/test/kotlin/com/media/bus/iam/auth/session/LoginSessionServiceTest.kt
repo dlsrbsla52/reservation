@@ -6,14 +6,18 @@ import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.iam.audit.AuditAction
 import com.media.bus.iam.audit.AuditTargetType
+import com.media.bus.iam.audit.auditDetail
 import com.media.bus.iam.audit.entity.enumerated.AuditActorType
 import com.media.bus.iam.audit.service.AuditLogService
 import com.media.bus.iam.auth.service.MemberPrincipalService
 import io.mockk.*
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatCode
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.springframework.data.redis.RedisConnectionFailureException
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpSession
 import org.springframework.session.FindByIndexNameSessionRepository
@@ -256,6 +260,27 @@ class LoginSessionServiceTest {
 
             others.forEach { verify { sessionRepository.deleteById(it.id) } }
             verify(exactly = 0) { sessionRepository.deleteById(current.id) }
+            verify(exactly = 1) {
+                auditLogService.success(
+                    memberId,
+                    AuditActorType.MEMBER,
+                    AuditAction.SESSION_REVOKE_OTHERS,
+                    AuditTargetType.SESSION,
+                    null,
+                    auditDetail("revokedCount" to 2, "currentSessionId" to currentLogin.displayId),
+                )
+            }
+        }
+
+        @Test
+        fun `지금 세션 말고 다른 세션이 없으면 지우지 않고 감사 로그도 남기지 않는다`() {
+            val currentLogin = login()
+            givenStored(stored(currentLogin))
+
+            service.revokeOthers(requestWith(currentLogin), user())
+
+            verify(exactly = 0) { sessionRepository.deleteById(any()) }
+            verify(exactly = 0) { auditLogService.success(any(), any(), any(), any(), any(), any()) }
         }
 
         @Test
@@ -266,6 +291,33 @@ class LoginSessionServiceTest {
             service.endAll(memberId)
 
             sessions.forEach { verify { sessionRepository.deleteById(it.id) } }
+        }
+
+        @Test
+        fun `커밋한 뒤에 부르는 세션 끝내기도 회원의 모든 세션을 끝낸다`() {
+            val sessions = arrayOf(stored(login()), stored(login()))
+            givenStored(*sessions)
+
+            service.endAllAfterCommit(memberId, "정지")
+
+            sessions.forEach { verify { sessionRepository.deleteById(it.id) } }
+        }
+
+        @Test
+        fun `저장소 장애는 커밋한 뒤에만 넘어가고 강제 로그아웃에서는 실패한다`() {
+            val failure = RedisConnectionFailureException("테스트 장애")
+            every { sessionRepository.findByPrincipalName(memberId.toString()) } throws failure
+
+            assertThatThrownBy { service.endAll(memberId) }.isSameAs(failure)
+            assertThatCode { service.endAllAfterCommit(memberId, "정지") }.doesNotThrowAnyException()
+        }
+
+        @Test
+        fun `저장소 장애가 아닌 오류는 커밋한 뒤에도 숨기지 않는다`() {
+            val failure = IllegalStateException("테스트 오류")
+            every { sessionRepository.findByPrincipalName(memberId.toString()) } throws failure
+
+            assertThatThrownBy { service.endAllAfterCommit(memberId, "정지") }.isSameAs(failure)
         }
     }
 }

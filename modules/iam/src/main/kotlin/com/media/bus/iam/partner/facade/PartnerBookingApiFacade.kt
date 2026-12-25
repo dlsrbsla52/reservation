@@ -5,6 +5,7 @@ import com.media.bus.common.result.type.CommonResult
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.iam.partner.dto.*
 import com.media.bus.iam.partner.service.PartnerContextService
+import com.media.bus.iam.port.BookingStopLookupPort
 import com.media.bus.iam.port.ReservationPartnerPort
 import com.media.bus.iam.port.StopAdminPort
 import com.media.bus.iam.port.dto.booking.BookingBoardStop
@@ -23,6 +24,7 @@ class PartnerBookingApiFacade(
     private val partnerContextService: PartnerContextService,
     private val reservationPartnerPort: ReservationPartnerPort,
     private val stopAdminPort: StopAdminPort,
+    private val bookingStopLookupPort: BookingStopLookupPort,
     private val salesCalendar: SalesCalendar,
 ) {
 
@@ -72,7 +74,7 @@ class PartnerBookingApiFacade(
         requirePeriod(startDate, contractMonths)
         val partner = partnerContextService.require(memberId)
         val matched = findByCode(stopCode)
-        val managed = stopAdminPort.getManagedStopInfos(matched.map { it.id })
+        val managed = bookingStopLookupPort.getManagedStopInfos(matched.map { it.id })
         val bookable = matched.filter { managed[it.id]?.bookable == true }.sortedWith(compareBy({ it.stopName }, { it.stopId }))
 
         if (bookable.isEmpty()) return emptyList()
@@ -94,13 +96,11 @@ class PartnerBookingApiFacade(
         return reservationPartnerPort.findBoard(keyword, partner.agencyId, page, size)
     }
 
-    /** 구역과 상관없이 신청한다. 결과는 요청 순서이고, 부킹할 수 있는 정류장이 하나도 없으면 bookingGroupId가 없다 */
+    /** 구역과 상관없이 신청한다. 결과는 요청 순서이고, 모두 없는 정류장이거나 부킹할 수 없는 정류장이면 bookingGroupId가 없다 */
     fun create(memberId: UUID, request: CreatePartnerBookingRequest): PartnerBookingCreateResponse {
         if (request.desiredStartDate < salesCalendar.today()) throw BusinessException(CommonResult.VALIDATION_FAIL)
 
         val partner = partnerContextService.require(memberId)
-        val managed = stopAdminPort.getManagedStopInfos(request.stopIds)
-        val attempted = request.stopIds.any { managed[it]?.bookable == true }
         val created = reservationPartnerPort.create(
             PartnerBookingCreateCommand(
                 agencyId = partner.agencyId,
@@ -118,7 +118,7 @@ class PartnerBookingApiFacade(
         val successCount = created.results.count { it.success }
 
         return PartnerBookingCreateResponse(
-            bookingGroupId = created.bookingGroupId.takeIf { attempted },
+            bookingGroupId = created.bookingGroupId,
             successCount = successCount,
             failureCount = created.results.size - successCount,
             results = created.results,

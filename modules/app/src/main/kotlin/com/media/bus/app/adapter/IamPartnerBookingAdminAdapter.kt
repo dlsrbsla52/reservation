@@ -20,9 +20,9 @@ import com.media.bus.reservation.booking.dto.BookingConfirmGroupView
 import com.media.bus.reservation.booking.dto.ConfirmBookingsCommand
 import com.media.bus.reservation.booking.dto.ConfirmFailure
 import com.media.bus.reservation.booking.dto.ConfirmItemCommand
-import com.media.bus.reservation.booking.dto.ConfirmNotes
 import com.media.bus.reservation.booking.dto.ConfirmOverrideCommand
 import com.media.bus.reservation.booking.dto.ConfirmResult
+import com.media.bus.reservation.booking.dto.ConfirmTerms
 import com.media.bus.reservation.booking.dto.ConfirmUpdateResult
 import com.media.bus.reservation.booking.dto.PartnerBookingSearchCondition
 import com.media.bus.reservation.booking.dto.UpdateConfirmCommand
@@ -30,7 +30,6 @@ import com.media.bus.reservation.booking.entity.enums.UnitPriceSource
 import com.media.bus.reservation.booking.service.PartnerBookingFacade
 import com.media.bus.reservation.contract.pricing.PaymentPlan
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
-import com.media.bus.reservation.support.ValueChange
 import org.springframework.stereotype.Component
 import java.time.OffsetDateTime
 import java.util.*
@@ -77,7 +76,7 @@ class IamPartnerBookingAdminAdapter(
         adminId: UUID,
         bookingId: UUID,
         reason: String?,
-    ): AdminValueChange = callProvider { toChange(partnerBookingFacade.approve(adminId, bookingId, reason)) }
+    ): AdminValueChange = callProvider { partnerBookingFacade.approve(adminId, bookingId, reason).toAdminValueChange() }
 
     override fun checkConfirm(command: BookingConfirmCommand): BookingConfirmOutcome =
         callProvider { toOutcome(partnerBookingFacade.checkConfirm(toCommand(command))) }
@@ -88,11 +87,13 @@ class IamPartnerBookingAdminAdapter(
     override fun updateConfirm(adminId: UUID, command: BookingConfirmUpdateCommand): BookingConfirmUpdateOutcome = callProvider {
         val updateCommand = UpdateConfirmCommand(
             bookingIds = command.bookingIds,
-            contractTargetId = command.contractTargetId,
-            bookingDate = command.bookingDate,
-            contractStartDate = command.contractStartDate,
-            contractEndDate = command.contractEndDate,
-            paymentType = parseCode(command.paymentType, PaymentPlan::fromName),
+            terms = ConfirmTerms(
+                contractTargetId = command.contractTargetId,
+                bookingDate = command.bookingDate,
+                contractStartDate = command.contractStartDate,
+                contractEndDate = command.contractEndDate,
+                paymentType = parseCode(command.paymentType, PaymentPlan::fromName),
+            ),
             items = command.items.map { ConfirmOverrideCommand(it.bookingId, it.unitPrice, it.regionName) },
         )
 
@@ -106,18 +107,14 @@ class IamPartnerBookingAdminAdapter(
         adminId: UUID,
         bookingId: UUID,
         reason: String,
-    ): AdminValueChange = callProvider { toChange(partnerBookingFacade.revertConfirm(adminId, bookingId, reason)) }
+    ): AdminValueChange = callProvider { partnerBookingFacade.revertConfirm(adminId, bookingId, reason).toAdminValueChange() }
 
     override fun updateConfirmNotes(
         adminId: UUID,
         bookingId: UUID,
         notes: BookingConfirmNotesInfo,
     ): BookingConfirmNotesChangeInfo = callProvider {
-        val updated = partnerBookingFacade.changeConfirmNotes(
-            adminId,
-            bookingId,
-            ConfirmNotes(notes.creativeNote, notes.reportNote, notes.replacementNote, notes.note),
-        )
+        val updated = partnerBookingFacade.changeConfirmNotes(adminId, bookingId, notes.toConfirmNotes())
         val change = updated.change
         BookingConfirmNotesChangeInfo(change.bookingId, change.groupId, change.changedFields, updated.confirmation.toConfirmationInfo())
     }
@@ -126,19 +123,19 @@ class IamPartnerBookingAdminAdapter(
         adminId: UUID,
         bookingId: UUID,
         reason: String,
-    ): AdminValueChange = callProvider { toChange(partnerBookingFacade.reject(adminId, bookingId, reason)) }
+    ): AdminValueChange = callProvider { partnerBookingFacade.reject(adminId, bookingId, reason).toAdminValueChange() }
 
     override fun cancelApproval(
         adminId: UUID,
         bookingId: UUID,
         reason: String,
-    ): AdminValueChange = callProvider { toChange(partnerBookingFacade.cancelApproval(adminId, bookingId, reason)) }
+    ): AdminValueChange = callProvider { partnerBookingFacade.cancelApproval(adminId, bookingId, reason).toAdminValueChange() }
 
     override fun changeHold(
         adminId: UUID,
         bookingId: UUID,
         holdExpiresAt: OffsetDateTime?,
-    ): AdminValueChange = callProvider { toChange(partnerBookingFacade.changeHold(adminId, bookingId, holdExpiresAt)) }
+    ): AdminValueChange = callProvider { partnerBookingFacade.changeHold(adminId, bookingId, holdExpiresAt).toAdminValueChange() }
 
     override fun findSetting(): PartnerBookingSettingInfo = callProvider {
         val setting = partnerBookingFacade.findSetting()
@@ -146,15 +143,17 @@ class IamPartnerBookingAdminAdapter(
     }
 
     override fun updateSetting(adminId: UUID, defaultHoldDays: Int?): AdminValueChange =
-        callProvider { toChange(partnerBookingFacade.updateSetting(adminId, defaultHoldDays)) }
+        callProvider { partnerBookingFacade.updateSetting(adminId, defaultHoldDays).toAdminValueChange() }
 
     private fun toCommand(command: BookingConfirmCommand) = ConfirmBookingsCommand(
         bookingIds = command.bookingIds,
-        contractTargetId = command.contractTargetId,
-        bookingDate = command.bookingDate,
-        contractStartDate = command.contractStartDate,
-        contractEndDate = command.contractEndDate,
-        paymentType = parseCode(command.paymentType, PaymentPlan::fromName),
+        terms = ConfirmTerms(
+            contractTargetId = command.contractTargetId,
+            bookingDate = command.bookingDate,
+            contractStartDate = command.contractStartDate,
+            contractEndDate = command.contractEndDate,
+            paymentType = parseCode(command.paymentType, PaymentPlan::fromName),
+        ),
         items = command.items.map {
             ConfirmItemCommand(
                 bookingId = it.bookingId,
@@ -165,7 +164,7 @@ class IamPartnerBookingAdminAdapter(
                 unitPrice = it.unitPrice,
                 unitPriceSource = parseOptionalCode(it.unitPriceSource, UnitPriceSource::fromName),
                 regionName = it.regionName,
-                notes = ConfirmNotes(it.notes.creativeNote, it.notes.reportNote, it.notes.replacementNote, it.notes.note),
+                notes = it.notes.toConfirmNotes(),
             )
         },
     )
@@ -199,6 +198,4 @@ class IamPartnerBookingAdminAdapter(
         contractEndDate = group.contractEndDate,
         paymentType = group.paymentType.name,
     )
-
-    private fun toChange(change: ValueChange) = AdminValueChange(change.before, change.after)
 }

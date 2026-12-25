@@ -1,6 +1,7 @@
 package com.media.bus.reservation.contract.service
 
 import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.time.SEOUL_ZONE
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.reservation.contract.dto.request.AdminContractSearchCondition
 import com.media.bus.reservation.contract.dto.response.AdminContractView
@@ -16,8 +17,10 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.Clock
 import java.time.OffsetDateTime
+import java.time.temporal.ChronoUnit
 import java.util.*
 
 /** 관리자 전용 계약 조회 서비스(트랜잭션 경계) */
@@ -47,38 +50,6 @@ class InternalContractService(
         return PageResult(items = items, totalCnt = totalCnt, pageRows = size, pageNum = page)
     }
 
-    /** 매니저(memberId) 기준 계약 목록과 상세를 함께 조회한다. */
-    @Transactional(readOnly = true)
-    fun getContractsByMemberId(
-        memberId: UUID,
-        page: Int,
-        size: Int,
-    ): PageResult<AdminContractView> {
-        val contracts = contractRepository.findByMemberIdPaged(memberId, page, size)
-        val totalCnt = contractRepository.countByMemberId(memberId)
-
-        val detailMap = contractDetailRepository
-            .findByContractIds(contracts.map { it.id.value })
-            .associateBy { it.contractId }
-
-        val items = contracts.map { AdminContractView.from(it, detailMap[it.id.value]) }
-        log.debug(
-            "[InternalContractService] 어드민 계약 조회: memberId={}, page={}, size={}, count={}, total={}",
-            memberId,
-            page,
-            size,
-            items.size,
-            totalCnt,
-        )
-
-        return PageResult(
-            items = items,
-            totalCnt = totalCnt,
-            pageRows = size,
-            pageNum = page,
-        )
-    }
-
     @Transactional
     fun updateContractStatus(
         contractId: UUID,
@@ -91,16 +62,7 @@ class InternalContractService(
         val change = ValueChange(before = mapOf("status" to previous.name), after = mapOf("status" to status.name))
         if (previous == status) return change
 
-        if (!previous.canTransitionTo(status)) {
-            throw BusinessException(ContractResult.CONTRACT_INVALID_STATE_TRANSITION)
-        }
-
-        if (status == ContractStatus.CANCELLED) {
-            contract.cancel(OffsetDateTime.now(clock), cancelReason)
-        } else {
-            contract.status = status
-        }
-
+        contract.changeStatus(status, OffsetDateTime.now(clock), cancelReason)
         log.info("[InternalContractService] 계약 상태 변경: contractId={}, fromStatus={}, toStatus={}", contractId, previous, status)
 
         return change
@@ -119,16 +81,7 @@ class InternalContractService(
             ?: throw BusinessException(ContractResult.CONTRACT_DETAIL_NOT_FOUND)
 
         val before = paymentValues(detail)
-
-        if (status == PaymentStatus.PAID) {
-            detail.paidAmount = paidAmount ?: detail.paidAmount ?: detail.totalAmount
-            detail.paidAt = paidAt ?: detail.paidAt ?: OffsetDateTime.now(clock)
-        } else {
-            detail.paidAmount = null
-            detail.paidAt = null
-        }
-
-        detail.paymentStatus = status
+        detail.changePaymentStatus(status, paidAmount, paidAt, OffsetDateTime.now(clock))
         log.info(
             "[InternalContractService] 계약 결제 상태 변경: contractId={}, fromStatus={}, toStatus={}",
             contractId,
@@ -139,11 +92,15 @@ class InternalContractService(
         return ValueChange(before, paymentValues(detail))
     }
 
+    /** 납부 값을 DB에 저장되는 자릿수(소수 2자리, 마이크로초 반올림)와 한국 시각으로 맞춰 표기 차이가 변경으로 보이지 않게 한다 */
     private fun paymentValues(detail: ContractDetailEntity): Map<String, String?> = mapOf(
         "paymentStatus" to detail.paymentStatus.name,
-        "paidAmount" to detail.paidAmount?.toPlainString(),
-        "paidAt" to detail.paidAt?.toString(),
+        "paidAmount" to detail.paidAmount?.setScale(2, RoundingMode.HALF_UP)?.toPlainString(),
+        "paidAt" to detail.paidAt?.let(::storedSeoulTime)?.toString(),
     )
+
+    private fun storedSeoulTime(at: OffsetDateTime): OffsetDateTime =
+        at.plusNanos(HALF_MICRO_NANOS).truncatedTo(ChronoUnit.MICROS).atZoneSameInstant(SEOUL_ZONE).toOffsetDateTime()
 
     private fun findManagedContractForUpdate(contractId: UUID, requiredManagerId: UUID?): ContractEntity {
         val contract = contractRepository.findByIdForUpdate(contractId)
@@ -164,5 +121,10 @@ class InternalContractService(
         val detail = contractDetailRepository.findByContractIds(listOf(contractId)).firstOrNull()
 
         return AdminContractView.from(contract, detail)
+    }
+
+    private companion object {
+
+        const val HALF_MICRO_NANOS = 500L
     }
 }

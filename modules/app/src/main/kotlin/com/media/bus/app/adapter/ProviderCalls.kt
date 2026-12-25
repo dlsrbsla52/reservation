@@ -1,26 +1,19 @@
 package com.media.bus.app.adapter
 
-import com.media.bus.common.exceptions.*
+import com.media.bus.common.exceptions.BaseException
+import com.media.bus.common.exceptions.BusinessException
+import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.common.result.type.CommonResult
 import io.github.resilience4j.bulkhead.BulkheadFullException
-import org.springframework.http.HttpStatus
 
-/** 제공 모듈 호출의 예외 변환 */
+/** 제공 모듈 호출의 예외 변환. 4xx 예외는 그대로 넘기고 5xx 예외는 공통 오류로 바꾼다 */
 internal inline fun <T> callProvider(block: () -> T): T =
     try {
         block()
-    } catch (e: BusinessException) {
-        throw e
-    } catch (e: StorageException) {
-        throw e
-    } catch (e: NoAuthenticationException) {
-        throw e
-    } catch (e: NoAuthorizationException) {
-        throw e
     } catch (e: BulkheadFullException) {
-        throw BusinessException(result = CommonResult.BULKHEAD_FULL, cause = e, httpStatus = HttpStatus.TOO_MANY_REQUESTS)
+        throw BusinessException(CommonResult.BULKHEAD_FULL, e)
     } catch (e: BaseException) {
-        throw ServiceException(result = CommonResult.ERROR, cause = e)
+        throw if (e.httpStatus.is5xxServerError) ServiceException(CommonResult.ERROR, e) else e
     }
 
 /** 소비자가 문자열로 넘긴 코드값을 제공자 enum으로 바꾼다. */

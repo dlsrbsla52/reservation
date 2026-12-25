@@ -8,7 +8,7 @@ Content-Type: {{json}}
     "password" : "{{password}}"
 }
 
-### 계약 생성 (관리자 로그인 필요 — iam admin API 경유)
+### 계약 생성 (관리자 로그인 필요 — iam admin API 경유). contractEndDate 시각은 계약 기간에 들어가지 않는다
 POST {{domain-gateway}}/api/v1/admin/contract
 Content-Type: {{json}}
 X-Site: admin
@@ -21,5 +21,5 @@ X-Site: admin
     "paymentCycle": "MONTHLY",
     "paymentMethod": "BANK_TRANSFER",
     "contractStartDate": "2026-04-01T00:00:00+09:00",
-    "contractEndDate": "2027-03-31T23:59:59+09:00"
+    "contractEndDate": "2027-04-01T00:00:00+09:00"
 }

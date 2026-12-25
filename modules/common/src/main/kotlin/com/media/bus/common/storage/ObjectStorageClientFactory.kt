@@ -45,21 +45,26 @@ object ObjectStorageClientFactory {
 
     private val MIN_SIGNATURE_DURATION: Duration = Duration.ofSeconds(1)
 
+    /** SigV4 presigned URL이 허용하는 가장 긴 기간 */
+    private val MAX_SIGNATURE_DURATION: Duration = Duration.ofDays(7)
+
     /**
-     * presigned URL 서명 기간.
+     * presigned URL 서명 기간. 항상 1초~7일 안의 값이다.
      *
-     * 정적 키처럼 만료가 없는 자격 증명이면 `requested`를 그대로 쓴다. 역할의 임시 자격 증명이면
-     * `만료 시각 - now - 여유`보다 길지 않게 줄인다(최소 1초). SDK가 돌려주는 `Optional` 만료 시각은 여기서 nullable로 바꾼다.
+     * `requested`가 1초보다 짧으면(0·음수 포함) 1초, 7일보다 길면 7일로 맞춘다. 정적 키처럼 만료가 없는 자격 증명이면 이 값을 쓴다.
+     * 역할의 임시 자격 증명이면 `만료 시각 - now - 여유`보다 길지 않게 더 줄인다(최소 1초).
+     * SDK가 돌려주는 `Optional` 만료 시각은 여기서 nullable로 바꾼다.
      */
     fun signatureDuration(
         credentials: AwsCredentialsProvider,
         requested: Duration,
         now: Instant = Instant.now(),
     ): Duration {
-        val expiresAt = credentials.resolveCredentials().expirationTime().getOrNull() ?: return requested
+        val allowed = requested.coerceIn(MIN_SIGNATURE_DURATION, MAX_SIGNATURE_DURATION)
+        val expiresAt = credentials.resolveCredentials().expirationTime().getOrNull() ?: return allowed
         val remaining = Duration.between(now, expiresAt).minus(SIGNATURE_EXPIRY_MARGIN)
 
-        return if (remaining < requested) maxOf(remaining, MIN_SIGNATURE_DURATION) else requested
+        return remaining.coerceIn(MIN_SIGNATURE_DURATION, allowed)
     }
 
     /** 서버가 직접 호출(HEAD·GET·DELETE)할 때 쓰는 클라이언트 */

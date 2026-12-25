@@ -7,14 +7,16 @@ import com.media.bus.iam.auth.entity.MemberRoleEntity
 import com.media.bus.iam.auth.entity.PermissionEntity
 import com.media.bus.iam.auth.entity.RoleEntity
 import com.media.bus.iam.auth.entity.RolePermissionEntity
+import com.media.bus.iam.auth.guard.ActiveMasterGuard
 import com.media.bus.iam.auth.repository.MemberRoleRepository
 import com.media.bus.iam.auth.repository.PermissionRepository
 import com.media.bus.iam.auth.repository.RolePermissionRepository
 import com.media.bus.iam.auth.repository.RoleRepository
 import com.media.bus.iam.auth.result.AuthResult
-import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.entity.MemberEntity
+import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.iam.member.repository.MemberRepository
+import io.mockk.Called
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.impl.annotations.InjectMockKs
@@ -26,10 +28,13 @@ import io.mockk.verify
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import java.util.*
 import java.util.function.Consumer
 
@@ -47,12 +52,20 @@ class AdminAuthorizationServiceTest {
 
     @MockK private lateinit var memberRepository: MemberRepository
 
-    @MockK private lateinit var loginSessionService: LoginSessionService
+    @MockK private lateinit var commissionService: AdminCommissionService
+
+    @MockK private lateinit var activeMasterGuard: ActiveMasterGuard
 
     @InjectMockKs private lateinit var service: AdminAuthorizationService
 
+    private val requesterId = UUID.randomUUID()
     private val testRoleId = UUID.randomUUID()
     private val testMemberId = UUID.randomUUID()
+
+    private fun givenActiveRequester() {
+        val requester = mockk<MemberEntity> { every { status } returns MemberStatus.ACTIVE }
+        every { memberRepository.findByIdForUpdate(requesterId) } returns requester
+    }
 
     private fun mockRole(name: String = "MEMBER"): RoleEntity {
         val role = mockk<RoleEntity>(relaxUnitFun = true)
@@ -165,12 +178,15 @@ class AdminAuthorizationServiceTest {
     @DisplayName("assignPermissionToRole")
     inner class AssignPermission {
 
+        @BeforeEach
+        fun setUp() = givenActiveRequester()
+
         @Test
         fun `역할 없음`() {
             every { roleRepository.findById(testRoleId) } returns null
 
             assertThatThrownBy {
-                service.assignPermissionToRole(testRoleId, AssignPermissionRequest("READ"))
+                service.assignPermissionToRole(requesterId, testRoleId, AssignPermissionRequest("READ"))
             }.isInstanceOf(BaseException::class.java)
                 .satisfies(
                     Consumer { ex ->
@@ -186,7 +202,7 @@ class AdminAuthorizationServiceTest {
             every { permissionRepository.findByName("UNKNOWN") } returns null
 
             assertThatThrownBy {
-                service.assignPermissionToRole(testRoleId, AssignPermissionRequest("UNKNOWN"))
+                service.assignPermissionToRole(requesterId, testRoleId, AssignPermissionRequest("UNKNOWN"))
             }.isInstanceOf(BaseException::class.java)
                 .satisfies(
                     Consumer { ex ->
@@ -204,7 +220,7 @@ class AdminAuthorizationServiceTest {
             every { rolePermissionRepository.findByRoleIdAndPermissionName(testRoleId, "READ") } returns mockRolePermission(perm)
 
             assertThatThrownBy {
-                service.assignPermissionToRole(testRoleId, AssignPermissionRequest("READ"))
+                service.assignPermissionToRole(requesterId, testRoleId, AssignPermissionRequest("READ"))
             }.isInstanceOf(BaseException::class.java)
                 .satisfies(
                     Consumer { ex ->
@@ -218,11 +234,14 @@ class AdminAuthorizationServiceTest {
     @DisplayName("revokePermissionFromRole")
     inner class RevokePermission {
 
+        @BeforeEach
+        fun setUp() = givenActiveRequester()
+
         @Test
         fun `역할 없음`() {
             every { roleRepository.findById(testRoleId) } returns null
 
-            assertThatThrownBy { service.revokePermissionFromRole(testRoleId, "READ") }
+            assertThatThrownBy { service.revokePermissionFromRole(requesterId, testRoleId, "READ") }
                 .isInstanceOf(BaseException::class.java)
         }
 
@@ -232,7 +251,7 @@ class AdminAuthorizationServiceTest {
             every { roleRepository.findById(testRoleId) } returns role
             every { rolePermissionRepository.findByRoleIdAndPermissionName(testRoleId, "READ") } returns null
 
-            assertThatThrownBy { service.revokePermissionFromRole(testRoleId, "READ") }
+            assertThatThrownBy { service.revokePermissionFromRole(requesterId, testRoleId, "READ") }
                 .isInstanceOf(BaseException::class.java)
                 .satisfies(
                     Consumer { ex ->
@@ -278,41 +297,84 @@ class AdminAuthorizationServiceTest {
     @DisplayName("changeMemberRole")
     inner class ChangeMemberRole {
 
+        private fun mockMember(id: UUID, status: MemberStatus = MemberStatus.ACTIVE): MemberEntity {
+            val entityId = mockk<EntityID<UUID>>()
+            every { entityId.value } returns id
+
+            return mockk<MemberEntity> {
+                every { this@mockk.id } returns entityId
+                every { this@mockk.status } returns status
+            }
+        }
+
+        private fun givenLocked(vararg members: MemberEntity) {
+            every { memberRepository.findAllByIdsForUpdate(setOf(testMemberId, requesterId)) } returns members.toList()
+        }
+
+        @ParameterizedTest
+        @EnumSource(MemberStatus::class, names = ["ACTIVE"], mode = EnumSource.Mode.EXCLUDE)
+        fun `요청자가 활성이 아니면 역할을 보지 않고 거절한다`(status: MemberStatus) {
+            givenLocked(mockMember(testMemberId), mockMember(requesterId, status))
+
+            assertThatThrownBy {
+                service.changeMemberRole(requesterId, testMemberId, ChangeMemberRoleRequest("ADMIN_USER"))
+            }.extracting("result").isEqualTo(AuthResult.REQUESTER_NOT_ACTIVE)
+            verify { listOf(roleRepository, memberRoleRepository, activeMasterGuard, commissionService) wasNot Called }
+        }
+
         @Test
-        fun `역할을 바꾸면 그 회원을 로그아웃시키고 바꾸기 전 역할을 돌려준다`() {
+        fun `관리자 역할로 바꾸면 요청자 이름으로 기본 정산 비율을 챙기고 바꾸기 전 역할을 돌려준다`() {
             val newRole = mockRole("ADMIN_USER")
             val previousRole = mockRole("MEMBER")
             val memberRole = mockk<MemberRoleEntity>(relaxUnitFun = true)
             every { memberRole.role } returns previousRole
-            every { memberRepository.findById(testMemberId) } returns mockk<MemberEntity>(relaxUnitFun = true)
+            givenLocked(mockMember(testMemberId), mockMember(requesterId))
             every { roleRepository.findByName("ADMIN_USER") } returns newRole
             every { memberRoleRepository.findByMemberId(testMemberId) } returns memberRole
-            every { loginSessionService.endAll(testMemberId) } just Runs
+            every { activeMasterGuard.requireAnotherActiveMaster(testMemberId) } just Runs
+            every { commissionService.ensureManagerCommission(testMemberId, requesterId) } just Runs
 
-            val previousRoleName = service.changeMemberRole(testMemberId, ChangeMemberRoleRequest("ADMIN_USER"))
+            val previousRoleName = service.changeMemberRole(requesterId, testMemberId, ChangeMemberRoleRequest("ADMIN_USER"))
 
             assertThat(previousRoleName).isEqualTo("MEMBER")
             verify { memberRole.role = newRole }
-            verify { loginSessionService.endAll(testMemberId) }
+            verify(exactly = 1) { commissionService.ensureManagerCommission(testMemberId, requesterId) }
+        }
+
+        @Test
+        fun `일반 회원 역할로 바꾸면 정산 비율을 만들지 않는다`() {
+            val newRole = mockRole("MEMBER")
+            val previousRole = mockRole("ADMIN_USER")
+            val memberRole = mockk<MemberRoleEntity>(relaxUnitFun = true)
+            every { memberRole.role } returns previousRole
+            givenLocked(mockMember(testMemberId), mockMember(requesterId))
+            every { roleRepository.findByName("MEMBER") } returns newRole
+            every { memberRoleRepository.findByMemberId(testMemberId) } returns memberRole
+            every { activeMasterGuard.requireAnotherActiveMaster(testMemberId) } just Runs
+
+            service.changeMemberRole(requesterId, testMemberId, ChangeMemberRoleRequest("MEMBER"))
+
+            verify { memberRole.role = newRole }
+            verify(exactly = 0) { commissionService.ensureManagerCommission(any(), any()) }
         }
 
         @Test
         fun `회원 없음`() {
-            every { memberRepository.findById(testMemberId) } returns null
+            givenLocked(mockMember(requesterId))
 
             assertThatThrownBy {
-                service.changeMemberRole(testMemberId, ChangeMemberRoleRequest("ADMIN_USER"))
+                service.changeMemberRole(requesterId, testMemberId, ChangeMemberRoleRequest("ADMIN_USER"))
             }.isInstanceOf(BaseException::class.java)
+                .extracting("result").isEqualTo(AuthResult.MEMBER_NOT_FOUND)
         }
 
         @Test
         fun `역할 없음`() {
-            val member = mockk<MemberEntity>(relaxUnitFun = true)
-            every { memberRepository.findById(testMemberId) } returns member
+            givenLocked(mockMember(testMemberId), mockMember(requesterId))
             every { roleRepository.findByName("UNKNOWN") } returns null
 
             assertThatThrownBy {
-                service.changeMemberRole(testMemberId, ChangeMemberRoleRequest("UNKNOWN"))
+                service.changeMemberRole(requesterId, testMemberId, ChangeMemberRoleRequest("UNKNOWN"))
             }.isInstanceOf(BaseException::class.java)
                 .satisfies(
                     Consumer { ex ->

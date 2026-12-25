@@ -4,11 +4,11 @@ spring:
       maximum-pool-size: 10
   exposed:
     # show-sql: true 사용 금지 — StdOutSqlLogger가 println으로 Log4j2를 우회한다.
-    # SQL 로그는 common의 ExposedSqlLoggingInterceptor가 Exposed 로거(DEBUG)로 출력하므로
+    # SQL 로그는 Exposed 기본 로거(Slf4jSqlDebugLogger)가 'Exposed' 로거 DEBUG로 출력하므로
     # 아래 logging.level.Exposed 로 제어한다.
     show-sql: false
 
-# Exposed SQL 로그 (local 전용). ExposedSqlLoggingInterceptor가 'Exposed' 로거 DEBUG로 출력.
+# Exposed SQL 로그 (local 전용)
 logging:
   level:
     Exposed: debug

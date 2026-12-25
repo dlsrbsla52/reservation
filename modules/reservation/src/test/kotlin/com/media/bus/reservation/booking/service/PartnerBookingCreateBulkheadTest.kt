@@ -2,11 +2,9 @@ package com.media.bus.reservation.booking.service
 
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.reservation.booking.dto.CreatePartnerBookingCommand
-import com.media.bus.reservation.booking.lock.BookingLockPreparer
-import com.media.bus.reservation.contracttarget.service.ContractTargetService
-import com.media.bus.reservation.reservation.hold.HoldProperties
 import com.media.bus.reservation.reservation.hold.StopHoldGate
 import com.media.bus.reservation.reservation.service.StopResolutionService
+import com.media.bus.reservation.slot.BookingLockPreparer
 import com.media.bus.reservation.support.today
 import io.github.resilience4j.bulkhead.Bulkhead
 import io.github.resilience4j.bulkhead.BulkheadFullException
@@ -28,16 +26,8 @@ class PartnerBookingCreateBulkheadTest {
     private val bookingLockPreparer = mockk<BookingLockPreparer>()
     private val stopHoldGate = mockk<StopHoldGate>()
 
-    private val facade = PartnerBookingFacade(
-        stopResolutionService,
-        partnerBookingService,
-        mockk<BookingConfirmService>(),
-        settingService,
-        mockk<ContractTargetService>(),
-        bookingLockPreparer,
-        stopHoldGate,
-        HoldProperties(),
-    )
+    private val creator =
+        PartnerBookingCreator(stopResolutionService, partnerBookingService, settingService, bookingLockPreparer, stopHoldGate)
 
     private fun command(stopIds: List<UUID>) = CreatePartnerBookingCommand(
         agencyId = UUID.randomUUID(),
@@ -57,7 +47,7 @@ class PartnerBookingCreateBulkheadTest {
         every { settingService.findDefaultHoldDays() } throws BulkheadFullException.createBulkheadFullException(Bulkhead.ofDefaults("dummy"))
         val stopIds = List(3) { UUID.randomUUID() }
 
-        val batch = facade.create(command(stopIds))
+        val batch = creator.create(command(stopIds))
 
         assertThat(batch.items.map { it.stopId }).containsExactlyElementsOf(stopIds)
         assertThat(batch.items.map { it.errorCode }).containsOnly(CommonResult.BULKHEAD_FULL.code)

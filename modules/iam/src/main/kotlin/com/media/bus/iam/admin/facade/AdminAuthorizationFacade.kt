@@ -6,6 +6,7 @@ import com.media.bus.iam.admin.service.AdminAuthorizationService
 import com.media.bus.iam.audit.AuditAction
 import com.media.bus.iam.audit.AuditTargetType
 import com.media.bus.iam.audit.service.AuditLogService
+import com.media.bus.iam.auth.session.LoginSessionService
 import org.springframework.stereotype.Service
 import java.util.*
 
@@ -13,6 +14,7 @@ import java.util.*
 @Service
 class AdminAuthorizationFacade(
     private val adminAuthorizationService: AdminAuthorizationService,
+    private val loginSessionService: LoginSessionService,
     private val auditLogService: AuditLogService,
 ) {
 
@@ -21,7 +23,7 @@ class AdminAuthorizationFacade(
         roleId: UUID,
         request: AssignPermissionRequest,
     ) {
-        val roleName = adminAuthorizationService.assignPermissionToRole(roleId, request)
+        val roleName = adminAuthorizationService.assignPermissionToRole(requesterId, roleId, request)
         auditLogService.adminAction(
             requesterId,
             AuditAction.ROLE_PERMISSION_ASSIGN,
@@ -37,7 +39,7 @@ class AdminAuthorizationFacade(
         roleId: UUID,
         permissionName: String,
     ) {
-        val roleName = adminAuthorizationService.revokePermissionFromRole(roleId, permissionName)
+        val roleName = adminAuthorizationService.revokePermissionFromRole(requesterId, roleId, permissionName)
         auditLogService.adminAction(
             requesterId,
             AuditAction.ROLE_PERMISSION_REVOKE,
@@ -48,12 +50,13 @@ class AdminAuthorizationFacade(
         )
     }
 
+    /** 회원의 역할을 바꾸고 감사 기록을 남긴 뒤 모든 세션을 끝낸다 */
     fun changeMemberRole(
         requesterId: UUID,
         memberId: UUID,
         request: ChangeMemberRoleRequest,
     ) {
-        val previousRoleName = adminAuthorizationService.changeMemberRole(memberId, request)
+        val previousRoleName = adminAuthorizationService.changeMemberRole(requesterId, memberId, request)
         auditLogService.adminAction(
             requesterId,
             AuditAction.ROLE_CHANGE,
@@ -62,5 +65,6 @@ class AdminAuthorizationFacade(
             "before" to previousRoleName,
             "after" to request.roleName,
         )
+        loginSessionService.endAllAfterCommit(memberId, "역할 변경")
     }
 }
