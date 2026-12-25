@@ -27,7 +27,6 @@ import com.media.bus.reservation.slot.BookingLockRepository
 import com.media.bus.reservation.slot.SlotRef
 import com.media.bus.reservation.slot.StopSlot
 import com.media.bus.reservation.support.ValueChange
-import com.media.bus.reservation.support.startOfDayKst
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -66,7 +65,7 @@ class ReservationService(
 
         bookingLockRepository.lock(BookingLockKey.slot(stopInfo.id, slotNo))
 
-        if (contractService.isSlotOccupiedAt(stopInfo.id, slotNo, request.desiredContractStartDate.startOfDayKst())) {
+        if (contractService.isSlotOccupiedOn(stopInfo.id, slotNo, request.desiredContractStartDate)) {
             throw BusinessException(ReservationResult.STOP_UNDER_CONTRACT)
         }
 

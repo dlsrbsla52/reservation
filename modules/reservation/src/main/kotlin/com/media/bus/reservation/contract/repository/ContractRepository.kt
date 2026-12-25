@@ -86,24 +86,6 @@ class ContractRepository {
             .orderBy(ContractTable.contractStartDate to SortOrder.ASC, ContractTable.id to SortOrder.ASC)
             .toList()
 
-    /** 특정 시점에 광고면을 점유 중인 계약이 있는지 확인한다. */
-    @Transactional(readOnly = true)
-    fun existsOccupyingAt(
-        stopId: UUID,
-        slotNo: Short,
-        at: OffsetDateTime,
-    ): Boolean =
-        ContractTable.selectAll()
-            .where {
-                (ContractTable.stopId eq stopId) and
-                    (ContractTable.slotNo eq slotNo) and
-                    occupying() and
-                    (ContractTable.contractStartDate lessEq at) and
-                    (ContractTable.contractEndDate greater at)
-            }
-            .limit(1)
-            .any()
-
     /** 종료 일시가 [after]보다 뒤인 점유 계약(PENDING/ACTIVE)이 있는 정류장. 아직 시작하지 않은 계약도 넣는다. */
     @Transactional(readOnly = true)
     fun findStopIdsOccupiedAfter(

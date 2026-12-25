@@ -105,7 +105,7 @@ class ReservationServiceTest {
     private fun stubCreatable(holding: Long = 0, occupied: Boolean = false) {
         every { reservationRepository.tryLockMember(memberId) } returns true
         every { reservationRepository.countHoldingByMember(memberId, any()) } returns holding
-        every { contractService.isSlotOccupiedAt(stop.id, StopSlot.DEFAULT_NO, any()) } returns occupied
+        every { contractService.isSlotOccupiedOn(stop.id, StopSlot.DEFAULT_NO, request.desiredContractStartDate) } returns occupied
     }
 
     private fun stubHolder(reservationId: UUID?) {

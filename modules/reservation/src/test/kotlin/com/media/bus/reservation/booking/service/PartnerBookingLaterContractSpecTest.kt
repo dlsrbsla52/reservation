@@ -20,7 +20,7 @@ import java.time.Duration
 import java.time.OffsetDateTime
 import java.util.*
 
-/** 희망 시작일보다 늦게 시작하는 계약이 신청 기간과 겹칠 때 신청을 막고, 개월 수 없는 정류장 상태는 지금처럼 막고, 확정은 넣은 기간과 겹칠 때만 막고, 회원 예약은 막지 않는지 본다 */
+/** 희망 시작일보다 늦게 시작하는 계약이 신청 기간과 겹칠 때 신청을 막고, 개월 수 없는 정류장 상태는 지금처럼 막고, 확정은 넣은 기간과 겹칠 때만 막고, 회원 예약은 희망 시작일 하루와 겹칠 때만 막는지 본다 */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @Timeout(60)
 @DisplayName("희망 시작일 뒤에 시작하는 계약과 파트너 부킹")
@@ -260,14 +260,24 @@ class PartnerBookingLaterContractSpecTest {
     }
 
     @ParameterizedTest
+    @EnumSource(ContractStatus::class, names = ["ACTIVE", "PENDING"])
+    fun `희망 시작일 안에서 1초라도 늦게 시작하는 계약이 있으면 회원 예약은 R0008이고 저장되지 않는다`(status: ContractStatus) {
+        val stop = env.stop()
+        insertLaterContract(stop, Duration.ofSeconds(1), status)
+
+        val item = env.reserve(UUID.randomUUID(), stop, startDate)
+
+        assertThat(item.errorCode).isEqualTo(ReservationResult.STOP_UNDER_CONTRACT.code)
+        assertThat(env.savedOn(stop)).isEmpty()
+    }
+
+    @ParameterizedTest
     @CsvSource(
-        "PT1S, ACTIVE",
         "P1D, ACTIVE",
         "P180D, ACTIVE",
-        "PT1S, PENDING",
         "P1D, PENDING",
     )
-    fun `희망 시작일보다 늦게 시작하는 계약이 있어도 회원 예약은 지금처럼 저장된다`(after: Duration, status: ContractStatus) {
+    fun `희망 시작일 다음 날부터 시작하는 계약이 있어도 회원 예약은 저장된다`(after: Duration, status: ContractStatus) {
         val stop = env.stop()
         insertLaterContract(stop, after, status)
 
