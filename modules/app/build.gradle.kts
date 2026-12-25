@@ -33,6 +33,11 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
 }
 
+// 스프링 컨텍스트를 여러 벌 띄워 두므로 기본 512MB로는 메모리가 모자라 테스트가 멈춘다
+tasks.named<Test>("test") {
+    maxHeapSize = "2g"
+}
+
 // 통합 OpenAPI 명세. 앱을 openapi 프로필(H2, 127.0.0.1:8090)로 띄운 뒤 내려받는다.
 openApi {
     apiDocsUrl.set("http://127.0.0.1:8090/api-docs.yaml")
