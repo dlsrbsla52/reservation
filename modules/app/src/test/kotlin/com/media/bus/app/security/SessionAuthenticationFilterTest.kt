@@ -22,6 +22,7 @@ import org.slf4j.MDC
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.web.servlet.HandlerExceptionResolver
+import org.springframework.web.servlet.ModelAndView
 import tools.jackson.databind.json.JsonMapper
 import java.util.*
 
@@ -31,7 +32,7 @@ class SessionAuthenticationFilterTest {
 
     private val loginSessionService = mockk<LoginSessionService>()
     private val exceptionResolver = mockk<HandlerExceptionResolver> {
-        every { resolveException(any(), any(), any(), any()) } returns null
+        every { resolveException(any(), any(), any(), any()) } returns ModelAndView()
     }
     private val filter = filter(exposeApiDocs = false)
 
@@ -122,6 +123,20 @@ class SessionAuthenticationFilterTest {
             assertThat(attachedPrincipal()?.id).isEqualTo(me)
             assertThat(passed?.getHeader("X-User-Id")).isNull()
             assertThat(mdcMemberIdInChain).isEqualTo(me.toString())
+        }
+
+        @Test
+        fun `로그인한 요청이 보낸 X-User 헤더 5개는 컨트롤러에 보이지 않는다`() {
+            val names = listOf("X-User-Id", "X-User-Login-Id", "X-User-Email", "X-User-Role", "X-User-Permissions")
+            logIn(MemberType.MEMBER, LoginSite.USER)
+            val req = request("GET", "/api/v1/member/me", LoginSite.USER).apply { names.forEach { addHeader(it, "forged") } }
+
+            run(req)
+
+            val seen = checkNotNull(passed)
+            assertThat(names.mapNotNull { seen.getHeader(it) }).isEmpty()
+            assertThat(names.flatMap { Collections.list(seen.getHeaders(it)) }).isEmpty()
+            assertThat(Collections.list(seen.headerNames)).contains("X-Site").doesNotContainAnyElementsOf(names)
         }
 
         @Test

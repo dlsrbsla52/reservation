@@ -11,7 +11,6 @@ import com.media.bus.iam.auth.repository.RolePermissionRepository
 import com.media.bus.iam.auth.repository.RoleRepository
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.auth.service.RoleResolutionService
-import com.media.bus.iam.auth.session.LoginSessionService
 import com.media.bus.iam.member.dto.MemberWithRole
 import com.media.bus.iam.member.entity.MemberEntity
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
@@ -34,7 +33,6 @@ class AdminMemberService(
     private val adminRegisterRequestValidator: AdminRegisterRequestValidator,
     private val memberRepository: MemberRepository,
     private val roleResolutionService: RoleResolutionService,
-    private val loginSessionService: LoginSessionService,
     private val memberRoleRepository: MemberRoleRepository,
     private val rolePermissionRepository: RolePermissionRepository,
     private val memberStatusHistoryRepository: MemberStatusHistoryRepository,
@@ -109,14 +107,10 @@ class AdminMemberService(
         return AdminMemberDetailResponse.of(member, memberType, role, permissions)
     }
 
-    /** 회원을 모든 기기에서 로그아웃시킨다. 비밀번호가 샜으면 다시 로그인할 수 있으므로 정지와 함께 쓴다. */
-    @Transactional(readOnly = true)
-    fun forceLogout(targetMemberId: UUID) {
-        memberRepository.findById(targetMemberId) ?: throw BusinessException(AuthResult.MEMBER_NOT_FOUND)
-
-        loginSessionService.endAll(targetMemberId)
-
-        log.info("[AdminMemberService.forceLogout] 강제 로그아웃 완료. targetMemberId={}", targetMemberId)
+    /** 요청자가 활성이고 대상이 있는지 두 행을 잠가 확인한다. 세션은 부른 Facade가 커밋 뒤에 끝낸다. */
+    @Transactional
+    fun requireLogoutAllowed(requesterId: UUID, targetMemberId: UUID) {
+        memberRepository.lockWithActiveRequester(requesterId, targetMemberId)
     }
 
     /** 임시 비밀번호로 바꾸고 다음 로그인 때 변경을 강제한다. 정지 상태는 그대로 둔다 */

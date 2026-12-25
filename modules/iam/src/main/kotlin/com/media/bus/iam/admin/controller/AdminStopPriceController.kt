@@ -136,7 +136,8 @@ class AdminStopPriceController(
         summary = "정류소 일괄 등록",
         description = "공공 API 전체 정류소를 가져와 저장·갱신합니다. 받을 수 없는 행은 건너뛰고 failedCount로 셉니다. " +
             "모든 행이 거부되면 아무것도 저장하지 않고 500으로 끝납니다. " +
-            "공공 API가 정류소를 모자라게 돌려줘도 500으로 끝나며, 그 앞까지 저장한 정류소는 남으므로 다시 실행합니다.",
+            "공공 API가 정류소를 모자라게 돌려주면 409 S0031로 끝나며, 그 앞까지 저장한 정류소는 남으므로 다시 실행합니다. " +
+            "다른 일괄 등록이 실행 중이어도 409입니다.",
     )
     @PostMapping("/register/bulk")
     fun registerBulk(@CurrentMember requester: MemberPrincipal): ApiResponse<StopBulkRegisterResponse> =

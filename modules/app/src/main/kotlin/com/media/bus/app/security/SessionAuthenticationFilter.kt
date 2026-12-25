@@ -1,18 +1,17 @@
 package com.media.bus.app.security
 
-import com.media.bus.common.exceptions.BaseException
 import com.media.bus.common.logging.MdcLoggingFilter
 import com.media.bus.common.result.type.CommonResult
 import com.media.bus.contract.security.LoginSite
 import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.iam.auth.result.AuthResult
 import com.media.bus.iam.auth.session.LoginSessionService
-import io.github.resilience4j.bulkhead.BulkheadFullException
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.slf4j.LoggerFactory
 import org.slf4j.MDC
+import org.springframework.dao.DataAccessException
 import org.springframework.http.HttpStatus
 import org.springframework.web.filter.OncePerRequestFilter
 import org.springframework.web.servlet.HandlerExceptionResolver
@@ -78,12 +77,10 @@ class SessionAuthenticationFilter(
 
         val principal = try {
             loginSessionService.findMember(request, site)
-        } catch (e: BulkheadFullException) {
-            exceptionResolver.resolveException(request, response, null, e)
-
-            return
-        } catch (e: BaseException) {
-            exceptionResolver.resolveException(request, response, null, e)
+        } catch (e: DataAccessException) {
+            throw e
+        } catch (e: Exception) {
+            exceptionResolver.resolveException(request, response, null, e) ?: throw e
 
             return
         }
@@ -93,6 +90,8 @@ class SessionAuthenticationFilter(
 
             return
         }
+
+        MDC.put(MdcLoggingFilter.MDC_MEMBER_ID, principal.id.toString())
 
         if (ApiPathPolicy.isAdmin(path) && !principal.memberType.isAdmin) {
             log.warn(
@@ -131,7 +130,6 @@ class SessionAuthenticationFilter(
         }
 
         sanitized.setAttribute(MemberPrincipal.REQUEST_ATTRIBUTE_KEY, principal)
-        MDC.put(MdcLoggingFilter.MDC_MEMBER_ID, principal.id.toString())
         chain.doFilter(sanitized, response)
     }
 }

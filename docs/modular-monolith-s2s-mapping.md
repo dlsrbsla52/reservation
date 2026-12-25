@@ -12,7 +12,8 @@
 |---|---|---|---|
 | `com.media.bus.reservation.reservation.port.StopLookupPort` | reservation | `ReservationStopLookupAdapter` | `StopResolutionService` |
 | `com.media.bus.reservation.contract.port.MemberLookupPort` | reservation | `ReservationMemberLookupAdapter` | `MemberVerificationService` |
-| `com.media.bus.iam.port.StopAdminPort` | iam | `IamStopAdminAdapter` | `AdminStopPriceFacade`, `PartnerBookingApiFacade`, `AdminPartnerBookingFacade`, `AdminBookingViewAssembler` |
+| `com.media.bus.iam.port.StopAdminPort` | iam | `IamStopAdminAdapter` | `AdminStopPriceFacade`, `PartnerBookingApiFacade` |
+| `com.media.bus.iam.port.BookingStopLookupPort` | iam | `IamBookingStopLookupAdapter` | `AdminBookingViewAssembler`, `AdminPartnerBookingFacade`, `AdminBookingConfirmFacade`, `PartnerBookingApiFacade` |
 | `com.media.bus.iam.port.RegionLookupPort` | iam | `IamRegionLookupAdapter` | `AdminRegionFacade`, `SalesZoneService`, `CommissionRateService` |
 | `com.media.bus.iam.port.ContractAdminPort` | iam | `IamContractAdminAdapter` | `AdminBusinessContractFacade` |
 | `com.media.bus.iam.port.ReservationAdminPort` | iam | `IamReservationAdminAdapter` | `AdminReservationFacade` |
@@ -44,7 +45,7 @@
 | `getStopByPk(UUID)` | `GET /api/v1/internal/stop?pk=` | `StopService.getBusStop(StopSearchCriteria.of(setOf(pk), null, null))` | `StopSearchCriteria.of` | `BusStopResponse` → iam `StopInfo`. **`unitPrice` 유지 계약 테스트**(기본값 `null`이라 빠뜨려도 컴파일됨) |
 | `getStopByStopId(String)` | `GET /api/v1/internal/stop?stopId=` | 같음(`stopId`) | 같음 | 같음 |
 | `getStopByStopName(String)` | `GET /api/v1/internal/stop?stopName=` | 같음(`stopName`) | 같음 | 같음 |
-| `getStopsByPks(Collection<UUID>)` | `POST /api/v1/internal/stop/bulk` | `StopService.getBusStopsByIds` | **1단계 이관** | 빈 입력은 호출 없이 빈 리스트 |
+| `BookingStopLookupPort.findBookingStops(Collection<UUID>)`(예전 `getStopsByPks`) | `POST /api/v1/internal/stop/bulk` | `StopConfirmQueryService.findBookingStops` | 200개 초과 → 400/`00260` | `BookingStopView` → iam `BookingStopInfo`(표준 ID·좌표·등급·지역 이름, 단가 없음). 빈 입력은 호출 없이 빈 맵 |
 | `getStopPage(page, size, keyword, stopsType)` | `GET /api/v1/internal/stop/page` | `StopService.getBusStopPage` | 기존부터 서비스(`StopType.parseFilter` → 400). 컨트롤러 보정 없음 | `PageResult` 필드 변환 |
 | `getStopPrice(UUID)` | `GET /api/v1/internal/stop/price/{stopId}` | `StopPriceService.getPrice` | 없음 | `null` 그대로 |
 | `createStopPrice(...)` | `POST /api/v1/internal/stop/price` | `StopPriceService.createPrice` | **1단계 이관**: 0 이하 단가 → 400/`00260` | `StopPriceResponse` → `StopPriceInfo` |

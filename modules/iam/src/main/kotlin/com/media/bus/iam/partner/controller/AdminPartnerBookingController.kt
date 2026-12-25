@@ -75,7 +75,8 @@ class AdminPartnerBookingController(
 
     @Operation(
         summary = "가부킹 승인",
-        description = "건별로 처리하고 결과는 요청 순서다. 없음(R0017) → 가부킹 신청이 아님(R0006) → 거래 중지(A0063) → 등급 없음(R0015) 순서로 하나만 준다.",
+        description = "건별로 처리하고 결과는 요청 순서다. 없음(R0017) → 가부킹 신청이 아님(R0006) → 거래 중지(A0063) → 등급 없음(R0015) 순서로 하나만 준다. " +
+            "만료 시각이 지난 신청이면 이어서 같은 회사의 다른 요청과 겹침(R0014) → 회사 한도 초과(R0009)를 본다.",
     )
     @PostMapping("/approve")
     fun approve(

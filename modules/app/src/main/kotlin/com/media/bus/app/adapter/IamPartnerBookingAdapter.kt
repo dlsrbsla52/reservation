@@ -76,7 +76,14 @@ class IamPartnerBookingAdapter(
         page: Int,
         size: Int,
     ): PageResult<BookingBoardStop> = callProvider {
-        partnerBookingFacade.findBoard(keyword, agencyId, page, size).map { BookingBoardStop(it.stopId, it.arsNo, it.stopName, it.ours) }
+        partnerBookingFacade.findBoard(keyword, agencyId, page, size).map {
+            BookingBoardStop(
+                stopId = it.stopId,
+                arsNo = it.arsNo,
+                stopName = it.stopName,
+                ours = it.ours,
+            )
+        }
     }
 
     override fun findBookings(
@@ -103,7 +110,11 @@ class IamPartnerBookingAdapter(
 
     override fun findLastContact(agencyId: UUID, requesterId: UUID): PartnerBookingContactInfo? = callProvider {
         partnerBookingFacade.findLastContact(agencyId, requesterId)?.let {
-            PartnerBookingContactInfo(it.contactName, it.contactPhone, it.contactEmail)
+            PartnerBookingContactInfo(
+                contactName = it.contactName,
+                contactPhone = it.contactPhone,
+                contactEmail = it.contactEmail,
+            )
         }
     }
 

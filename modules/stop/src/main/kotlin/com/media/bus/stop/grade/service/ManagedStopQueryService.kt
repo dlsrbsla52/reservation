@@ -92,17 +92,6 @@ class ManagedStopQueryService(
         return codes.mapValues { (_, code) -> chains[code].orEmpty() }
     }
 
-    /** 정류장 지역 이름(목록의 regionName과 같은 글자). 지역이 없으면 맵에 없다 */
-    @Transactional(readOnly = true)
-    fun findRegionNames(ids: Collection<UUID>): Map<UUID, String> {
-        if (ids.isEmpty()) return emptyMap()
-
-        val codes = regionCodes(ids)
-        val names = regionService.findFullNames(codes.values)
-
-        return codes.mapNotNull { (pk, code) -> names[code]?.let { pk to it } }.toMap()
-    }
-
     /** 현재 등급표에서 5자리 코드로 찾는다. 없는 코드는 맵에 없다 */
     @Transactional(readOnly = true)
     fun findGradeCandidates(arsNos: Collection<String>): Map<String, List<GradeCandidate>> {

@@ -4,16 +4,20 @@ import com.media.bus.stop.dto.request.SimpleStopCreateRequest
 import com.media.bus.stop.entity.StopEntity
 import com.media.bus.stop.entity.StopTable
 import com.media.bus.stop.entity.enums.StopType
+import com.media.bus.stop.grade.entity.GradePriceEntity
+import com.media.bus.stop.grade.entity.GradePriceTable
 import com.media.bus.stop.grade.entity.GradeTableTable
 import com.media.bus.stop.grade.entity.ManagedStopTable
 import com.media.bus.stop.grade.entity.StopGradeTable
 import com.media.bus.stop.grade.entity.enums.GradeTableStatus
 import com.media.bus.stop.grade.entity.enums.ManagedStopStatus
+import com.media.bus.stop.grade.entity.enums.SalesGrade
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.deleteAll
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.insertAndGetId
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.*
@@ -41,6 +45,20 @@ fun clearGradeTables() {
     StopGradeTable.deleteAll()
     ManagedStopTable.deleteAll()
     GradeTableTable.deleteAll()
+}
+
+/** 등급별 단가를 모두 비운다. 등급과 적용 시작일이 유니크라 테스트마다 비우고 시작한다. 트랜잭션 안에서 부른다 */
+fun deleteGradePrices() {
+    GradePriceTable.deleteAll()
+}
+
+/** 등급별 단가 한 줄을 저장한다. 등록 API와 달리 지난 시작일도 된다. 트랜잭션 안에서 부른다 */
+fun saveGradePrice(
+    grade: String,
+    effectiveFrom: LocalDate,
+    monthlyPrice: Long,
+) {
+    GradePriceEntity.create(SalesGrade.valueOf(grade), effectiveFrom, BigDecimal.valueOf(monthlyPrice), UUID.randomUUID())
 }
 
 /** 정류장을 저장하고 PK를 돌려준다. 트랜잭션 안에서 부른다 */

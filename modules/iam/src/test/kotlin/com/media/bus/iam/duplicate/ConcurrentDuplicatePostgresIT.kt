@@ -162,15 +162,15 @@ class ConcurrentDuplicatePostgresIT {
     @Test
     fun `같은 아이디로 파트너 계정을 동시에 만들면 매번 하나만 저장되고 나머지는 모두 00250(409)이며 회원·역할·회사 연결·감사 로그를 남기지 않는다`() {
         val rounds = List(ROUNDS) {
-            val adminId = UUID.randomUUID()
-            val agencyId = saveAgency(adminId)
+            val adminIds = saveMasters(CONCURRENCY)
+            val agencyId = saveAgency(adminIds.first())
             val key = newKey()
             val requests = List(CONCURRENCY) { partnerRequest(loginId = key, email = "${key}_$it@example.com") }
 
-            val outcomes = race { index -> partnerFacade.create(adminId, agencyId, requests[index]) }
+            val outcomes = race { index -> partnerFacade.create(adminIds[index], agencyId, requests[index]) }
 
             val winner = requests.getOrNull(outcomes.indexOf(null))?.let { it.loginId to it.email }
-            resultOf(outcomes, *partnerRows(key, winner, adminId, agencyId))
+            resultOf(outcomes, *partnerRows(key, winner, adminIds, agencyId))
         }
 
         assertThat(rounds).containsOnly(expectedRace("00250/409", *PARTNER_ROWS_ONE_SAVED))
@@ -179,15 +179,15 @@ class ConcurrentDuplicatePostgresIT {
     @Test
     fun `같은 이메일로 파트너 계정을 동시에 만들면 매번 하나만 저장되고 나머지는 모두 00251(409)이며 회원·역할·회사 연결·감사 로그를 남기지 않는다`() {
         val rounds = List(ROUNDS) {
-            val adminId = UUID.randomUUID()
-            val agencyId = saveAgency(adminId)
+            val adminIds = saveMasters(CONCURRENCY)
+            val agencyId = saveAgency(adminIds.first())
             val key = newKey()
             val requests = List(CONCURRENCY) { partnerRequest(loginId = "${key}_$it", email = "$key@example.com") }
 
-            val outcomes = race { index -> partnerFacade.create(adminId, agencyId, requests[index]) }
+            val outcomes = race { index -> partnerFacade.create(adminIds[index], agencyId, requests[index]) }
 
             val winner = requests.getOrNull(outcomes.indexOf(null))?.let { it.loginId to it.email }
-            resultOf(outcomes, *partnerRows(key, winner, adminId, agencyId))
+            resultOf(outcomes, *partnerRows(key, winner, adminIds, agencyId))
         }
 
         assertThat(rounds).containsOnly(expectedRace("00251/409", *PARTNER_ROWS_ONE_SAVED))
@@ -195,7 +195,8 @@ class ConcurrentDuplicatePostgresIT {
 
     @Test
     fun `같은 아이디나 이메일의 회원이 커밋되기 전에 파트너 계정을 만들면 그 커밋을 기다린 뒤 00250과 00251(409)이고 아무것도 남기지 않는다`() {
-        val adminId = UUID.randomUUID()
+        val adminIds = saveMasters(1)
+        val adminId = adminIds.single()
         val agencyId = saveAgency(adminId)
         val sameLoginId = newKey()
         val sameEmail = newKey()
@@ -208,9 +209,9 @@ class ConcurrentDuplicatePostgresIT {
         }
 
         assertThat(listOf(byLoginId, byEmail)).containsExactly(Pending(true, "00250/409"), Pending(true, "00251/409"))
-        assertThat(mapOf(*partnerRows(sameLoginId, sameLoginId to "$sameLoginId@example.com", adminId, agencyId)))
+        assertThat(mapOf(*partnerRows(sameLoginId, sameLoginId to "$sameLoginId@example.com", adminIds, agencyId)))
             .isEqualTo(mapOf(*PARTNER_ROWS_ONLY_HOLDER))
-        assertThat(mapOf(*partnerRows(sameEmail, sameEmail to "$sameEmail@example.com", adminId, agencyId)))
+        assertThat(mapOf(*partnerRows(sameEmail, sameEmail to "$sameEmail@example.com", adminIds, agencyId)))
             .isEqualTo(mapOf(*PARTNER_ROWS_ONLY_HOLDER))
     }
 
@@ -395,10 +396,10 @@ class ConcurrentDuplicatePostgresIT {
     private fun partnerRows(
         key: String,
         winner: Pair<String, String>?,
-        adminId: UUID,
+        adminIds: List<UUID>,
         agencyId: UUID,
     ): Array<Pair<String, Int>> =
-        memberRows(key, winner, listOf(adminId), AuditAction.PARTNER_ACCOUNT_CREATE) +
+        memberRows(key, winner, adminIds, AuditAction.PARTNER_ACCOUNT_CREATE) +
             ("회사 연결" to count("SELECT count(*) FROM auth.sales_agency_member WHERE agency_id = ?", agencyId))
 
     private fun auditCount(adminId: UUID): Int = count("SELECT count(*) FROM audit.audit_log WHERE actor_id = ?", adminId.toString())

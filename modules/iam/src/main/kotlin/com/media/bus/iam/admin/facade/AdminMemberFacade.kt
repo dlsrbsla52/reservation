@@ -70,8 +70,10 @@ class AdminMemberFacade(
         auditLogService.adminAction(requesterId, AuditAction.MEMBER_UNSUSPEND, AuditTargetType.MEMBER, targetMemberId, "reason" to reason)
     }
 
+    /** 회원을 모든 기기에서 로그아웃시킨 뒤 감사 기록을 남긴다. 세션 저장소 장애면 실패한다. 비밀번호가 샜으면 다시 로그인할 수 있으므로 정지와 함께 쓴다 */
     fun forceLogout(requesterId: UUID, targetMemberId: UUID) {
-        adminMemberService.forceLogout(targetMemberId)
+        adminMemberService.requireLogoutAllowed(requesterId, targetMemberId)
+        loginSessionService.endAll(targetMemberId)
         auditLogService.adminAction(requesterId, AuditAction.MEMBER_FORCE_LOGOUT, AuditTargetType.MEMBER, targetMemberId)
     }
 

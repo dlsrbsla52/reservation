@@ -17,8 +17,8 @@ import com.media.bus.iam.partner.dto.PartnerBookingSetting
 import com.media.bus.iam.partner.dto.UpdatePartnerBookingConfirmNotesRequest
 import com.media.bus.iam.partner.dto.UpdatePartnerBookingSettingRequest
 import com.media.bus.iam.partner.service.BookingAgencyService
+import com.media.bus.iam.port.BookingStopLookupPort
 import com.media.bus.iam.port.PartnerBookingAdminPort
-import com.media.bus.iam.port.StopAdminPort
 import com.media.bus.iam.port.dto.booking.BookingConfirmNotesInfo
 import com.media.bus.iam.port.dto.booking.PartnerBookingSearch
 import com.media.bus.iam.port.dto.reservation.AdminValueChange
@@ -30,7 +30,7 @@ import java.util.*
 @Service
 class AdminPartnerBookingFacade(
     private val bookingPort: PartnerBookingAdminPort,
-    private val stopAdminPort: StopAdminPort,
+    private val bookingStopLookupPort: BookingStopLookupPort,
     private val bookingAgencyService: BookingAgencyService,
     private val viewAssembler: AdminBookingViewAssembler,
     private val auditLogService: AuditLogService,
@@ -54,7 +54,7 @@ class AdminPartnerBookingFacade(
     ): BookingProcessResponse {
         val bookings = bookingPort.findBookingsByIds(bookingIds).associateBy { it.bookingId }
         val agencies = bookingAgencyService.findByIds(bookings.values.map { it.agencyId }.toSet())
-        val stops = stopAdminPort.getManagedStopInfos(bookings.values.map { it.stopId }.toSet())
+        val stops = bookingStopLookupPort.getManagedStopInfos(bookings.values.map { it.stopId }.toSet())
         val refusal = { bookingId: UUID ->
             bookings[bookingId]
                 ?.takeIf { it.status == PENDING }
@@ -78,7 +78,12 @@ class AdminPartnerBookingFacade(
         bookingId: UUID,
         request: UpdatePartnerBookingConfirmNotesRequest,
     ): AdminBookingConfirmation {
-        val notes = BookingConfirmNotesInfo(request.creativeNote, request.reportNote, request.replacementNote, request.note)
+        val notes = BookingConfirmNotesInfo(
+            creativeNote = request.creativeNote,
+            reportNote = request.reportNote,
+            replacementNote = request.replacementNote,
+            note = request.note,
+        )
         val change = bookingPort.updateConfirmNotes(adminId, bookingId, notes)
 
         if (change.changedFields.isNotEmpty()) {

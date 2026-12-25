@@ -12,6 +12,7 @@ import com.media.bus.app.adapter.ReservationMemberLookupAdapter
 import com.media.bus.app.adapter.ReservationStopLookupAdapter
 import com.media.bus.app.security.ApiPathPolicy
 import com.media.bus.app.security.SessionAuthenticationFilter
+import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.app.web.logIn
 import com.media.bus.app.web.siteHeader
 import com.media.bus.contract.entity.member.MemberType
@@ -33,7 +34,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.ApplicationContext
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.session.FindByIndexNameSessionRepository
@@ -46,28 +46,7 @@ import java.net.http.HttpResponse
 import java.util.*
 
 /** 앱 전체 컨텍스트 기동과 공개 표면 */
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = [
-        "management.server.port=0",
-        "server.address=127.0.0.1",
-        "spring.datasource.url=jdbc:h2:mem:bus-context-test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
-        "spring.datasource.driver-class-name=org.h2.Driver",
-        "spring.datasource.username=sa",
-        "spring.datasource.password=",
-        "spring.liquibase.enabled=false",
-        "spring.data.redis.host=127.0.0.1",
-        "spring.data.redis.port=1",
-        "management.health.redis.enabled=false",
-        "reservation.hold.expiry-enabled=false",
-        "cookie.secure=false",
-        "app.session.in-memory=true",
-        "cors.allowed-origin=http://localhost:3000",
-        "cors.admin-allowed-origin=http://admin.localhost:3001",
-        "seoul.api.key=dummy",
-        "app.security.expose-api-docs=false",
-    ],
-)
+@BusAppContextTest
 @DisplayName("앱 전체 컨텍스트")
 class BusApplicationContextTest {
 

@@ -397,6 +397,28 @@ class PartnerBookingPostgresIT {
     }.await()
 
     @Test
+    fun `승인이 부킹 행을 기다리는 동안 기본 유지 기간이 바뀌면 바뀐 기간으로 만료를 정한다`() {
+        val adminId = UUID.randomUUID()
+        val bookingId = env.book(UUID.randomUUID(), env.stop())
+        env.bookings.updateSetting(adminId, 10)
+
+        try {
+            val approving = env.tx {
+                ReservationTable.update({ ReservationTable.id eq bookingId }) { it[ReservationTable.status] = ReservationStatus.PENDING }
+                val waiting = postgres.submit { env.bookings.approve(adminId, bookingId, null) }.also { postgres.awaitLockWaiters(1) }
+                postgres.submit { env.bookings.updateSetting(adminId, 20) }.await().getOrThrow()
+                waiting
+            }
+
+            approving.await().getOrThrow()
+            assertThat(env.saved(bookingId).holdExpiresAt)
+                .isBetween(OffsetDateTime.now().plusDays(19), OffsetDateTime.now().plusDays(21))
+        } finally {
+            env.bookings.updateSetting(adminId, null)
+        }
+    }
+
+    @Test
     fun `부킹 행을 기다리는 동안 상태가 바뀌면 바뀐 상태로 판단한다`() {
         val agency = UUID.randomUUID()
         val cancelledFirst = env.book(agency, env.stop())

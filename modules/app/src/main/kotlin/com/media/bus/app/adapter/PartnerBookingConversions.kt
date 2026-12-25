@@ -6,6 +6,7 @@ import com.media.bus.iam.port.dto.booking.BookingHistoryInfo
 import com.media.bus.iam.port.dto.booking.PartnerBookingInfo
 import com.media.bus.reservation.booking.dto.BookingConfirmationView
 import com.media.bus.reservation.booking.dto.BookingHistoryView
+import com.media.bus.reservation.booking.dto.ConfirmNotes
 import com.media.bus.reservation.booking.dto.PartnerBookingView
 
 /** 파트너 부킹을 iam 포트 값으로 옮긴다. 파트너 화면과 부킹 관리 어댑터가 함께 쓴다 */
@@ -47,7 +48,20 @@ internal fun BookingConfirmationView.toConfirmationInfo() = BookingConfirmationI
     unitPrice = unitPrice,
     unitPriceSource = unitPriceSource.name,
     regionName = regionName,
-    notes = BookingConfirmNotesInfo(notes.creativeNote, notes.reportNote, notes.replacementNote, notes.note),
+    notes = BookingConfirmNotesInfo(
+        creativeNote = notes.creativeNote,
+        reportNote = notes.reportNote,
+        replacementNote = notes.replacementNote,
+        note = notes.note,
+    ),
+)
+
+/** 확정 줄의 글자 칸 넷을 reservation 입력으로 옮긴다. 확정과 글자 칸 수정이 함께 쓴다 */
+internal fun BookingConfirmNotesInfo.toConfirmNotes() = ConfirmNotes(
+    creativeNote = creativeNote,
+    reportNote = reportNote,
+    replacementNote = replacementNote,
+    note = note,
 )
 
 /** 부킹 이력 한 줄을 iam 포트 값으로 옮긴다 */

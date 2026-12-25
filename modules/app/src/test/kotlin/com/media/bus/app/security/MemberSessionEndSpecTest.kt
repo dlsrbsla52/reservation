@@ -32,8 +32,10 @@ import org.springframework.dao.QueryTimeoutException
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.session.FindByIndexNameSessionRepository
 import org.springframework.session.MapSession
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.net.http.HttpResponse
 import java.util.*
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** 회원의 세션을 끝내는 작업이 세션 저장소 장애에도 결과와 감사 기록을 남기는지 실제 요청과 DB로 확인한다 */
 @BusAppContextTest
@@ -61,6 +63,8 @@ class MemberSessionEndSpecTest {
 
         @Volatile
         private var broken: StorePart? = null
+
+        val calledInTransaction: MutableList<Boolean> = CopyOnWriteArrayList()
 
         fun <T> whileBroken(part: StorePart, block: () -> T): T {
             broken = part
@@ -90,6 +94,7 @@ class MemberSessionEndSpecTest {
         }
 
         private fun failIfBroken(part: StorePart) {
+            calledInTransaction += TransactionSynchronizationManager.isActualTransactionActive()
             if (broken == part) throw QueryTimeoutException("Redis command timed out")
         }
     }
@@ -197,6 +202,18 @@ class MemberSessionEndSpecTest {
 
             target.sessions.forEach(api::assertLoggedOut)
             assertAuditedOnce(AuditAction.MEMBER_FORCE_LOGOUT, target)
+        }
+    }
+
+    @Test
+    fun `강제 로그아웃은 회원 행을 잠근 트랜잭션이 끝난 뒤에 세션 저장소를 부른다`() {
+        listOf(prepareMember(), preparePartner()).forEach { target ->
+            val request = logoutRequestFor(target)
+            sessionStore.calledInTransaction.clear()
+
+            api.assertSuccess(request())
+
+            assertThat(sessionStore.calledInTransaction).isNotEmpty().containsOnly(false)
         }
     }
 

@@ -41,7 +41,7 @@ class PartnerAccountFacadeSpecTest {
 
     init {
         every { passwordVerifier.encode(TEMPORARY_PASSWORD) } returns ENCODED_PASSWORD
-        every { partnerAccountService.reissuePassword(agencyId, memberId, ENCODED_PASSWORD) } just Runs
+        every { partnerAccountService.reissuePassword(adminId, agencyId, memberId, ENCODED_PASSWORD) } just Runs
         every { auditLogWriter.write(any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers {
             written += WrittenAudit(firstArg(), secondArg(), thirdArg(), arg(4), arg(7))
         }
@@ -54,7 +54,7 @@ class PartnerAccountFacadeSpecTest {
         assertThatCode { facade.reissuePassword(adminId, agencyId, memberId, TEMPORARY_PASSWORD) }.doesNotThrowAnyException()
 
         assertThat(written).containsExactly(expectedAudit())
-        verify(exactly = 1) { partnerAccountService.reissuePassword(agencyId, memberId, ENCODED_PASSWORD) }
+        verify(exactly = 1) { partnerAccountService.reissuePassword(adminId, agencyId, memberId, ENCODED_PASSWORD) }
         verify(exactly = 1) { sessionRepository.findByPrincipalName(memberId.toString()) }
     }
 
@@ -67,7 +67,7 @@ class PartnerAccountFacadeSpecTest {
         assertThatCode { facade.reissuePassword(adminId, agencyId, memberId, TEMPORARY_PASSWORD) }.doesNotThrowAnyException()
 
         assertThat(written).containsExactly(expectedAudit())
-        verify(exactly = 1) { partnerAccountService.reissuePassword(agencyId, memberId, ENCODED_PASSWORD) }
+        verify(exactly = 1) { partnerAccountService.reissuePassword(adminId, agencyId, memberId, ENCODED_PASSWORD) }
         verify(exactly = 1) { sessionRepository.deleteById(session.id) }
     }
 

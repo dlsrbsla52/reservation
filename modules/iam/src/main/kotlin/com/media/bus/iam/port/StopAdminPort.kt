@@ -20,9 +20,6 @@ interface StopAdminPort {
     /** stopName(이름 전방 일치) 기준으로 최대 100건을 조회한다. 초과하면 400으로 페이지 검색을 안내한다. */
     fun getStopByStopName(stopName: String): List<StopInfo>
 
-    /** pk(UUID) 복수 일괄 조회. 누락된 id는 결과에 포함되지 않는다. */
-    fun getStopsByPks(pks: Collection<UUID>): List<StopInfo>
-
     /** 관리자 목록 화면용 정류소 페이지 조회. `keyword`·`stopsType`은 선택 필터. */
     fun getStopPage(
         page: Int,
@@ -64,7 +61,7 @@ interface StopAdminPort {
     /** 정류소 단건 수기 등록. */
     fun createSimpleStop(request: SimpleStopCreateRequest, registeredById: UUID)
 
-    /** 공공 API 전체 정류소 일괄 등록. 이미 실행 중이면 409. */
+    /** 공공 API 전체 정류소 일괄 등록. 이미 실행 중이거나 공공 API가 정류소를 모자라게 돌려주면(S0031) 409. */
     fun registerBulk(): StopBulkRegisterInfo
 
     /** 부킹할 수 있는 정류장만 이름순으로 조회한다. */
@@ -74,12 +71,6 @@ interface StopAdminPort {
         size: Int,
     ): PageResult<BookableStopInfo>
 
-    /** 관리 대상 정류장의 등급과 부킹 가능 여부. 관리 대상이 아니면 맵에 없다. */
-    fun getManagedStopInfos(stopIds: Collection<UUID>): Map<UUID, ManagedStopInfo>
-
     /** 정류장 지역에서 상위로 올라간 코드 목록(아래 → 위). 지역이 없으면 맵에 없다. */
     fun getRegionChains(stopIds: Collection<UUID>): Map<UUID, List<String>>
-
-    /** 정류장 지역 이름(관리 대상 정류장 목록의 regionName과 같은 글자). 지역이 없으면 맵에 없다. */
-    fun getRegionNames(stopIds: Collection<UUID>): Map<UUID, String>
 }

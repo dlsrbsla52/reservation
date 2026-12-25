@@ -13,7 +13,6 @@ import org.slf4j.MDC
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
-import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.security.core.context.SecurityContextHolder
 import java.util.concurrent.atomic.AtomicReference
 
@@ -153,37 +152,14 @@ class MdcLoggingFilterTest {
         }
 
         @Test
-        fun `anonymousUser일 때 memberId를 MDC에 주입하지 않는다`() {
-            val anonymousAuth = UsernamePasswordAuthenticationToken(
-                "anonymousUser",
-                null,
-                listOf(SimpleGrantedAuthority("ROLE_ANONYMOUS")),
-            )
-            SecurityContextHolder.getContext().authentication = anonymousAuth
+        fun `SecurityContext에 로그인한 인증 객체가 있어도 이 필터가 memberId를 넣지 않는다`() {
+            val authentication = UsernamePasswordAuthenticationToken.authenticated("user-abc", null, emptyList())
+            SecurityContextHolder.getContext().authentication = authentication
             val captured = captureFromMdc("memberId")
 
             filter.doFilter(MockHttpServletRequest(), MockHttpServletResponse(), filterChain)
 
-            assertThat(captured.get()).isNull()
-        }
-
-        @Test
-        fun `SecurityContext가 비어있으면 memberId를 MDC에 주입하지 않는다`() {
-            val captured = captureFromMdc("memberId")
-
-            filter.doFilter(MockHttpServletRequest(), MockHttpServletResponse(), filterChain)
-
-            assertThat(captured.get()).isNull()
-        }
-
-        @Test
-        fun `인증 객체가 있어도 isAuthenticated()가 false면 주입하지 않는다`() {
-            val unauthenticated = UsernamePasswordAuthenticationToken.unauthenticated("some-user", null)
-            SecurityContextHolder.getContext().authentication = unauthenticated
-            val captured = captureFromMdc("memberId")
-
-            filter.doFilter(MockHttpServletRequest(), MockHttpServletResponse(), filterChain)
-
+            assertThat(authentication.isAuthenticated).isTrue()
             assertThat(captured.get()).isNull()
         }
     }
@@ -222,8 +198,8 @@ class MdcLoggingFilterTest {
         }
 
         @Test
-        fun `요청 완료 후 memberId가 MDC에서 제거된다`() {
-            authenticateAs("user-abc")
+        fun `앞 요청이 남긴 memberId는 뒤 요청이 끝날 때 지워진다`() {
+            MDC.put("memberId", "previous-member")
 
             filter.doFilter(MockHttpServletRequest(), MockHttpServletResponse(), filterChain)
 
@@ -231,11 +207,10 @@ class MdcLoggingFilterTest {
         }
 
         @Test
-        fun `필터 체인에서 ServletException이 발생해도 MDC가 정리된다`() {
+        fun `인증 필터가 memberId를 넣은 뒤 ServletException이 발생해도 MDC가 정리된다`() {
             val request = MockHttpServletRequest()
             request.addHeader("X-Request-ID", "error-request")
-            authenticateAs("user-xyz")
-            every { filterChain.doFilter(any(), any()) } throws ServletException("downstream error")
+            failAfterLogin(ServletException("downstream error"))
 
             assertThatThrownBy { filter.doFilter(request, MockHttpServletResponse(), filterChain) }
                 .isInstanceOf(ServletException::class.java)
@@ -246,12 +221,12 @@ class MdcLoggingFilterTest {
         }
 
         @Test
-        fun `필터 체인에서 RuntimeException이 발생해도 MDC가 정리된다`() {
-            authenticateAs("user-xyz")
-            every { filterChain.doFilter(any(), any()) } throws RuntimeException("unexpected")
+        fun `인증 필터가 memberId를 넣은 뒤 RuntimeException이 발생해도 MDC가 정리된다`() {
+            failAfterLogin(RuntimeException("unexpected"))
 
             assertThatThrownBy { filter.doFilter(MockHttpServletRequest(), MockHttpServletResponse(), filterChain) }
                 .isInstanceOf(RuntimeException::class.java)
+                .hasMessage("unexpected")
 
             assertThat(MDC.get("requestId")).isNull()
             assertThat(MDC.get("memberId")).isNull()
@@ -295,12 +270,12 @@ class MdcLoggingFilterTest {
         return ref
     }
 
-    private fun authenticateAs(username: String) {
-        val auth = UsernamePasswordAuthenticationToken(
-            username,
-            null,
-            listOf(SimpleGrantedAuthority("ROLE_USER")),
-        )
-        SecurityContextHolder.getContext().authentication = auth
+    /** 체인이 인증 필터처럼 회원 ID를 넣은 다음 [error]로 끝나게 한다. */
+    private fun failAfterLogin(error: Exception) {
+        every { filterChain.doFilter(any(), any()) } answers {
+            MDC.put(MdcLoggingFilter.MDC_MEMBER_ID, "verified-member")
+
+            throw error
+        }
     }
 }

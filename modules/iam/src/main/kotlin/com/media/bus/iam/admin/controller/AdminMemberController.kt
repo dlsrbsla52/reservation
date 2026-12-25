@@ -130,7 +130,10 @@ class AdminMemberController(
     }
 
     /** 회원을 모든 기기에서 로그아웃시킨다. */
-    @Operation(summary = "회원 강제 로그아웃", description = "대상 회원을 모든 기기에서 바로 로그아웃시킵니다. 계정은 정지되지 않습니다.")
+    @Operation(
+        summary = "회원 강제 로그아웃",
+        description = "대상 회원을 모든 기기에서 바로 로그아웃시킵니다. 계정은 정지되지 않습니다. 요청한 관리자가 활성 상태가 아니면 403 A0069입니다.",
+    )
     @PostMapping("/members/{memberId}/logout")
     fun forceLogout(@CurrentMember requester: MemberPrincipal, @PathVariable memberId: UUID): ApiResponse<Unit?> {
         adminMemberFacade.forceLogout(requester.id, memberId)

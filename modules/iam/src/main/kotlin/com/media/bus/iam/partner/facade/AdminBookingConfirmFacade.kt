@@ -13,8 +13,8 @@ import com.media.bus.iam.partner.dto.ConfirmPartnerBookingsRequest
 import com.media.bus.iam.partner.dto.UpdatePartnerBookingConfirmRequest
 import com.media.bus.iam.partner.service.BookingAgencyService
 import com.media.bus.iam.partner.service.PartnerContextService
+import com.media.bus.iam.port.BookingStopLookupPort
 import com.media.bus.iam.port.PartnerBookingAdminPort
-import com.media.bus.iam.port.StopConfirmLookupPort
 import com.media.bus.iam.port.dto.booking.BookingConfirmCommand
 import com.media.bus.iam.port.dto.booking.BookingConfirmFailureInfo
 import com.media.bus.iam.port.dto.booking.BookingConfirmGroupInfo
@@ -30,7 +30,7 @@ import java.util.*
 @Service
 class AdminBookingConfirmFacade(
     private val bookingPort: PartnerBookingAdminPort,
-    private val stopConfirmLookupPort: StopConfirmLookupPort,
+    private val bookingStopLookupPort: BookingStopLookupPort,
     private val partnerContextService: PartnerContextService,
     private val bookingAgencyService: BookingAgencyService,
     private val auditLogService: AuditLogService,
@@ -121,7 +121,7 @@ class AdminBookingConfirmFacade(
 
         val bookings = bookingPort.findBookingsByIds(request.bookingIds).associateBy { it.bookingId }
         val agencies = bookingAgencyService.findByIds(bookings.values.map { it.agencyId }.toSet())
-        val values = stopConfirmLookupPort.findConfirmValues(bookings.values.map { it.stopId }.toSet(), salesCalendar.today())
+        val values = bookingStopLookupPort.findConfirmValues(bookings.values.map { it.stopId }.toSet(), salesCalendar.today())
         val requestedById = requested.associateBy { it.bookingId }
         val items = request.bookingIds.map { id ->
             BookingConfirmItems.toCommand(id, bookings[id]?.let { values[it.stopId] }, requestedById[id])

@@ -53,6 +53,7 @@ import org.springframework.web.util.UrlPathHelper
  *   - `/api/v1/admin/members`·`/api/v1/admin/admins`·`/api/v1/admin/users` (관리자의 회원 조회 — 검색어가 이름·이메일이다)
  *   - `/api/v1/admin/contract` (응답에 매니저 아이디·이메일), `/api/v1/admin/reservation` (상담 메모)
  *   - `/api/v1/admin/sales` (판매자 검색어가 아이디·이메일·이름이다)
+ *   - `/api/v1/admin/commission` (수수료 요율과 변경 사유), `/api/v1/contract` (내 계약의 이름과 금액)
  *   - `/api/v1/content/inquiry`·`/api/v1/admin/content/inquiry` (온라인 문의)
  *   - `/api/v1/partner` (파트너의 부킹 신청 — 광고주 이름과 메모가 오간다)
  *   - `/api/v1/admin/stop/grade-tables`·`/api/v1/admin/stop/route-file` (등급표와 노선정류소 파일 줄)
@@ -104,6 +105,8 @@ class AccessLoggingFilter : OncePerRequestFilter() {
             "/api/v1/admin/contract",
             "/api/v1/admin/reservation",
             "/api/v1/admin/sales",
+            "/api/v1/admin/commission",
+            "/api/v1/contract",
             "/api/v1/content/inquiry",
             "/api/v1/admin/content/inquiry",
             "/api/v1/partner",

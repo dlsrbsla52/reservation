@@ -1,5 +1,7 @@
 package com.media.bus.app.security
 
+import com.media.bus.app.support.BulkheadProbe
+import com.media.bus.app.support.awaitState
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.app.web.RedisAuditMockTestConfig
 import com.media.bus.app.web.answerAsEmptyRedis
@@ -14,6 +16,7 @@ import com.media.bus.iam.member.entity.MemberStatusHistoryTable
 import com.media.bus.iam.member.entity.MemberTable
 import com.media.bus.iam.member.entity.enumerated.MemberStatus
 import com.media.bus.reservation.reservation.entity.ReservationTable
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
@@ -111,6 +114,9 @@ class PasswordHashLoadTest {
     @Autowired
     private lateinit var transactionManager: PlatformTransactionManager
 
+    @Autowired
+    private lateinit var bulkheadRegistry: BulkheadRegistry
+
     @Value("\${local.server.port}")
     private var port: Int = 0
 
@@ -154,9 +160,7 @@ class PasswordHashLoadTest {
     fun `로그인이 몰려 비밀번호 계산이 밀려도 예약 조회는 성공한다`() {
         val session = session()
         encoder.close()
-        val logins = List(30) { logInAsync() }
-        encoder.awaitCall()
-        Thread.sleep(300)
+        val logins = sendUntilHashesWait { List(30) { logInAsync() } }
 
         val response = send("GET", "/api/v1/reservation/me", headers = session)
 
@@ -223,14 +227,30 @@ class PasswordHashLoadTest {
     fun `같은 아이디로 동시에 가입하면 나머지는 500이 아니라 409다`() {
         encoder.close()
         val newId = "new_$loginId"
-        val registrations = List(2) {
-            sendAsync("POST", "/api/v1/auth/register", registration(newId, "$it$newId@example.com"))
+        val registrations = sendUntilHashesWait {
+            List(2) { sendAsync("POST", "/api/v1/auth/register", registration(newId, "$it$newId@example.com")) }
         }
-        encoder.awaitCall()
-        Thread.sleep(300)
         encoder.open()
 
         assertThat(registrations.map { it.join().statusCode() }).containsExactlyInAnyOrder(200, 409)
+    }
+
+    /** 요청을 보내고, [minLookups]건 이상이 첫 DB 조회를 마쳐 DB 자리를 돌려주었으며(나머지는 429) 하나는 비밀번호를 계산하고 다른 것은 그 자리를 기다릴 때까지 기다린다 */
+    private fun <T> sendUntilHashesWait(minLookups: Int = 2, send: () -> List<T>): List<T> {
+        val lookups = BulkheadProbe(bulkheadRegistry, "orderDatabase")
+        val hashes = BulkheadProbe(bulkheadRegistry, "passwordHash")
+        val sent = send()
+
+        awaitState("계산 자리가 찬 채 나머지가 기다리는 상태", lookups, hashes) {
+            lookups.decided == sent.size &&
+                lookups.permitted >= minLookups &&
+                lookups.idle &&
+                hashes.full &&
+                hashes.decided < lookups.permitted
+        }
+        encoder.awaitCall()
+
+        return sent
     }
 
     private fun session(): Map<String, String> =

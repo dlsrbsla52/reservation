@@ -1,7 +1,5 @@
 package com.media.bus.app.security
 
-import com.media.bus.app.support.GradePriceStandIn
-import com.media.bus.app.support.GradePriceStandInConfig
 import com.media.bus.app.support.PartnerApiFixture
 import com.media.bus.app.support.PartnerApiTestConfig
 import com.media.bus.app.support.PartnerBookingAdminFixture
@@ -18,9 +16,9 @@ import org.springframework.context.ApplicationContext
 import org.springframework.context.annotation.Import
 import java.util.*
 
-/** 확정 단가의 우선순위(요청 → 정류장 예외 단가 → 등급별 단가), 단가 없음, 확정한 값의 보존, 건별 코드의 순서를 실제 요청과 DB(H2)로 확인한다. 등급별 단가는 확정 값 포트 자리의 GradePriceStandIn이 준다 */
+/** 확정 단가의 우선순위(요청 → 정류장 예외 단가 → 등급별 단가), 단가 없음, 확정한 값의 보존, 건별 코드의 순서를 실제 요청과 DB(H2)로 확인한다 */
 @BusAppContextTest
-@Import(PartnerApiTestConfig::class, GradePriceStandInConfig::class)
+@Import(PartnerApiTestConfig::class)
 @DisplayName("부킹 관리 확정 단가")
 class AdminPartnerBookingConfirmPriceSpecTest {
 
@@ -30,21 +28,15 @@ class AdminPartnerBookingConfirmPriceSpecTest {
     @Autowired
     private lateinit var context: ApplicationContext
 
-    @Autowired
-    private lateinit var gradePrices: GradePriceStandIn
-
     private val fx by lazy { PartnerBookingAdminFixture(api, context) }
     private val master by lazy { api.admin() }
 
     @BeforeEach
-    fun setUp() {
-        fx.prepare()
-        gradePrices.clear()
-    }
+    fun setUp() = fx.prepare()
 
     @Test
     fun `단가는 요청 값이 정류장 예외 단가보다 먼저이고 정류장 예외 단가가 등급별 단가보다 먼저이며 출처가 함께 저장된다`() {
-        gradePrices.put("SA", fx.today().minusDays(30), GRADE_PRICE)
+        fx.putGradePrice("SA", fx.today().minusDays(30), GRADE_PRICE)
         val agency = fx.agency()
         val stops = listOf(fx.stop(price = 150_000L), fx.stop(price = 160_000L), fx.stop(price = null))
         val (manual, stopPrice, gradePrice) = fx.book(agency.id, fx.partner(agency.id).id, *stops.toTypedArray())
@@ -70,10 +62,10 @@ class AdminPartnerBookingConfirmPriceSpecTest {
     @Test
     fun `등급별 단가는 오늘 적용되는 줄을 쓰고 확정 시작일이 앞날이어도 내일부터 적용되는 줄은 쓰지 않는다`() {
         val today = fx.today()
-        gradePrices.put("SA", today.minusDays(1), 210_000L)
-        gradePrices.put("SA", today, 220_000L)
-        gradePrices.put("SA", today.plusDays(1), 230_000L)
-        gradePrices.put("A", today.plusDays(1), 240_000L)
+        fx.putGradePrice("SA", today.minusDays(1), 210_000L)
+        fx.putGradePrice("SA", today, 220_000L)
+        fx.putGradePrice("SA", today.plusDays(1), 230_000L)
+        fx.putGradePrice("A", today.plusDays(1), 240_000L)
         val agency = fx.agency()
         val (startsToday, startsTomorrow) = fx.book(
             agency.id,
@@ -116,7 +108,7 @@ class AdminPartnerBookingConfirmPriceSpecTest {
 
     @Test
     fun `확정한 뒤 등급표와 단가와 정류장 이름과 지역을 바꿔도 저장된 값과 관리자 조회의 확정 정보는 그대로다`() {
-        gradePrices.put("SA", fx.today().minusDays(10), GRADE_PRICE)
+        fx.putGradePrice("SA", fx.today().minusDays(10), GRADE_PRICE)
         val agency = fx.agency()
         val stops = listOf(fx.stop(), fx.stop(price = null))
         val (stopPriced, gradePriced) = fx.book(agency.id, fx.partner(agency.id).id, *stops.toTypedArray())
@@ -128,7 +120,7 @@ class AdminPartnerBookingConfirmPriceSpecTest {
         stops.forEach { fx.changeGrade(it, "B") }
         fx.setStopPrice(stops[0], 999_000L)
         fx.setStopPrice(stops[1], 888_000L)
-        gradePrices.put("SA", fx.today(), 777_000L)
+        fx.putGradePrice("SA", fx.today(), 777_000L)
         stops.forEach { fx.renameStop(it, "바뀐 정류장 ${UUID.randomUUID().toString().take(8)}") }
         stops.forEach { fx.changeRegion(it, RIVAL_REGION) }
 
@@ -147,14 +139,14 @@ class AdminPartnerBookingConfirmPriceSpecTest {
 
     @Test
     fun `확정 정보 수정은 등급과 단가를 다시 읽지 않아 등급과 단가가 없어져도 되고 요청한 단가만 직접 입력으로 바꾼다`() {
-        gradePrices.put("SA", fx.today().minusDays(10), GRADE_PRICE)
+        fx.putGradePrice("SA", fx.today().minusDays(10), GRADE_PRICE)
         val agency = fx.agency()
         val stops = listOf(fx.stop(price = null), fx.stop(price = null))
         val (kept, repriced) = fx.book(agency.id, fx.partner(agency.id).id, *stops.toTypedArray())
         fx.approveDirectly(kept, repriced)
         val previous = fx.confirmedGroup(fx.confirm(master.headers, listOf(kept, repriced)))
         val previousItems = fx.itemRows(previous)
-        gradePrices.clear()
+        fx.clearGradePrices()
         fx.removeGrade(stops[0])
         fx.changeGrade(stops[1], "B")
         val start = fx.periodStart().plusDays(5)

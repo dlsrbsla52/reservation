@@ -188,10 +188,10 @@ class AdminInputRuleSpecTest {
 
         @ParameterizedTest
         @ValueSource(strings = ["createdFrom=abc", "createdTo=abc", "createdFrom=2026-13-01T00:00:00Z", "createdTo=2026-01-01"])
-        fun `신청 기간의 형식이 틀리면 400이다`(query: String) {
+        fun `신청 기간의 형식이 틀리면 400 00260이다`(query: String) {
             val response = search(query)
 
-            assertThat(response.statusCode()).describedAs(response.body()).isEqualTo(400)
+            assertThat(response.statusCode() to code(response)).describedAs(response.body()).isEqualTo(400 to "00260")
         }
 
         @Test

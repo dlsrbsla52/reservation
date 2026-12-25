@@ -28,6 +28,7 @@ import io.mockk.verify
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -60,6 +61,11 @@ class AdminAuthorizationServiceTest {
     private val requesterId = UUID.randomUUID()
     private val testRoleId = UUID.randomUUID()
     private val testMemberId = UUID.randomUUID()
+
+    private fun givenActiveRequester() {
+        val requester = mockk<MemberEntity> { every { status } returns MemberStatus.ACTIVE }
+        every { memberRepository.findByIdForUpdate(requesterId) } returns requester
+    }
 
     private fun mockRole(name: String = "MEMBER"): RoleEntity {
         val role = mockk<RoleEntity>(relaxUnitFun = true)
@@ -172,12 +178,15 @@ class AdminAuthorizationServiceTest {
     @DisplayName("assignPermissionToRole")
     inner class AssignPermission {
 
+        @BeforeEach
+        fun setUp() = givenActiveRequester()
+
         @Test
         fun `역할 없음`() {
             every { roleRepository.findById(testRoleId) } returns null
 
             assertThatThrownBy {
-                service.assignPermissionToRole(testRoleId, AssignPermissionRequest("READ"))
+                service.assignPermissionToRole(requesterId, testRoleId, AssignPermissionRequest("READ"))
             }.isInstanceOf(BaseException::class.java)
                 .satisfies(
                     Consumer { ex ->
@@ -193,7 +202,7 @@ class AdminAuthorizationServiceTest {
             every { permissionRepository.findByName("UNKNOWN") } returns null
 
             assertThatThrownBy {
-                service.assignPermissionToRole(testRoleId, AssignPermissionRequest("UNKNOWN"))
+                service.assignPermissionToRole(requesterId, testRoleId, AssignPermissionRequest("UNKNOWN"))
             }.isInstanceOf(BaseException::class.java)
                 .satisfies(
                     Consumer { ex ->
@@ -211,7 +220,7 @@ class AdminAuthorizationServiceTest {
             every { rolePermissionRepository.findByRoleIdAndPermissionName(testRoleId, "READ") } returns mockRolePermission(perm)
 
             assertThatThrownBy {
-                service.assignPermissionToRole(testRoleId, AssignPermissionRequest("READ"))
+                service.assignPermissionToRole(requesterId, testRoleId, AssignPermissionRequest("READ"))
             }.isInstanceOf(BaseException::class.java)
                 .satisfies(
                     Consumer { ex ->
@@ -225,11 +234,14 @@ class AdminAuthorizationServiceTest {
     @DisplayName("revokePermissionFromRole")
     inner class RevokePermission {
 
+        @BeforeEach
+        fun setUp() = givenActiveRequester()
+
         @Test
         fun `역할 없음`() {
             every { roleRepository.findById(testRoleId) } returns null
 
-            assertThatThrownBy { service.revokePermissionFromRole(testRoleId, "READ") }
+            assertThatThrownBy { service.revokePermissionFromRole(requesterId, testRoleId, "READ") }
                 .isInstanceOf(BaseException::class.java)
         }
 
@@ -239,7 +251,7 @@ class AdminAuthorizationServiceTest {
             every { roleRepository.findById(testRoleId) } returns role
             every { rolePermissionRepository.findByRoleIdAndPermissionName(testRoleId, "READ") } returns null
 
-            assertThatThrownBy { service.revokePermissionFromRole(testRoleId, "READ") }
+            assertThatThrownBy { service.revokePermissionFromRole(requesterId, testRoleId, "READ") }
                 .isInstanceOf(BaseException::class.java)
                 .satisfies(
                     Consumer { ex ->

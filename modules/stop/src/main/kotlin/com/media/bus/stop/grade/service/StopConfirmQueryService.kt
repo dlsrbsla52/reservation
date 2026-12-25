@@ -2,6 +2,7 @@ package com.media.bus.stop.grade.service
 
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.result.type.CommonResult
+import com.media.bus.stop.grade.dto.BookingStopView
 import com.media.bus.stop.grade.dto.StopConfirmValue
 import com.media.bus.stop.grade.entity.enums.UnitPriceSource
 import com.media.bus.stop.grade.repository.GradePriceRepository
@@ -14,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
 import java.util.*
 
-/** 부킹 확정에 복사할 정류장 값을 한 번에 읽는 서비스. 단가 우선순위 규칙은 여기에만 둔다 */
+/** 부킹 화면과 확정에 쓰는 정류장 값을 한 번에 읽는 서비스. 단가 우선순위 규칙은 여기에만 둔다 */
 @Service
 class StopConfirmQueryService(
     private val stopRepository: StopRepository,
@@ -56,6 +57,29 @@ class StopConfirmQueryService(
                 regionName = managed[id]?.stop?.regionCode?.let(regionNames::get),
                 unitPrice = stopPrice ?: gradePrice,
                 unitPriceSource = source,
+            )
+        }
+    }
+
+    /** 부킹 목록과 상세에 붙일 표준 ID·좌표·지금 등급·지역 이름. 단가는 읽지 않는다. 없는 정류장은 맵에 없고 200곳을 넘으면 400이다 */
+    @Transactional(readOnly = true)
+    fun findBookingStops(stopIds: Collection<UUID>): Map<UUID, BookingStopView> {
+        val ids = stopIds.toSet()
+        if (ids.isEmpty()) return emptyMap()
+        if (ids.size > StopService.MAX_BULK_LOOKUP_SIZE) throw BusinessException(CommonResult.VALIDATION_FAIL)
+
+        val managed = managedStopQueryService.findGraded(ids)
+        val regionNames = regionService.findFullNames(managed.values.mapNotNull { it.stop.regionCode })
+
+        return stopRepository.findByIdIn(ids).associate { stop ->
+            val graded = managed[stop.id.value]
+
+            stop.id.value to BookingStopView(
+                standardStopId = stop.stopId,
+                xCrd = stop.xCrd.toPlainString(),
+                yCrd = stop.yCrd.toPlainString(),
+                grade = graded?.grade,
+                regionName = graded?.stop?.regionCode?.let(regionNames::get),
             )
         }
     }

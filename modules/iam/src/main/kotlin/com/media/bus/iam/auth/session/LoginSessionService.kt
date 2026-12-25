@@ -126,14 +126,19 @@ class LoginSessionService(
         return sessionsOf(memberId).map { it.toResponse(currentId) }.sortedByDescending { it.lastAccessedAt }
     }
 
-    /** 본인의 세션 하나를 로그아웃한다. 지운 세션이 없으면 감사 기록을 남기지 않는다. */
+    /** 본인의 세션 하나를 로그아웃한다. 맞는 세션이 없으면 감사 기록을 남기지 않고, 받은 값은 실제 세션 ID일 수 있어 로그에도 남기지 않는다. */
     fun revoke(member: MemberPrincipal, displayId: String) {
         val targets = sessionsOf(member.id).filter { it.login.displayId == displayId }
+
+        if (targets.isEmpty()) {
+            log.info("[LoginSessionService.revoke] 로그아웃할 세션 없음. memberId={}, revoked=0", member.id)
+
+            return
+        }
+
         targets.forEach { sessionRepository.deleteById(it.sessionId) }
 
         log.info("[LoginSessionService.revoke] 세션 로그아웃. memberId={}, sessionId={}, revoked={}", member.id, displayId, targets.size)
-
-        if (targets.isEmpty()) return
 
         auditLogService.success(
             actorId = member.id,

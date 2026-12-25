@@ -23,6 +23,15 @@ data class BookableStopView(
     val stopName: String,
 )
 
+/** 부킹 목록과 상세에 붙일 정류장 값. 관리 대상이 아니면 등급과 지역 이름이 비어 있다 */
+data class BookingStopView(
+    val standardStopId: String,
+    val xCrd: String,
+    val yCrd: String,
+    val grade: SalesGrade?,
+    val regionName: String?,
+)
+
 /** 관리 대상 정류장의 현재 등급과 부킹 가능 여부 */
 data class ManagedStopInfo(
     val grade: SalesGrade?,

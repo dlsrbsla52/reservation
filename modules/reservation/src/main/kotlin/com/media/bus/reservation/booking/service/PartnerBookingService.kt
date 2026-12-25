@@ -50,6 +50,7 @@ class PartnerBookingService(
     private val partnerBookingRepository: PartnerBookingRepository,
     private val confirmGroupRepository: BookingConfirmGroupRepository,
     private val contractService: ContractService,
+    private val settingService: PartnerBookingSettingService,
     private val bookingLockRepository: BookingLockRepository,
     private val holdProperties: HoldProperties,
 ) {
@@ -235,16 +236,16 @@ class PartnerBookingService(
     @Transactional(readOnly = true)
     fun findAgencyOfExpiredHold(bookingId: UUID): UUID? = partnerBookingRepository.findAgencyOfExpiredHold(bookingId, seoulNow())
 
-    /** 가부킹 신청 한 건을 승인한다. 신청 때의 만료는 버리고 [holdDays]로 다시 정한다(null이면 만료 없음). 이미 만료된 신청이면 거래처 한도를 다시 본다. 계약은 보지 않는다 */
+    /** 가부킹 신청 한 건을 승인한다. 신청 때의 만료는 버리고 부킹 행을 잠근 뒤 읽은 기본 유지 기간으로 다시 정한다(없으면 만료 없음). 이미 만료된 신청이면 거래처 한도를 다시 본다. 계약은 보지 않는다 */
     @Transactional
     fun approve(
         adminId: UUID,
         bookingId: UUID,
         reason: String?,
-        holdDays: Int?,
     ): ValueChange {
         val lockedAgencyId = lockAgencyOfExpiredHold(bookingId)
         val booking = lockBooking(bookingId)
+        val holdDays = settingService.findDefaultHoldDays()
         val now = seoulNow()
         val before = statusValues(booking)
 
