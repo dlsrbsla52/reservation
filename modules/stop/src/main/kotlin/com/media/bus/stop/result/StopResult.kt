@@ -39,7 +39,7 @@ enum class StopResult(
     GRADE_PRICE_DUPLICATED("S0028", "같은 등급과 적용 시작일의 단가가 이미 있습니다.", HttpStatus.CONFLICT),
     GRADE_PRICE_ALREADY_STARTED("S0029", "이미 적용을 시작한 단가는 지울 수 없습니다.", HttpStatus.CONFLICT),
     GRADE_PRICE_NOT_FOUND("S0030", "등급별 단가를 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
-    SEOUL_API_INCOMPLETE("S0031", "서울 공공 API가 정류소를 일부만 보내 일괄 등록을 끝내지 못했습니다. 다시 실행해주세요.", HttpStatus.INTERNAL_SERVER_ERROR),
+    SEOUL_API_INCOMPLETE("S0031", "서울 공공 API가 정류소를 일부만 보내 일괄 등록을 끝내지 못했습니다. 다시 실행해주세요.", HttpStatus.CONFLICT),
     ;
 
     override fun httpStatus(): HttpStatus = httpStatus

@@ -1,5 +1,6 @@
 package com.media.bus.stop.service
 
+import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.common.test.CapturedLog
 import com.media.bus.common.test.LogCapture
@@ -28,6 +29,7 @@ import org.springframework.data.redis.RedisConnectionFailureException
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.data.redis.core.ValueOperations
 import org.springframework.data.redis.core.script.RedisScript
+import org.springframework.http.HttpStatus
 import java.time.Duration
 import java.util.UUID
 
@@ -200,8 +202,9 @@ class StopBulkRegisterSpecTest {
     private fun assertIncomplete() {
         val thrown = catchThrowable { service.registerAllFromPublicApi() }
 
-        assertThat(thrown).isInstanceOf(ServiceException::class.java)
-        assertThat((thrown as ServiceException).result).isEqualTo(StopResult.SEOUL_API_INCOMPLETE)
+        assertThat(thrown).isInstanceOf(BusinessException::class.java)
+        assertThat((thrown as BusinessException).result).isEqualTo(StopResult.SEOUL_API_INCOMPLETE)
+        assertThat(thrown.httpStatus).isEqualTo(HttpStatus.CONFLICT)
     }
 
     /** 유형 값이 든 경고가 한 줄이고, 그 유형으로 온 정류소 ID가 들어 있는지 확인한다 */
