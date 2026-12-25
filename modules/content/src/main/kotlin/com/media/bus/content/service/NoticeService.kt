@@ -6,6 +6,7 @@ import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.content.dto.NoticeCommand
 import com.media.bus.content.dto.NoticeSummaryView
 import com.media.bus.content.dto.NoticeView
+import com.media.bus.content.dto.Registered
 import com.media.bus.content.entity.NoticeEntity
 import com.media.bus.content.entity.enums.ImagePurpose
 import com.media.bus.content.entity.enums.NoticeSearchType
@@ -61,21 +62,23 @@ class NoticeService(
     @Transactional(readOnly = true)
     fun get(id: UUID): NoticeView = toView(find(id))
 
-    /** 공지사항을 등록한다. 같은 이관 식별자가 있으면 기존 글을 돌려준다. */
-    fun create(command: NoticeCommand): NoticeView {
+    /** 공지사항을 등록한다. 같은 이관 식별자가 있으면 새로 만들지 않고 기존 글을 `created = false`로 돌려준다. */
+    fun register(command: NoticeCommand): Registered<NoticeView> {
         InputValidator.validate(command)
-        command.legacyIdx?.let { idx -> noticeWriter.findByLegacyIdx(idx)?.let { return it } }
+        command.legacyIdx?.let { idx -> noticeWriter.findByLegacyIdx(idx)?.let { return Registered(it, created = false) } }
         val keys = distinctKeys(command)
         contentImageService.verifyUploaded(ImagePurpose.NOTICE, keys)
 
         return try {
-            noticeWriter.insert(command, keys).also { log.info("[NoticeService] 공지사항 등록: id={}", it.id) }
+            val notice = noticeWriter.insert(command, keys)
+            log.info("[NoticeService] 공지사항 등록: id={}", notice.id)
+            Registered(notice, created = true)
         } catch (e: Exception) {
             if (!e.isDuplicate()) throw e
 
-            command.legacyIdx?.let { noticeWriter.findByLegacyIdx(it) }
-                ?.also { log.info("[NoticeService] 먼저 등록된 공지사항을 돌려줌: id={}", it.id) }
-                ?: throw e
+            val existing = command.legacyIdx?.let { noticeWriter.findByLegacyIdx(it) } ?: throw e
+            log.info("[NoticeService] 먼저 등록된 공지사항을 돌려줌: id={}", existing.id)
+            Registered(existing, created = false)
         }
     }
 

@@ -19,8 +19,8 @@ interface ContentAdminPort {
 
     fun getPortfolio(id: UUID): AdminPortfolio
 
-    /** 같은 legacyIdx가 있으면 새로 만들지 않고 기존 항목을 돌려준다. */
-    fun createPortfolio(request: AdminPortfolioRequest): AdminPortfolio
+    /** 같은 legacyIdx가 있으면 새로 만들지 않고 기존 항목을 `created = false`로 돌려준다. */
+    fun createPortfolio(request: AdminPortfolioRequest): AdminRegistered<AdminPortfolio>
 
     fun updatePortfolio(id: UUID, request: AdminPortfolioRequest): AdminPortfolio
 
@@ -37,7 +37,8 @@ interface ContentAdminPort {
 
     fun getNotice(id: UUID): AdminNotice
 
-    fun createNotice(request: AdminNoticeRequest): AdminNotice
+    /** 같은 legacyIdx가 있으면 새로 만들지 않고 기존 글을 `created = false`로 돌려준다. */
+    fun createNotice(request: AdminNoticeRequest): AdminRegistered<AdminNotice>
 
     fun updateNotice(id: UUID, request: AdminNoticeRequest): AdminNotice
 

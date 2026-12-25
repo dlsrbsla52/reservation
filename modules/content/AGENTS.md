@@ -43,7 +43,7 @@ Base package: `com.media.bus.content`
 - **프록시 뒤 클라이언트 IP:** 호출 제한이 `request.remoteAddr`를 쓴다. 운영은 Caddy가 방문자 IP 하나만 넘기고 `TRUSTED_PROXIES`가 Caddy 고정 IP 하나를 믿어 방문자별로 제한된다(기본값은 루프백만 믿는다)
 - **접근 로그:** `common`의 `AccessLoggingFilter`는 공개 문의·관리자 문의 경로의 요청·응답 본문을 기록하지 않는다
 - **공개 응답에는 객체 키 대신 공개 URL**(`public-base-url` + 키)을 준다. DB에는 키만 저장한다
-- **이관 멱등성:** `legacyIdx`가 같은 포트폴리오·공지는 새로 만들지 않고 기존 항목을 돌려준다(이관 스크립트 재실행 대비)
+- **이관 멱등성:** `legacyIdx`가 같은 포트폴리오·공지는 새로 만들지 않고 기존 항목을 돌려준다(이관 스크립트 재실행 대비). `register`가 `Registered.created`로 새로 만들었는지 알리고, iam은 false면 등록 감사를 남기지 않는다
 - **요청 DTO의 생략 가능한 Boolean은 nullable로 둔다.** 이 프로젝트의 Jackson 설정은 Kotlin 기본값을 역직렬화에 쓰지 않아, `Boolean = true` 같은 필드를 JSON에서 빼면 400(본문 해석 불가)이 된다. 기본값은 어댑터·서비스에서 채운다
 - 정렬: 모든 목록의 마지막 기준은 `id DESC`다(같은 값일 때 순서 고정). 포트폴리오는 `sort_order` 큰 값이 먼저(새 항목이 맨 앞), FAQ는 작은 값이 먼저(새 항목이 맨 뒤). 순서 변경은 전체 ID 목록을 받아야 한다
 
