@@ -1,6 +1,6 @@
 # 예약 시스템 개발 프로젝트
 
-> **`Java 25 (LTS)`** · **`Spring Boot 4.1.2`** · **`Kotlin 2.3.20 (K2)`** 기반 **모듈러 모놀리스(Modular Monolith)**
+> **`Java 25 (LTS)`** · **`Spring Boot 4.1.4`** · **`Kotlin 2.3.20 (K2)`** 기반 **모듈러 모놀리스(Modular Monolith)**
 
 ## 시스템 아키텍처 (모듈러 모놀리스)
 
@@ -46,7 +46,7 @@ app ──► iam, stop, reservation, content, settlement, campaign ──► au
 |--------|------|-----------|
 | **언어** | Kotlin 2.3.20 (K2 컴파일러) | Null 안전성, `data class`, `sealed interface`, JDK API 직접 호출 가능 |
 | **런타임/타깃** | JDK 25 (LTS, 2025-09) | Virtual Thread 핀닝 해소(JEP 491, JDK 24) + `ScopedValue` 정식 표준화(JEP 506, JDK 25) |
-| **프레임워크** | Spring Boot 4.1.2 (Spring Framework 7) | Boot 4 BOM 통합, 최신 Auto-Configuration |
+| **프레임워크** | Spring Boot 4.1.4 (Spring Framework 7) | Boot 4 BOM 통합, 최신 Auto-Configuration |
 | **웹** | Spring MVC (Tomcat) + Virtual Thread | 블로킹 코드 그대로 높은 동시성 |
 | **ORM** | Exposed 1.6.1 (DAO + DSL) | Kotlin 친화적 type-safe SQL, JPA 대비 가벼움 |
 | **DB** | PostgreSQL 18.3 | DataSource 1개, 모듈별 schema 격리 (`auth`·`audit` / `stop` / `reservation` / `content` / `settlement`) |
