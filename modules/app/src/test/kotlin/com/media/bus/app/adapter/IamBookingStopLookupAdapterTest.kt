@@ -3,10 +3,14 @@ package com.media.bus.app.adapter
 import com.media.bus.common.exceptions.BusinessException
 import com.media.bus.common.exceptions.ServiceException
 import com.media.bus.common.result.type.CommonResult
+import com.media.bus.iam.port.dto.stop.BookingStopInfo
+import com.media.bus.iam.port.dto.stop.ManagedStopInfo
 import com.media.bus.iam.port.dto.stop.StopConfirmValueInfo
+import com.media.bus.stop.grade.dto.BookingStopView
 import com.media.bus.stop.grade.dto.StopConfirmValue
 import com.media.bus.stop.grade.entity.enums.SalesGrade
 import com.media.bus.stop.grade.entity.enums.UnitPriceSource
+import com.media.bus.stop.grade.service.ManagedStopQueryService
 import com.media.bus.stop.grade.service.StopConfirmQueryService
 import io.mockk.every
 import io.mockk.mockk
@@ -18,13 +22,15 @@ import org.junit.jupiter.api.assertThrows
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.*
+import com.media.bus.stop.grade.dto.ManagedStopInfo as StopManagedStopInfo
 
-/** iam 부킹 확정 → stop 정류장 값 어댑터 계약 테스트 */
-@DisplayName("IamStopConfirmLookupAdapter")
-class IamStopConfirmLookupAdapterTest {
+/** iam 부킹 기능 → stop 정류장 값 어댑터 계약 테스트 */
+@DisplayName("IamBookingStopLookupAdapter")
+class IamBookingStopLookupAdapterTest {
 
     private val stopConfirmQueryService = mockk<StopConfirmQueryService>()
-    private val adapter = IamStopConfirmLookupAdapter(stopConfirmQueryService)
+    private val managedStopQueryService = mockk<ManagedStopQueryService>()
+    private val adapter = IamBookingStopLookupAdapter(stopConfirmQueryService, managedStopQueryService)
     private val date = LocalDate.of(2030, 3, 31)
     private val stopPriced = UUID.randomUUID()
     private val gradePriced = UUID.randomUUID()
@@ -103,19 +109,84 @@ class IamStopConfirmLookupAdapterTest {
     @Test
     fun `제공자의 5xx는 500 00100으로 바뀐다`() {
         every { stopConfirmQueryService.findConfirmValues(ids, date) } throws ServiceException(CommonResult.SERVICE_ERROR)
+        every { stopConfirmQueryService.findBookingStops(ids) } throws ServiceException(CommonResult.SERVICE_ERROR)
 
         val failed = assertThrows<ServiceException> { adapter.findConfirmValues(ids, date) }
+        val failedStops = assertThrows<ServiceException> { adapter.findBookingStops(ids) }
 
-        assertThat(failed.result).isEqualTo(CommonResult.ERROR)
+        assertThat(listOf(failed.result, failedStops.result)).containsOnly(CommonResult.ERROR)
     }
 
     @Test
     fun `제공자의 4xx는 그대로 넘긴다`() {
         every { stopConfirmQueryService.findConfirmValues(ids, date) } throws BusinessException(CommonResult.VALIDATION_FAIL)
+        every { stopConfirmQueryService.findBookingStops(ids) } throws BusinessException(CommonResult.VALIDATION_FAIL)
 
         val failed = assertThrows<BusinessException> { adapter.findConfirmValues(ids, date) }
+        val failedStops = assertThrows<BusinessException> { adapter.findBookingStops(ids) }
 
-        assertThat(failed.result).isEqualTo(CommonResult.VALIDATION_FAIL)
+        assertThat(listOf(failed.result, failedStops.result)).containsOnly(CommonResult.VALIDATION_FAIL)
+    }
+
+    @Test
+    fun `부킹 화면 값은 표준 ID와 좌표와 등급 이름과 지역 이름을 옮기고 없는 정류장은 맵에 없다`() {
+        every { stopConfirmQueryService.findBookingStops(ids) } returns mapOf(
+            stopPriced to BookingStopView(
+                standardStopId = "900000001",
+                xCrd = "127.0276000",
+                yCrd = "37.4979000",
+                grade = SalesGrade.SA,
+                regionName = "더미시 더미구",
+            ),
+            unpriced to BookingStopView(
+                standardStopId = "900000003",
+                xCrd = "126.5000000",
+                yCrd = "37.1000000",
+                grade = null,
+                regionName = null,
+            ),
+        )
+
+        val stops = adapter.findBookingStops(ids)
+
+        assertThat(stops).isEqualTo(
+            mapOf(
+                stopPriced to BookingStopInfo(
+                    standardStopId = "900000001",
+                    xCrd = "127.0276000",
+                    yCrd = "37.4979000",
+                    grade = "SA",
+                    regionName = "더미시 더미구",
+                ),
+                unpriced to BookingStopInfo(
+                    standardStopId = "900000003",
+                    xCrd = "126.5000000",
+                    yCrd = "37.1000000",
+                    grade = null,
+                    regionName = null,
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `등급 정보는 등급 이름과 부킹 가능 여부를 옮긴다`() {
+        every { managedStopQueryService.findInfoByIds(ids) } returns mapOf(
+            stopPriced to StopManagedStopInfo(SalesGrade.SA, true),
+            unpriced to StopManagedStopInfo(null, false),
+        )
+
+        assertThat(adapter.getManagedStopInfos(ids))
+            .isEqualTo(mapOf(stopPriced to ManagedStopInfo("SA", true), unpriced to ManagedStopInfo(null, false)))
+    }
+
+    @Test
+    fun `부킹 화면 값과 등급 정보도 빈 입력이면 제공자를 부르지 않는다`() {
+        assertThat(adapter.findBookingStops(emptyList())).isEmpty()
+        assertThat(adapter.getManagedStopInfos(emptyList())).isEmpty()
+
+        verify(exactly = 0) { stopConfirmQueryService.findBookingStops(any()) }
+        verify(exactly = 0) { managedStopQueryService.findInfoByIds(any()) }
     }
 
     private fun emptyValue(

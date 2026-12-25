@@ -117,7 +117,7 @@ data class BookableStopInfo(
     val stopName: String,
 )
 
-/** 관리 대상 정류장의 현재 등급과 부킹 가능 여부 (`StopAdminPort` 응답) */
+/** 관리 대상 정류장의 현재 등급과 부킹 가능 여부 (`BookingStopLookupPort` 응답) */
 data class ManagedStopInfo(
     val grade: String?,
     val bookable: Boolean,

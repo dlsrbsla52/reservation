@@ -10,8 +10,8 @@ import com.media.bus.iam.partner.dto.ConfirmPartnerBookingsRequest
 import com.media.bus.iam.partner.service.BookingAgency
 import com.media.bus.iam.partner.service.BookingAgencyService
 import com.media.bus.iam.partner.service.PartnerContextService
+import com.media.bus.iam.port.BookingStopLookupPort
 import com.media.bus.iam.port.PartnerBookingAdminPort
-import com.media.bus.iam.port.StopConfirmLookupPort
 import com.media.bus.iam.port.dto.booking.BookingConfirmOutcome
 import com.media.bus.iam.port.dto.booking.PartnerBookingInfo
 import com.media.bus.iam.port.dto.stop.StopConfirmValueInfo
@@ -36,13 +36,13 @@ class AdminBookingConfirmFacadeTest {
 
     private val today = LocalDate.of(2030, 1, 31)
     private val bookingPort = mockk<PartnerBookingAdminPort>()
-    private val stopConfirmLookupPort = mockk<StopConfirmLookupPort>()
+    private val bookingStopLookupPort = mockk<BookingStopLookupPort>()
     private val partnerContextService = mockk<PartnerContextService>()
     private val bookingAgencyService = mockk<BookingAgencyService>()
     private val auditLogWriter = mockk<AuditLogWriter>()
     private val facade = AdminBookingConfirmFacade(
         bookingPort,
-        stopConfirmLookupPort,
+        bookingStopLookupPort,
         partnerContextService,
         bookingAgencyService,
         AuditLogService(auditLogWriter),
@@ -65,7 +65,7 @@ class AdminBookingConfirmFacadeTest {
         assertThat(response.items.single().unitPrice).isEqualTo(BigDecimal("1200"))
         assertThat(response.failures).isEmpty()
         verify(exactly = 0) { partnerContextService.findNames(any()) }
-        verify(exactly = 1) { stopConfirmLookupPort.findConfirmValues(setOf(booking.stopId), today) }
+        verify(exactly = 1) { bookingStopLookupPort.findConfirmValues(setOf(booking.stopId), today) }
         verify(exactly = 0) { bookingPort.checkConfirm(any()) }
         verify(exactly = 1) {
             auditLogWriter.write(adminId, any(), AuditAction.PARTNER_BOOKING_CONFIRM, any(), groupId.toString(), any(), any(), any(), any())
@@ -103,7 +103,7 @@ class AdminBookingConfirmFacadeTest {
     private fun givenBooking(trading: Boolean) {
         every { bookingPort.findBookingsByIds(listOf(booking.bookingId)) } returns listOf(booking)
         every { bookingAgencyService.findByIds(setOf(booking.agencyId)) } returns mapOf(booking.agencyId to BookingAgency("테스트 회사", trading))
-        every { stopConfirmLookupPort.findConfirmValues(setOf(booking.stopId), today) } returns mapOf(
+        every { bookingStopLookupPort.findConfirmValues(setOf(booking.stopId), today) } returns mapOf(
             booking.stopId to StopConfirmValueInfo(
                 stopId = booking.stopId,
                 standardStopId = "100000001",

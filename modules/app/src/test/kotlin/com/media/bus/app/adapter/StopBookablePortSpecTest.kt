@@ -9,6 +9,7 @@ import com.media.bus.app.support.saveGradeTable
 import com.media.bus.app.support.saveManagedStop
 import com.media.bus.app.web.BusAppContextTest
 import com.media.bus.app.web.seedTestRegions
+import com.media.bus.iam.port.BookingStopLookupPort
 import com.media.bus.iam.port.StopAdminPort
 import com.media.bus.iam.port.StopGradeAdminPort
 import com.media.bus.iam.port.dto.stop.BookableStopInfo
@@ -43,6 +44,9 @@ class StopBookablePortSpecTest {
 
     @Autowired
     private lateinit var stopAdminPort: StopAdminPort
+
+    @Autowired
+    private lateinit var bookingStopLookupPort: BookingStopLookupPort
 
     private val token = UUID.randomUUID().toString().take(8)
     private val graded = newTestStop("$token-나 등급 있음")
@@ -105,7 +109,7 @@ class StopBookablePortSpecTest {
     fun `iam이 받는 등급 정보는 등급 이름과 부킹 가능 여부이고 관리 대상이 아니면 맵에 없다`() {
         val ids = saveAll()
 
-        val infos = stopAdminPort.getManagedStopInfos(ids)
+        val infos = bookingStopLookupPort.getManagedStopInfos(ids)
 
         assertThat(infos).containsOnlyKeys(ids[0], ids[1], ids[2])
         assertThat(infos[ids[0]]).isEqualTo(ManagedStopInfo("SA", true))

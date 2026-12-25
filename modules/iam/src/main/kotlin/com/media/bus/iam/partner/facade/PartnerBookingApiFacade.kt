@@ -5,6 +5,7 @@ import com.media.bus.common.result.type.CommonResult
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.iam.partner.dto.*
 import com.media.bus.iam.partner.service.PartnerContextService
+import com.media.bus.iam.port.BookingStopLookupPort
 import com.media.bus.iam.port.ReservationPartnerPort
 import com.media.bus.iam.port.StopAdminPort
 import com.media.bus.iam.port.dto.booking.BookingBoardStop
@@ -23,6 +24,7 @@ class PartnerBookingApiFacade(
     private val partnerContextService: PartnerContextService,
     private val reservationPartnerPort: ReservationPartnerPort,
     private val stopAdminPort: StopAdminPort,
+    private val bookingStopLookupPort: BookingStopLookupPort,
     private val salesCalendar: SalesCalendar,
 ) {
 
@@ -72,7 +74,7 @@ class PartnerBookingApiFacade(
         requirePeriod(startDate, contractMonths)
         val partner = partnerContextService.require(memberId)
         val matched = findByCode(stopCode)
-        val managed = stopAdminPort.getManagedStopInfos(matched.map { it.id })
+        val managed = bookingStopLookupPort.getManagedStopInfos(matched.map { it.id })
         val bookable = matched.filter { managed[it.id]?.bookable == true }.sortedWith(compareBy({ it.stopName }, { it.stopId }))
 
         if (bookable.isEmpty()) return emptyList()

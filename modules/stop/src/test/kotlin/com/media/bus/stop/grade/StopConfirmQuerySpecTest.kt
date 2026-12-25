@@ -6,19 +6,23 @@ import com.media.bus.stop.entity.StopPriceTable
 import com.media.bus.stop.grade.GradeTestDatabase.Companion.arsNo
 import com.media.bus.stop.grade.GradeTestDatabase.Companion.gradeRow
 import com.media.bus.stop.grade.GradeTestDatabase.Companion.standardId
+import com.media.bus.stop.grade.dto.BookingStopView
 import com.media.bus.stop.grade.dto.StopConfirmValue
 import com.media.bus.stop.grade.entity.GradePriceTable
 import com.media.bus.stop.grade.entity.ManagedStopTable
+import com.media.bus.stop.grade.entity.enums.ManagedStopStatus
 import com.media.bus.stop.grade.entity.enums.SalesGrade
 import com.media.bus.stop.grade.entity.enums.UnitPriceSource
 import com.media.bus.stop.grade.repository.GradePriceRepository
 import com.media.bus.stop.grade.service.StopConfirmQueryService
+import com.media.bus.stop.guard.StopCommandGuard
 import com.media.bus.stop.region.entity.RegionEntity
 import com.media.bus.stop.region.entity.RegionLevel
 import com.media.bus.stop.region.repository.RegionRepository
 import com.media.bus.stop.region.service.RegionService
 import com.media.bus.stop.repository.StopPriceRepository
 import com.media.bus.stop.repository.StopRepository
+import com.media.bus.stop.service.StopService
 import org.assertj.core.api.Assertions.assertThat
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.SchemaUtils
@@ -35,7 +39,7 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.*
 
-/** 부킹 확정에 복사할 정류장 값(키·등급·지역·단가와 출처)을 H2로 확인한다. 이름과 금액은 지어낸 값이다 */
+/** 부킹 확정에 복사할 정류장 값(키·등급·지역·단가와 출처)과 부킹 화면에 붙일 값을 H2로 확인한다. 이름과 금액은 지어낸 값이다 */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @DisplayName("부킹 확정용 정류장 값 조회")
 class StopConfirmQuerySpecTest {
@@ -48,6 +52,7 @@ class StopConfirmQuerySpecTest {
         db.queryService,
         RegionService(RegionRepository()),
     )
+    private val stopService = StopService(StopRepository(), StopPriceRepository(), StopCommandGuard(StopRepository()))
 
     init {
         db.tx { SchemaUtils.create(StopPriceTable, GradePriceTable) }
@@ -267,6 +272,76 @@ class StopConfirmQuerySpecTest {
 
             assertThat(found).containsOnlyKeys(stops)
             assertThat(error.result).isEqualTo(CommonResult.VALIDATION_FAIL)
+        }
+    }
+
+    @Nested
+    @DisplayName("부킹 목록과 상세에 붙일 값")
+    inner class BookingStops {
+
+        @Test
+        fun `관리 중, 관리 중지, 등급 없음, 지역 없음, 관리 대상 아님, 없는 정류장마다 따로 조회한 값과 같다`() {
+            val active = db.saveStop(standardId(1), arsNo(1), "더미 관리 중")
+            val stopped = db.saveStop(standardId(2), arsNo(2), "더미 관리 중지")
+            val ungraded = db.saveStop(standardId(3), arsNo(3), "더미 등급 없음")
+            val regionless = db.saveStop(standardId(4), arsNo(4), "더미 지역 없음")
+            val unmanaged = db.saveStop(standardId(5), arsNo(5), "더미 관리 대상 아님")
+            db.activatedTable(gradeRow(1, grade = "SA"), gradeRow(2, grade = "B"), gradeRow(4, grade = "SSA"))
+            db.changeManagedStatus(stopped, ManagedStopStatus.INACTIVE)
+            db.saveManagedStop(ungraded)
+            saveRegions()
+            setRegion(active, "99010")
+            setRegion(stopped, "99")
+            setRegion(ungraded, "99010")
+            val ids = listOf(active, stopped, ungraded, regionless, unmanaged, UUID.randomUUID())
+
+            val found = findBookingStops(ids)
+
+            assertThat(found.mapValues { (_, stop) -> Triple(stop.standardStopId, stop.grade, stop.regionName) })
+                .containsExactlyInAnyOrderEntriesOf(
+                    mapOf(
+                        active to Triple(standardId(1), SalesGrade.SA, "더미도 더미시"),
+                        stopped to Triple(standardId(2), SalesGrade.B, "더미도"),
+                        ungraded to Triple(standardId(3), null, "더미도 더미시"),
+                        regionless to Triple(standardId(4), SalesGrade.SSA, null),
+                        unmanaged to Triple(standardId(5), null, null),
+                    ),
+                )
+            assertThat(found).containsExactlyInAnyOrderEntriesOf(readSeparately(ids))
+        }
+
+        @Test
+        fun `빈 입력은 빈 맵이다`() {
+            assertThat(findBookingStops(emptyList())).isEmpty()
+        }
+
+        @Test
+        fun `200곳까지는 모두 주고 201곳이면 VALIDATION_FAIL이다`() {
+            val stops = (1..MAX_STOPS).map { db.saveStop(standardId(it), arsNo(it)) }
+
+            val found = findBookingStops(stops)
+            val error = assertThrows<BusinessException> { findBookingStops(stops + UUID.randomUUID()) }
+
+            assertThat(found).containsOnlyKeys(stops)
+            assertThat(error.result).isEqualTo(CommonResult.VALIDATION_FAIL)
+        }
+
+        private fun findBookingStops(ids: List<UUID>): Map<UUID, BookingStopView> = db.tx { service.findBookingStops(ids) }
+
+        /** 정류장, 등급, 지역 이름을 저마다의 조회로 읽어 합친 값 */
+        private fun readSeparately(ids: List<UUID>): Map<UUID, BookingStopView> = db.tx {
+            val infos = db.queryService.findInfoByIds(ids)
+            val regionNames = db.queryService.findPage(null, null, 0, 100).items.associate { it.stopId to it.regionName }
+
+            stopService.getBusStopsByIds(ids).associate {
+                it.id to BookingStopView(
+                    standardStopId = it.stopId,
+                    xCrd = it.xCrd,
+                    yCrd = it.yCrd,
+                    grade = infos[it.id]?.grade,
+                    regionName = regionNames[it.id],
+                )
+            }
         }
     }
 

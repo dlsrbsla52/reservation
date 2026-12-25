@@ -8,8 +8,8 @@ import com.media.bus.iam.partner.dto.UpdatePartnerBookingConfirmRequest
 import com.media.bus.iam.partner.service.BookingAgency
 import com.media.bus.iam.partner.service.BookingAgencyService
 import com.media.bus.iam.partner.service.PartnerContextService
+import com.media.bus.iam.port.BookingStopLookupPort
 import com.media.bus.iam.port.PartnerBookingAdminPort
-import com.media.bus.iam.port.StopConfirmLookupPort
 import com.media.bus.iam.port.dto.booking.BookingConfirmConflictInfo
 import com.media.bus.iam.port.dto.booking.BookingConfirmFailureInfo
 import com.media.bus.iam.port.dto.booking.BookingConfirmGroupInfo
@@ -38,13 +38,13 @@ class BookingConfirmCommittedSpecTest {
 
     private val today = LocalDate.of(2030, 1, 31)
     private val bookingPort = mockk<PartnerBookingAdminPort>()
-    private val stopConfirmLookupPort = mockk<StopConfirmLookupPort>()
+    private val bookingStopLookupPort = mockk<BookingStopLookupPort>()
     private val partnerContextService = mockk<PartnerContextService>()
     private val bookingAgencyService = mockk<BookingAgencyService>()
     private val auditLogWriter = mockk<AuditLogWriter>()
     private val facade = AdminBookingConfirmFacade(
         bookingPort,
-        stopConfirmLookupPort,
+        bookingStopLookupPort,
         partnerContextService,
         bookingAgencyService,
         AuditLogService(auditLogWriter),
@@ -64,7 +64,7 @@ class BookingConfirmCommittedSpecTest {
         }
         every { bookingPort.findBookingsByIds(listOf(booking.bookingId)) } returns listOf(booking)
         every { bookingAgencyService.findByIds(setOf(booking.agencyId)) } returns mapOf(booking.agencyId to BookingAgency("테스트 회사", true))
-        every { stopConfirmLookupPort.findConfirmValues(setOf(booking.stopId), today) } returns mapOf(booking.stopId to stopValue())
+        every { bookingStopLookupPort.findConfirmValues(setOf(booking.stopId), today) } returns mapOf(booking.stopId to stopValue())
     }
 
     @Test

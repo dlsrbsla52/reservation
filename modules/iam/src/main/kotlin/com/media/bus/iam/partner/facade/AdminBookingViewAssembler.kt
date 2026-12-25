@@ -8,19 +8,18 @@ import com.media.bus.iam.partner.dto.AdminPartnerBookingHistory
 import com.media.bus.iam.partner.service.BookingAgency
 import com.media.bus.iam.partner.service.BookingAgencyService
 import com.media.bus.iam.partner.service.PartnerContextService
-import com.media.bus.iam.port.StopAdminPort
+import com.media.bus.iam.port.BookingStopLookupPort
 import com.media.bus.iam.port.dto.booking.BookingConfirmationInfo
 import com.media.bus.iam.port.dto.booking.PartnerBookingDetailInfo
 import com.media.bus.iam.port.dto.booking.PartnerBookingInfo
-import com.media.bus.iam.port.dto.stop.ManagedStopInfo
-import com.media.bus.iam.port.dto.stop.StopInfo
+import com.media.bus.iam.port.dto.stop.BookingStopInfo
 import org.springframework.stereotype.Component
 import java.util.*
 
 /** 부킹에 회사·직원 이름과 정류장 값을 붙여 관리자 응답으로 바꾼다 */
 @Component
 class AdminBookingViewAssembler(
-    private val stopAdminPort: StopAdminPort,
+    private val bookingStopLookupPort: BookingStopLookupPort,
     private val partnerContextService: PartnerContextService,
     private val bookingAgencyService: BookingAgencyService,
 ) {
@@ -71,16 +70,14 @@ class AdminBookingViewAssembler(
         note = confirmation.notes.note,
     )
 
-    /** 부킹들의 회사, 신청 직원과 [actorIds]의 이름, 정류장, 등급, 지역 이름을 한 번씩 읽는다 */
+    /** 부킹들의 회사, 신청 직원과 [actorIds]의 이름, 정류장 값을 한 번씩 읽는다 */
     private fun lookup(bookings: List<PartnerBookingInfo>, actorIds: Collection<UUID> = emptyList()): BookingLookup {
         val stopIds = bookings.map { it.stopId }.toSet()
 
         return BookingLookup(
             agencies = bookingAgencyService.findByIds(bookings.map { it.agencyId }.toSet()),
             names = partnerContextService.findNames(bookings.map { it.requesterId }.toSet() + actorIds),
-            stops = stopAdminPort.getStopsByPks(stopIds).associateBy { it.id },
-            managed = stopAdminPort.getManagedStopInfos(stopIds),
-            regionNames = stopAdminPort.getRegionNames(stopIds),
+            stops = bookingStopLookupPort.findBookingStops(stopIds),
         )
     }
 
@@ -95,13 +92,13 @@ class AdminBookingViewAssembler(
             requesterId = booking.requesterId,
             requesterName = lookup.names[booking.requesterId].orEmpty(),
             stopId = booking.stopId,
-            standardStopId = stop?.stopId.orEmpty(),
+            standardStopId = stop?.standardStopId.orEmpty(),
             arsNo = booking.arsNo,
             stopName = booking.stopName,
             xCrd = stop?.xCrd,
             yCrd = stop?.yCrd,
-            salesGrade = lookup.managed[booking.stopId]?.grade,
-            regionName = lookup.regionNames[booking.stopId],
+            salesGrade = stop?.grade,
+            regionName = stop?.regionName,
             status = booking.status,
             desiredStartDate = booking.desiredStartDate,
             contractMonths = booking.contractMonths,
@@ -121,8 +118,6 @@ class AdminBookingViewAssembler(
     private data class BookingLookup(
         val agencies: Map<UUID, BookingAgency>,
         val names: Map<UUID, String>,
-        val stops: Map<UUID, StopInfo>,
-        val managed: Map<UUID, ManagedStopInfo>,
-        val regionNames: Map<UUID, String>,
+        val stops: Map<UUID, BookingStopInfo>,
     )
 }

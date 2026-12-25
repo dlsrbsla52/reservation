@@ -28,19 +28,13 @@ class IamStopAdminAdapter(
     private val managedStopQueryService: ManagedStopQueryService,
 ) : StopAdminPort {
 
-    override fun getStopByPk(pk: UUID): List<StopInfo> = search(StopSearchCriteria.ByPk(setOf(pk)))
+    override fun getStopByPk(pk: UUID): List<StopInfo> = search { StopSearchCriteria.ByPk(setOf(pk)) }
 
-    override fun getStopByStopId(stopId: String): List<StopInfo> = search(StopSearchCriteria.ByStopId(stopId))
+    override fun getStopByStopId(stopId: String): List<StopInfo> = search { StopSearchCriteria.ByStopId(stopId) }
 
-    override fun getStopsByArsNo(arsNo: String): List<StopInfo> = search(StopSearchCriteria.ByArsNo(arsNo))
+    override fun getStopsByArsNo(arsNo: String): List<StopInfo> = search { StopSearchCriteria.ByArsNo(arsNo) }
 
-    override fun getStopByStopName(stopName: String): List<StopInfo> = search(StopSearchCriteria.ByStopName(stopName))
-
-    override fun getStopsByPks(pks: Collection<UUID>): List<StopInfo> {
-        if (pks.isEmpty()) return emptyList()
-
-        return callProvider { stopService.getBusStopsByIds(pks).map(::toStopInfo) }
-    }
+    override fun getStopByStopName(stopName: String): List<StopInfo> = search { StopSearchCriteria.ByStopName(stopName) }
 
     override fun getStopPage(
         page: Int,
@@ -128,15 +122,12 @@ class IamStopAdminAdapter(
         size: Int,
     ): PageResult<BookableStopInfo> = callProvider {
         managedStopQueryService.findBookablePage(keyword, page, size).map {
-            BookableStopInfo(it.stopId, it.standardStopId, it.arsNo, it.stopName)
-        }
-    }
-
-    override fun getManagedStopInfos(stopIds: Collection<UUID>): Map<UUID, ManagedStopInfo> {
-        if (stopIds.isEmpty()) return emptyMap()
-
-        return callProvider {
-            managedStopQueryService.findInfoByIds(stopIds).mapValues { (_, info) -> ManagedStopInfo(info.grade?.name, info.bookable) }
+            BookableStopInfo(
+                stopId = it.stopId,
+                standardStopId = it.standardStopId,
+                arsNo = it.arsNo,
+                stopName = it.stopName,
+            )
         }
     }
 
@@ -146,14 +137,9 @@ class IamStopAdminAdapter(
         return callProvider { managedStopQueryService.findRegionChains(stopIds) }
     }
 
-    override fun getRegionNames(stopIds: Collection<UUID>): Map<UUID, String> {
-        if (stopIds.isEmpty()) return emptyMap()
-
-        return callProvider { managedStopQueryService.findRegionNames(stopIds) }
-    }
-
-    private fun search(criteria: StopSearchCriteria): List<StopInfo> =
-        callProvider { stopService.getBusStop(criteria).map(::toStopInfo) }
+    /** 검색 기준을 만들 때의 형식 검증도 제공자 호출과 같은 예외 변환을 거친다 */
+    private fun search(criteria: () -> StopSearchCriteria): List<StopInfo> =
+        callProvider { stopService.getBusStop(criteria()).map(::toStopInfo) }
 
     private fun toStopInfo(stop: BusStopResponse) = StopInfo(
         id = stop.id,

@@ -83,6 +83,16 @@ class IamStopAdminAdapterTest {
 
         assertThat(stopIdEx.result).isEqualTo(StopResult.INVALID_STANDARD_STOP_ID)
         assertThat(arsNoEx.result).isEqualTo(StopResult.INVALID_ARS_NO)
+        assertThat(listOf(stopIdEx.httpStatus, arsNoEx.httpStatus)).containsOnly(HttpStatus.BAD_REQUEST)
+        verify(exactly = 0) { stopService.getBusStop(any()) }
+    }
+
+    @Test
+    fun `공백이거나 200자를 넘는 이름 조회는 제공자를 부르지 않고 400 으로 거절한다`() {
+        val refused = listOf("", "  ", "가".repeat(201)).map { assertThrows<BusinessException> { adapter.getStopByStopName(it) } }
+
+        assertThat(refused.map { it.result }).containsOnly(StopResult.INVALID_STOP_NAME_KEYWORD)
+        assertThat(refused.map { it.httpStatus }).containsOnly(HttpStatus.BAD_REQUEST)
         verify(exactly = 0) { stopService.getBusStop(any()) }
     }
 
@@ -109,12 +119,6 @@ class IamStopAdminAdapterTest {
         assertThat(result.items.single().stopsType).isEqualTo("VILLAGE_BUS")
         assertThat(result.truncated).isTrue()
         assertThat(result.limit).isEqualTo(1000)
-    }
-
-    @Test
-    fun `빈 일괄 조회는 제공자를 부르지 않는다`() {
-        assertThat(adapter.getStopsByPks(emptyList())).isEmpty()
-        verify(exactly = 0) { stopService.getBusStopsByIds(any()) }
     }
 
     @Test
