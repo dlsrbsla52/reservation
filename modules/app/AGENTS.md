@@ -72,7 +72,7 @@ Base package: `com.media.bus.app` (진입점 `com.media.bus.BusApplication`)
 | `SiteSessionIdResolverTest` | 사이트별 쿠키 선택, 쿠키 속성(`__Host-`·HttpOnly·Secure·Strict), 형식이 다른 세션 ID 거절 |
 | `LoginSessionValkeyTest` | **실제 Valkey(Testcontainers, Docker 필요)** 로 로그인·로그아웃·강제 로그아웃·동시 로그인·장애(503) 확인. Docker가 없으면 건너뛴다 |
 | `migration/ChangelogSchemaPostgresIT` | **실제 PostgreSQL**(`RESERVATION_IT_JDBC_URL`)의 빈 DB에 루트 master changelog 전체를 적용하고, 클래스패스에서 찾은 모든 Exposed Table과 칸 이름·null 허용을 대조. 새 Table은 저절로 들어간다. Table 없이 changelog에만 두는 표는 예외 목록에 이유와 함께 적는다 |
-| `security/*RacePostgresIT`·`AdminMasterLockoutPostgresIT` | 실제 PostgreSQL에서 겹친 요청. DB는 `support/PostgresContextInitializer`가 컨텍스트마다 새로 만든다. 앞의 셋은 컨텍스트와 DB를 함께 쓴다 |
+| `security/*RacePostgresIT`·`AdminMasterLockoutPostgresIT` | 실제 PostgreSQL에서 겹친 요청. DB는 `support/PostgresContextInitializer`가 컨텍스트마다 새로 만든다. 그중 셋은 컨텍스트와 DB를 함께 쓴다. `RemainingRequesterRacePostgresIT`만 고정 이름 DB(`remaining_requester_race_it`)를 지우고 다시 만들므로 같은 서버에서 동시에 두 번 돌리지 않는다 |
 | `WebSurfaceArchitectureTest` | internal 매핑 0개, 관리자 핸들러 `@Authorize`, 관리자 전용 `@Authorize` 핸들러는 `/api/v1/admin` 하위에만, 신뢰 헤더 `@RequestHeader` 금지, OpenAPI 스키마 이름 중복 금지 |
 | `ModuleBoundaryTest` | 도메인 모듈(iam·stop·reservation·content·settlement·campaign) 사이 Gradle 의존 금지 |
 | `*AdapterTest` | DTO 변환(필드 누락, enum 문자열), 오류 변환. `IamContentAdminAdapterTest`는 content 어댑터(생략 Boolean·List 기본값, 메모 null 유지, 문의 삭제) |
