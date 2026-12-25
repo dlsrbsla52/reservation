@@ -16,7 +16,7 @@
 - **할증 자치구 코드는 stop 지역 기준 데이터(법정동코드 시도 2자리·시군구 5자리)로 검증한다.** 단건·묶음 모두 `normalizeDistricts`에서 `RegionLookupPort.getRegionsByCodes`로 각 시군구가 있고 사용 중이며 상위가 함께 보낸 사용 중인 시도인지 확인하고, 아니면 400 `A0048`이다. 지금 정책(6.2·6.3, 강남·서초·송파)은 자치구 단위라 시도 전체 할증은 받지 않는다(`sigunguCode` 필수).
 - 요율 값, 대행사 이름, 할증 자치구는 관리자가 넣는다. 코드·시드·테스트·`.http`에 실제 값을 넣지 않는다(테스트는 더미 요율).
 - 기존 기본율 10%(`manager_commission`)와 `contract_commission_override`는 아직 남아 있다. 정리는 CM-7에서 한다.
-- PostgreSQL 제약·행 잠금은 `SalesCommissionPostgresIT`(기본 비활성)로 확인한다. 일회용 DB만 가리킨다.
+- PostgreSQL 제약·행 잠금은 `SalesCommissionPostgresIT`로 확인한다(CI에서 돌고 로컬은 환경변수가 있을 때만). 일회용 서버만 가리킨다.
 
 ```bash
 docker run -d --rm --name iam-it-pg -e POSTGRES_PASSWORD=it -p 25503:5432 postgres:18.3

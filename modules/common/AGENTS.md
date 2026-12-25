@@ -98,7 +98,7 @@ UUID v7은 시간 정렬 가능한 monotonically increasing UUID. B-tree 인덱�
 | `web/wrapper` | `PageWindow.of(page, size)` | 페이지 번호(0 이상)·크기(1~100) 보정과 `offset` |
 | `ratelimit` | `RedisRateLimiter(redisTemplate, keyPrefix, unavailable)` | Redis 호출 제한. 한도 0 이하는 제한 없음이다. 쓰는 모듈이 `spring-boot-starter-data-redis`를 선언한다 |
 
-테스트 도우미는 `src/testFixtures`(`com.media.bus.common.test`)에 있다. 쓰는 모듈은 `testImplementation(testFixtures(project(":modules:common")))`를 넣는다. `LogCapture.of(클래스) { }`는 로그 이벤트를 모으고, `PostgresTestDatabase.create(환경변수 접두사, DB 이름, changelog)`는 `*PostgresIT`용 DB를 만든다.
+테스트 도우미는 `src/testFixtures`(`com.media.bus.common.test`)에 있다. 쓰는 모듈은 `testImplementation(testFixtures(project(":modules:common")))`를 넣는다. `LogCapture.of(클래스) { }`는 로그 이벤트를 모으고, `PostgresTestDatabase.create(환경변수 접두사, DB 이름, changelog)`는 `*PostgresIT`용 DB를 만든다. 이름 뒤에 임의 값이 붙어 동시에 돌려도 겹치지 않고, `close()`나 JVM 종료 때 지운다. 나머지 changelog를 나중에 적용할 때는 `migrate(changelog)`를 부른다. 실행 방법은 `docs/agents/integration-tests.md`.
 
 ## 로깅
 
