@@ -55,6 +55,9 @@ Liquibase `addNotNullConstraint validate="false"`는 Oracle 전용이라 Postgre
 </changeSet>
 ```
 
+- **DB 백업(`pg_dump`)이나 오래 걸리는 조회와 겹치지 않는 시간에 배포한다.** `CONCURRENTLY`는 먼저 시작한 트랜잭션이 끝나기를 기다린다. 다른 테이블만 읽는 트랜잭션도 기다리게 할 수 있고, 3초(`lock_timeout`)를 넘기면 새 버전이 기동하지 못해 배포가 실패한다. 배포 전에 오래 열린 트랜잭션을 확인한다: `SELECT pid, now()-xact_start AS 경과, left(query,80) FROM pg_stat_activity WHERE xact_start < now() - interval '3 seconds';`
+- **실패하면 겹친 작업이 끝난 뒤 같은 태그로 다시 배포한다.** 직전 버전이 계속 응답하고, 이미 적용된 changeset은 건너뛰며, 실패한 changeset은 `DROP INDEX CONCURRENTLY IF EXISTS`부터 다시 실행해 INVALID 인덱스를 정리한다. 앞 changeset이 이미 적용됐으면 `--rollback`은 거부된다.
+
 **저장소의 예:** `iam/V004`는 한 파일에서 컬럼 추가 → 이관 → NOT NULL → 옛 컬럼(`role_name`) 삭제를 한다. 블루그린이었다면 겹치는 동안 옛 버전이 실패하고 롤백도 못 한다(이미 적용된 이력이라 지금 걸린 위험은 아니다).
 
 ## Liquibase 잠금이 남았을 때
