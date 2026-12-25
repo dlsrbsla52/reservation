@@ -57,8 +57,7 @@ class AsyncMdcPropagationTest {
         MDC.put("requestId", "async-test-req-001")
         MDC.put("memberId", "async-test-user")
 
-        val asyncMdc = asyncTestService.captureMdc()
-            .get(5, TimeUnit.SECONDS)
+        val asyncMdc = captureInOtherThread()
 
         assertThat(asyncMdc).containsEntry("requestId", "async-test-req-001")
             .containsEntry("memberId", "async-test-user")
@@ -67,10 +66,9 @@ class AsyncMdcPropagationTest {
     @Test
     fun `@Async MDC 전파 — MDC가 없는 환경(@Scheduled, 이벤트 리스너 등)에서도 안전하게 실행된다`() {
         // MDC 비어있는 상태 — HTTP 컨텍스트 없는 배치/스케줄러 시뮬레이션
-        val asyncMdc = asyncTestService.captureMdc()
-            .get(5, TimeUnit.SECONDS)
+        val asyncMdc = captureInOtherThread()
 
-        assertThat(asyncMdc).isNotNull.isEmpty()
+        assertThat(asyncMdc).isEmpty()
     }
 
     @Test
@@ -78,12 +76,26 @@ class AsyncMdcPropagationTest {
         MDC.put("requestId", "caller-req-restore-test")
         MDC.put("memberId", "caller-user")
 
-        asyncTestService.captureMdc().get(5, TimeUnit.SECONDS)
+        captureInOtherThread()
 
         // 비동기 실행이 호출 스레드 MDC를 바꾸지 않아야 한다
         assertThat(MDC.get("requestId")).isEqualTo("caller-req-restore-test")
         assertThat(MDC.get("memberId")).isEqualTo("caller-user")
     }
+
+    /** 실행 스레드의 MDC를 돌려준다. `@Async`가 동기로 돌면 MDC가 그대로 보여 전파를 확인할 수 없으므로 스레드가 다른지 먼저 본다. */
+    private fun captureInOtherThread(): Map<String, String> {
+        val captured = asyncTestService.captureMdc().get(5, TimeUnit.SECONDS)
+        assertThat(captured.thread).describedAs("@Async 실행 스레드").isNotSameAs(Thread.currentThread())
+
+        return captured.mdc
+    }
+
+    /** `@Async` 메서드를 실행한 스레드와 그 스레드의 MDC */
+    class CapturedMdc(
+        val thread: Thread,
+        val mdc: Map<String, String>,
+    )
 
     @TestConfiguration
     @EnableAspectJAutoProxy
@@ -97,7 +109,7 @@ class AsyncMdcPropagationTest {
     open class AsyncTestService {
 
         @Async
-        open fun captureMdc(): CompletableFuture<Map<String, String>> =
-            CompletableFuture.completedFuture(MdcContextUtil.capture())
+        open fun captureMdc(): CompletableFuture<CapturedMdc> =
+            CompletableFuture.completedFuture(CapturedMdc(Thread.currentThread(), MdcContextUtil.capture()))
     }
 }

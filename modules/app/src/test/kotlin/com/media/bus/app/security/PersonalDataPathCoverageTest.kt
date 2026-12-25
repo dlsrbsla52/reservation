@@ -19,7 +19,7 @@ import kotlin.reflect.full.memberProperties
 import kotlin.reflect.full.valueParameters
 import kotlin.reflect.jvm.kotlinFunction
 
-/** 이름·연락처·이메일·메모를 주고받는 API가 접근 로그의 개인정보 경로에서 빠지지 않게 막는다 */
+/** 이름·연락처·이메일·메모·로그인 아이디·사업자등록번호를 주고받는 API가 접근 로그의 개인정보 경로에서 빠지지 않게 막는다 */
 @BusAppContextTest
 @DisplayName("개인정보 경로 목록")
 class PersonalDataPathCoverageTest {
@@ -74,6 +74,18 @@ class PersonalDataPathCoverageTest {
         )
     }
 
+    @Test
+    fun `검사기는 로그인 아이디와 사업자등록번호를 찾는다`() {
+        assertThat(findings).contains(
+            Finding("/api/v1/auth/login", "LoginRequest.loginId"),
+            Finding("/api/v1/auth/register", "RegisterRequest.businessNumber"),
+            Finding("/api/v1/admin/users/search", "MemberSearchResponse.loginId"),
+            Finding("/api/v1/admin/users/search", "AdminUserMemberController.searchUserMembers(businessNumber)"),
+        )
+        assertThat(listOf("memberLoginId", "login_id", "agencyBusinessNumber")).allMatch { isPersonal(it) }
+        assertThat(listOf("id", "memberId", "contractNumber")).noneMatch { isPersonal(it) }
+    }
+
     private fun personalFieldsOf(handler: HandlerMethod): Set<String> {
         val function = requireNotNull(handler.method.kotlinFunction) { "${handler.method}" }
         val owner = "${handler.beanType.simpleName}.${function.name}"
@@ -116,8 +128,13 @@ class PersonalDataPathCoverageTest {
         }
     }
 
-    private fun isPersonal(name: String): Boolean =
-        name.split(WORD_BOUNDARY).map { it.lowercase() }.any { word -> word in PERSONAL_WORDS || word.endsWith("name") }
+    /** 여러 낱말로 된 이름은 쪼개면 뜻이 사라지므로 붙인 채로 끝부분을 비교한다. */
+    private fun isPersonal(name: String): Boolean {
+        val words = name.split(WORD_BOUNDARY).map { it.lowercase() }
+        val joined = words.joinToString("")
+
+        return words.any { it in PERSONAL_WORDS || it.endsWith("name") } || PERSONAL_NAMES.any { joined.endsWith(it) }
+    }
 
     private companion object {
 
@@ -129,6 +146,8 @@ class PersonalDataPathCoverageTest {
             "names", "phone", "mobile", "tel", "contact", "address", "email", "mail",
             "memo", "note", "notes", "comment", "remark", "reason",
         )
+
+        val PERSONAL_NAMES = setOf("loginid", "businessnumber")
 
         val STOP_AND_REGION_NAMES = setOf(
             "StopController.getBusStop(stopName)",
@@ -142,7 +161,6 @@ class PersonalDataPathCoverageTest {
             "AdminRegionResponse.name",
             "MyReservationResponse.stopName",
             "MyReservationDetailResponse.stopName",
-            "ContractResponse.stopName",
         )
 
         val ROLE_AND_PERMISSION_NAMES = setOf(
@@ -157,21 +175,6 @@ class PersonalDataPathCoverageTest {
             "RoleDetailResponse.displayName",
         )
 
-        val CONTRACT_TITLES = setOf("ContractResponse.contractName")
-
-        val COMMISSION_REASONS_PENDING_USER_DECISION = setOf(
-            "UpdateManagerCommissionRateRequest.reason",
-            "UpsertContractCommissionOverrideRequest.reason",
-            "CommissionRateHistoryResponse.reason",
-            "CreateSalesAgencyRateRequest.reason",
-            "SalesAgencyRateResponse.reason",
-            "CreateCommissionRateTableRequest.reason",
-            "CommissionRateTableResponse.reason",
-            "CreateCommissionPolicyVersionsRequest.reason",
-            "CreatePremiumDistrictVersionRequest.reason",
-            "PremiumDistrictVersionResponse.reason",
-        )
-
-        val EXCEPTIONS = STOP_AND_REGION_NAMES + ROLE_AND_PERMISSION_NAMES + CONTRACT_TITLES + COMMISSION_REASONS_PENDING_USER_DECISION
+        val EXCEPTIONS = STOP_AND_REGION_NAMES + ROLE_AND_PERMISSION_NAMES
     }
 }
