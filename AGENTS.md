@@ -11,7 +11,7 @@
 
 ## 개요
 
-Spring Boot 4.1.2 모듈러 모놀리스 (root: `bus`), Kotlin 2.3.20, Gradle 멀티 모듈(목록은 아래 모듈 표). ORM: Exposed 1.6.1. 실행 모듈: `modules/app`(JVM 1개, 포트 8080). 공통 인프라: `modules/common`, 인증 계약: `modules/auth-contract`.
+Spring Boot 4.1.4 모듈러 모놀리스 (root: `bus`), Kotlin 2.3.20, Gradle 멀티 모듈(목록은 아래 모듈 표). ORM: Exposed 1.6.1. 실행 모듈: `modules/app`(JVM 1개, 포트 8080). 공통 인프라: `modules/common`, 인증 계약: `modules/auth-contract`.
 
 - 2026-11 MSA(gateway + 서비스 3개)에서 전환했다. 배경과 단계는 `docs/modular-monolith-migration-plan.md`, 모듈 간 호출 대응표는 `docs/modular-monolith-s2s-mapping.md`.
 
