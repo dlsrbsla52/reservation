@@ -6,6 +6,7 @@ import com.media.bus.common.result.type.CommonResult
 import com.media.bus.common.web.wrapper.PageResult
 import com.media.bus.iam.port.dto.booking.PartnerBookingCreateCommand
 import com.media.bus.reservation.booking.dto.BookingBoardRow
+import com.media.bus.reservation.booking.dto.BookingBoardStatus
 import com.media.bus.reservation.booking.dto.BookingConfirmationView
 import com.media.bus.reservation.booking.dto.BookingContactView
 import com.media.bus.reservation.booking.dto.BookingHistoryView
@@ -308,7 +309,13 @@ class IamPartnerBookingAdapterTest {
     fun `현황판과 한도와 마지막 담당자를 옮기고 담당자가 없으면 null이다`() {
         val stopId = UUID.randomUUID()
         val colleague = UUID.randomUUID()
-        every { facade.findBoard("더미", agencyId, 0, 20) } returns PageResult(listOf(BookingBoardRow(stopId, null, "더미정류장", true)), 1, 20, 0)
+        val adEndDate = LocalDate.of(2027, 3, 31)
+        every { facade.findBoard("더미", agencyId, 0, 20) } returns PageResult(
+            listOf(BookingBoardRow(stopId, null, "더미정류장", true, BookingBoardStatus.CONFIRMED, adEndDate)),
+            1,
+            20,
+            0,
+        )
         every { facade.findQuota(agencyId) } returns BookingQuota(200, 7)
         every { facade.findLastContact(agencyId, requesterId) } returns BookingContactView(
             "더미담당",
@@ -321,7 +328,8 @@ class IamPartnerBookingAdapterTest {
         val quota = adapter.findQuota(agencyId)
         val contact = checkNotNull(adapter.findLastContact(agencyId, requesterId))
 
-        assertThat(listOf(board.stopId, board.arsNo, board.stopName, board.ours)).containsExactly(stopId, null, "더미정류장", true)
+        assertThat(listOf(board.stopId, board.arsNo, board.stopName, board.ours, board.status, board.adEndDate))
+            .containsExactly(stopId, null, "더미정류장", true, "CONFIRMED", adEndDate)
         assertThat(quota.limit to quota.used).isEqualTo(200 to 7L)
         assertThat(listOf(contact.contactName, contact.contactPhone, contact.contactEmail))
             .containsExactly("더미담당", "010-0000-0000", "dummy@example.com")

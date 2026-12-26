@@ -1,6 +1,7 @@
 package com.media.bus.reservation.booking.service
 
 import com.media.bus.reservation.booking.dto.BookingBoardRow
+import com.media.bus.reservation.booking.dto.BookingBoardStatus
 import com.media.bus.reservation.booking.dto.SlotState
 import com.media.bus.reservation.booking.entity.enums.BookingAction
 import com.media.bus.reservation.booking.entity.enums.BookingActorType
@@ -69,7 +70,8 @@ class PartnerBookingSupplementSpecTest {
         val board = env.bookings.findBoard(keyword, agency, 0, 20)
         val state = env.bookings.findSlotStates(listOf(stop.id), startDate, agency)[stop.id]
 
-        assertThat(board.items).containsExactly(BookingBoardRow(stop.id, stop.arsNo, stop.stopName, false))
+        assertThat(board.items)
+            .containsExactly(BookingBoardRow(stop.id, stop.arsNo, stop.stopName, false, BookingBoardStatus.PENDING, null))
         assertThat(state).isEqualTo(SlotState.Booked)
     }
 

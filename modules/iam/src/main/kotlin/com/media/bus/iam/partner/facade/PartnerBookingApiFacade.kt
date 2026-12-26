@@ -8,7 +8,6 @@ import com.media.bus.iam.partner.service.PartnerContextService
 import com.media.bus.iam.port.BookingStopLookupPort
 import com.media.bus.iam.port.ReservationPartnerPort
 import com.media.bus.iam.port.StopAdminPort
-import com.media.bus.iam.port.dto.booking.BookingBoardStop
 import com.media.bus.iam.port.dto.booking.PartnerBookingCreateCommand
 import com.media.bus.iam.port.dto.booking.PartnerBookingInfo
 import com.media.bus.iam.port.dto.booking.StopSlotStateInfo
@@ -84,16 +83,21 @@ class PartnerBookingApiFacade(
         return bookable.map { toPartnerStop(it.id, it.stopId, it.arsNo, it.stopName, states.getValue(it.id)) }
     }
 
-    /** 지금 잡혀 있는 정류장과 우리 회사 것인지만 돌려준다 */
+    /** 지금 잡혀 있거나 계약이 끝나지 않은 정류장. 다른 회사 것도 상태와 광고 종료일을 돌려준다 */
     fun findBoard(
         memberId: UUID,
         keyword: String?,
         page: Int,
         size: Int,
-    ): PageResult<BookingBoardStop> {
+    ): PageResult<PartnerBoardStop> {
         val partner = partnerContextService.require(memberId)
 
-        return reservationPartnerPort.findBoard(keyword, partner.agencyId, page, size)
+        val board = reservationPartnerPort.findBoard(keyword, partner.agencyId, page, size)
+        val stops = bookingStopLookupPort.findBookingStops(board.items.map { it.stopId }.toSet())
+
+        return board.map {
+            PartnerBoardStop(it.stopId, it.arsNo, it.stopName, it.ours, it.status, it.adEndDate, stops[it.stopId]?.regionName)
+        }
     }
 
     /** 구역과 상관없이 신청한다. 결과는 요청 순서이고, 모두 없는 정류장이거나 부킹할 수 없는 정류장이면 bookingGroupId가 없다 */
@@ -113,6 +117,7 @@ class PartnerBookingApiFacade(
                 contactPhone = request.contactPhone,
                 contactEmail = request.contactEmail,
                 memo = request.memo,
+                stopContractMonths = request.stopContractMonths.orEmpty(),
             ),
         )
         val successCount = created.results.count { it.success }

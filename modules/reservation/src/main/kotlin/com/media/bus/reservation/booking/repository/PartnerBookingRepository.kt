@@ -81,13 +81,13 @@ class PartnerBookingRepository {
             .where { isPartner() and (ReservationTable.agencyId eq agencyId) and isActiveHold(now) }
             .count()
 
-    /** 현황판. 지금 잡혀 있는 회원 예약과 파트너 부킹을 최신순으로 */
+    /** 현황판. 지금 잡혀 있는 회원 예약과 파트너 부킹을 최신순으로 [limit]건까지 */
     @Transactional(readOnly = true)
     fun findBoard(
         keyword: String?,
         now: OffsetDateTime,
-        window: PageWindow,
-    ): List<ReservationEntity> = page(boardPredicate(keyword, now), window)
+        limit: Int,
+    ): List<ReservationEntity> = page(boardPredicate(keyword, now), PageWindow(0, limit))
 
     @Transactional(readOnly = true)
     fun countBoard(keyword: String?, now: OffsetDateTime): Long =

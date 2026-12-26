@@ -118,6 +118,32 @@ class ContractRepository {
             .map { it[ContractTable.stopId] }
             .toSet()
 
+    /** 종료 일시가 [now]보다 뒤인 점유 계약의 정류장. 아직 시작하지 않은 계약도 넣는다 */
+    @Transactional(readOnly = true)
+    fun findStopIdsOccupiedNowOrLater(now: OffsetDateTime): Set<UUID> =
+        ContractTable.select(ContractTable.stopId)
+            .where { occupyingNowOrLater(now, null) }
+            .withDistinct()
+            .map { it[ContractTable.stopId] }
+            .toSet()
+
+    /** 종료 일시가 [now]보다 뒤인 점유 계약을 최신 생성순으로 [limit]건까지. [stopIds]가 있으면 그 정류장만 찾는다 */
+    @Transactional(readOnly = true)
+    fun findOccupyingNowOrLater(
+        now: OffsetDateTime,
+        stopIds: Collection<UUID>?,
+        limit: Int,
+    ): List<ContractEntity> =
+        ContractEntity.find { occupyingNowOrLater(now, stopIds) }
+            .orderBy(ContractTable.createdAt to SortOrder.DESC, ContractTable.id to SortOrder.DESC)
+            .limit(limit)
+            .toList()
+
+    /** [findOccupyingNowOrLater]와 같은 조건의 전체 건수 */
+    @Transactional(readOnly = true)
+    fun countOccupyingNowOrLater(now: OffsetDateTime, stopIds: Collection<UUID>?): Long =
+        ContractTable.selectAll().where { occupyingNowOrLater(now, stopIds) }.count()
+
     /** 회원 계약 총 건수. 페이지네이션 메타에 사용한다. */
     @Transactional(readOnly = true)
     fun countByMemberId(memberId: UUID): Long =
@@ -138,6 +164,10 @@ class ContractRepository {
 
     /** 광고면을 차지하는 계약. DB 제외 제약 `ex_contract_slot_period`의 상태 조건과 같다 */
     private fun occupying(): Op<Boolean> = ContractTable.status inList ContractStatus.OCCUPYING
+
+    private fun occupyingNowOrLater(now: OffsetDateTime, stopIds: Collection<UUID>?): Op<Boolean> =
+        listOfNotNull(occupying(), ContractTable.contractEndDate greater now, stopIds?.let { ContractTable.stopId inList it })
+            .reduce { acc, op -> acc and op }
 
     /** `[start, end)`와 겹치는 점유 계약. 맞닿은 기간은 겹치지 않는다 */
     private fun occupyingDuring(start: OffsetDateTime, end: OffsetDateTime): Op<Boolean> =

@@ -255,7 +255,6 @@ class PartnerBookingConfirmationViewSpecTest {
             otherSpec.target.address,
             otherSpec.target.memo,
             otherSpec.contractStartDate.toString(),
-            otherSpec.contractEndDate.toString(),
             otherSpec.unitPrice.toPlainString(),
             OTHER_CONTACT.contactName,
             OTHER_CONTACT.contactPhone,
@@ -263,9 +262,16 @@ class PartnerBookingConfirmationViewSpecTest {
             contractId.toString(),
             CONTRACT_NAME,
         )
+        val board = responses[2]
+        val otherRow = api.items(board).single { it.uuid("stopId") == stops[1].pk }
+        assertThat(otherRow.path("adEndDate").asString()).isEqualTo(otherSpec.contractEndDate.toString())
         responses.forEach { response ->
             assertThat(response.body()).describedAs(response.uri().path).doesNotContain(*hidden.toTypedArray())
             assertThat(namesIn(api.json(response.body()))).describedAs(response.uri().path).doesNotContainAnyElementsOf(HIDDEN_NAMES)
+        }
+        (responses - board).forEach { response ->
+            assertThat(response.body()).describedAs(response.uri().path).doesNotContain(otherSpec.contractEndDate.toString())
+            assertThat(namesIn(api.json(response.body()))).describedAs(response.uri().path).doesNotContain("regionName")
         }
     }
 
@@ -365,7 +371,6 @@ class PartnerBookingConfirmationViewSpecTest {
             "unitPriceSource",
             "paymentType",
             "bookingDate",
-            "regionName",
             "creativeNote",
             "reportNote",
             "replacementNote",

@@ -40,6 +40,7 @@ class IamPartnerBookingAdapter(
                 contactPhone = command.contactPhone,
                 contactEmail = command.contactEmail,
                 memo = command.memo,
+                stopContractMonths = command.stopContractMonths,
             ),
         )
         PartnerBookingCreateInfo(
@@ -82,6 +83,8 @@ class IamPartnerBookingAdapter(
                 arsNo = it.arsNo,
                 stopName = it.stopName,
                 ours = it.ours,
+                status = it.status.name,
+                adEndDate = it.adEndDate,
             )
         }
     }

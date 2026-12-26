@@ -31,6 +31,7 @@ class PartnerBookingFacade(
     private val partnerBookingCreator: PartnerBookingCreator,
     private val stopResolutionService: StopResolutionService,
     private val partnerBookingService: PartnerBookingService,
+    private val bookingBoardService: BookingBoardService,
     private val bookingConfirmService: BookingConfirmService,
     private val settingService: PartnerBookingSettingService,
     private val contractTargetService: ContractTargetService,
@@ -56,27 +57,28 @@ class PartnerBookingFacade(
         return partnerBookingService.findSlotStates(stopIds.toSet(), SLOT_NO, startDate, agencyId, contractMonths)
     }
 
-    /** 지금 잡혀 있는 정류장을 회원 예약까지 최신순으로 돌려준다 */
+    /** 지금 잡혀 있는 정류장을 회원 예약과 아직 끝나지 않은 계약까지 최신순으로 돌려준다 */
     fun findBoard(
         keyword: String?,
         agencyId: UUID,
         page: Int,
         size: Int,
     ): PageResult<BookingBoardRow> {
-        val raw = partnerBookingService.findBoard(keyword, PageWindow.of(page, size))
-        val unnamed = raw.items.filter { it.stopName == null }.map { it.stopId }.toSet()
-        val stops = stopResolutionService.resolveStops(unnamed)
+        val word = keyword?.trim()?.takeIf { it.isNotEmpty() }
+        val lines = bookingBoardService.findBoard(word, word?.let(::findContractedStopIds), agencyId, PageWindow.of(page, size))
+        val stops = stopResolutionService.resolveStops(lines.items.filter { it.stopName == null }.map { it.stopId }.toSet())
 
-        return raw.map { booking ->
-            val stop = stops[booking.stopId].takeIf { booking.stopName == null }
-            BookingBoardRow(
-                stopId = booking.stopId,
-                arsNo = booking.arsNo ?: stop?.arsNo,
-                stopName = booking.stopName ?: stop?.stopName.orEmpty(),
-                ours = booking.isBookedBy(agencyId),
-            )
-        }
+        return lines.map { it.toRow(stops[it.stopId]) }
     }
+
+    /** 계약에는 정류장 이름이 없어, 계약 중인 정류장의 이름과 번호를 읽어 부킹 검색과 같은 조건으로 고른다 */
+    private fun findContractedStopIds(word: String): Set<UUID> =
+        bookingBoardService.findContractedStopIds()
+            .chunked(STOP_LOOKUP_SIZE)
+            .flatMap { stopResolutionService.resolveStops(it).values }
+            .filter { word in it.stopName || it.arsNo == word }
+            .map { it.id }
+            .toSet()
 
     /** 회사의 부킹을 최신순으로 돌려준다 */
     fun findPage(
@@ -308,6 +310,8 @@ class PartnerBookingFacade(
         const val MAX_CONFIRM_SIZE = 100
 
         const val MAX_REASON_LENGTH = 500
+
+        const val STOP_LOOKUP_SIZE = 200
 
         val CONTRACT_MONTHS = 1..60
 

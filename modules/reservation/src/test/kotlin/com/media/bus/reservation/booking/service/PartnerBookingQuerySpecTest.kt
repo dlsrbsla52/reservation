@@ -1,6 +1,7 @@
 package com.media.bus.reservation.booking.service
 
 import com.media.bus.reservation.booking.dto.BookingBoardRow
+import com.media.bus.reservation.booking.dto.BookingBoardStatus
 import com.media.bus.reservation.booking.dto.PartnerBookingSearchCondition
 import com.media.bus.reservation.booking.dto.PartnerBookingView
 import com.media.bus.reservation.booking.dto.SlotState
@@ -36,7 +37,11 @@ class PartnerBookingQuerySpecTest {
 
     private fun newTag(): String = "$tag-${++sequence}가"
 
-    private fun row(stop: StopInfo, ours: Boolean) = BookingBoardRow(stop.id, stop.arsNo, stop.stopName, ours)
+    private fun row(
+        stop: StopInfo,
+        ours: Boolean,
+        status: BookingBoardStatus = BookingBoardStatus.PENDING,
+    ) = BookingBoardRow(stop.id, stop.arsNo, stop.stopName, ours, status, null)
 
     private fun board(keyword: String?, agencyId: UUID = UUID.randomUUID()): List<BookingBoardRow> =
         env.bookings.findBoard(keyword, agencyId, 0, 100).items
@@ -146,12 +151,17 @@ class PartnerBookingQuerySpecTest {
 
         val page = env.bookings.findBoard(keyword, agency, 0, 20)
 
-        assertThat(page.items).containsExactly(row(byOther, false), row(approved, false), row(byMember, false), row(ours, true))
+        assertThat(page.items).containsExactly(
+            row(byOther, false),
+            row(approved, false, BookingBoardStatus.APPROVED),
+            row(byMember, false),
+            row(ours, true),
+        )
         assertThat(page.totalCnt).isEqualTo(4)
     }
 
     @Test
-    fun `현황판의 한 줄에는 정류장과 우리 회사 것인지만 있고 남의 부킹 정보는 없다`() {
+    fun `현황판의 한 줄에는 정류장과 우리 회사 것인지와 상태와 광고 종료일만 있고 남의 부킹 정보는 없다`() {
         val other = UUID.randomUUID()
         val requester = UUID.randomUUID()
         val keyword = newTag()
@@ -161,7 +171,7 @@ class PartnerBookingQuerySpecTest {
         val row = board(keyword).single()
 
         assertThat(BookingBoardRow::class.java.declaredFields.filterNot { it.isSynthetic }.map { it.name })
-            .containsExactlyInAnyOrder("stopId", "arsNo", "stopName", "ours")
+            .containsExactlyInAnyOrder("stopId", "arsNo", "stopName", "ours", "status", "adEndDate")
         assertThat(row).isEqualTo(row(stop, false))
         assertThat(row.toString()).doesNotContain(
             other.toString(),
@@ -224,7 +234,7 @@ class PartnerBookingQuerySpecTest {
         val rows = board(null).associateBy { it.stopId }
 
         assertThat(rows[known.id]).isEqualTo(row(known, false))
-        assertThat(rows[unknown.id]).isEqualTo(BookingBoardRow(unknown.id, null, "", false))
+        assertThat(rows[unknown.id]).isEqualTo(BookingBoardRow(unknown.id, null, "", false, BookingBoardStatus.PENDING, null))
     }
 
     @Test

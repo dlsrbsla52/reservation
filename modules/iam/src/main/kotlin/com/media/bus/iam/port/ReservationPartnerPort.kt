@@ -19,7 +19,7 @@ interface ReservationPartnerPort {
         contractMonths: Int?,
     ): Map<UUID, StopSlotStateInfo>
 
-    /** 지금 잡혀 있는 모든 정류장을 최신순으로 조회한다. 회사는 우리 것인지 표시하는 데만 쓴다. */
+    /** 지금 잡혀 있거나 계약이 끝나지 않은 모든 정류장을 최신순으로 조회한다. 회사는 우리 것인지 표시하는 데만 쓴다. */
     fun findBoard(
         keyword: String?,
         agencyId: UUID,

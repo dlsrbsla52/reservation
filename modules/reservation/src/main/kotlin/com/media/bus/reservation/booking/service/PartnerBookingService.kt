@@ -78,7 +78,7 @@ class PartnerBookingService(
 
         bookingLockRepository.lock(BookingLockKey.slot(stop.id, slotNo))
 
-        if (stop.id in contractedStops(listOf(stop.id), slotNo, command.desiredStartDate, command.contractMonths)) {
+        if (stop.id in contractedStops(listOf(stop.id), slotNo, command.desiredStartDate, command.contractMonthsOf(stop.id))) {
             throw BusinessException(ReservationResult.STOP_UNDER_CONTRACT)
         }
 
@@ -103,7 +103,7 @@ class PartnerBookingService(
             bookingGroupId = bookingGroupId,
             advertiserName = command.advertiserName,
             requestMemo = command.memo,
-            contractMonths = command.contractMonths,
+            contractMonths = command.contractMonthsOf(stop.id),
             contactName = command.contactName,
             contactPhone = command.contactPhone,
             contactEmail = command.contactEmail,
@@ -169,19 +169,6 @@ class PartnerBookingService(
                 else -> SlotState.Available
             }
         }
-    }
-
-    /** 현황판. 정류장 이름은 Facade가 채운다 */
-    @Transactional(readOnly = true)
-    fun findBoard(keyword: String?, window: PageWindow): PageResult<ReservationEntity> {
-        val now = seoulNow()
-
-        return PageResult(
-            items = partnerBookingRepository.findBoard(keyword, now, window),
-            totalCnt = partnerBookingRepository.countBoard(keyword, now),
-            pageRows = window.size,
-            pageNum = window.page,
-        )
     }
 
     /** 파트너 부킹 목록. 마지막 승인·반려·가부킹 취소·확정 되돌리기의 사유와 확정의 확정 정보를 붙인다 */
