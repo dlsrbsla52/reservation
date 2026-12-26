@@ -4,7 +4,7 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.*
 
-/** 파트너 부킹 신청 (`ReservationPartnerPort` 입력). 고른 정류장 모두가 병원명·개월 수·시작일·담당자를 같이 쓴다 */
+/** 파트너 부킹 신청 (`ReservationPartnerPort` 입력). 고른 정류장 모두가 병원명·시작일·담당자를 같이 쓰고, 개월 수는 stopContractMonths에 없는 정류장만 contractMonths를 쓴다 */
 data class PartnerBookingCreateCommand(
     val agencyId: UUID,
     val requesterId: UUID,
@@ -16,6 +16,7 @@ data class PartnerBookingCreateCommand(
     val contactPhone: String,
     val contactEmail: String,
     val memo: String?,
+    val stopContractMonths: Map<UUID, Int> = emptyMap(),
 )
 
 /** 신청 결과 (`ReservationPartnerPort` 응답). results는 요청 순서다. 모두 없는 정류장이거나 부킹할 수 없는 정류장이면 bookingGroupId가 null이다 */

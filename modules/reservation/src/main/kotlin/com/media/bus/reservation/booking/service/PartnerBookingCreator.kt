@@ -43,7 +43,9 @@ class PartnerBookingCreator(
     fun create(command: CreatePartnerBookingCommand): PartnerBookingBatch {
         InputValidator.validate(command)
 
-        if (command.desiredStartDate.isBefore(LocalDate.now(SEOUL_ZONE))) throw BusinessException(CommonResult.VALIDATION_FAIL)
+        if (command.desiredStartDate.isBefore(LocalDate.now(SEOUL_ZONE)) || !hasValidStopMonths(command)) {
+            throw BusinessException(CommonResult.VALIDATION_FAIL)
+        }
 
         val bookingGroupId = UuidV7.generate()
         val holdDays = try {
@@ -74,6 +76,9 @@ class PartnerBookingCreator(
             )
         }
     }
+
+    private fun hasValidStopMonths(command: CreatePartnerBookingCommand): Boolean =
+        command.stopIds.containsAll(command.stopContractMonths.keys) && command.stopContractMonths.values.all { it in CONTRACT_MONTHS }
 
     /** 정류장 하나를 잡는다. 게이트를 기다리다 난 실패까지 그 정류장의 결과로 바꿔 앞뒤 정류장의 결과를 지킨다 */
     private fun bookOne(
@@ -151,6 +156,8 @@ class PartnerBookingCreator(
     private companion object {
 
         const val SLOT_NO: Short = StopSlot.DEFAULT_NO
+
+        val CONTRACT_MONTHS = 1..60
 
         const val GATE_ATTEMPTS = 5
 

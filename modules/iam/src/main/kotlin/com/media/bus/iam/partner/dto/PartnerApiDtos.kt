@@ -59,7 +59,7 @@ data class PartnerBoardStop(
     val regionName: String?,
 )
 
-/** 부킹 신청 요청. 고른 정류장 모두가 병원명·개월 수·시작일·담당자를 같이 쓴다. 연락처는 숫자와 하이픈 9~20자다 */
+/** 부킹 신청 요청. 고른 정류장 모두가 병원명·시작일·담당자를 같이 쓰고, 개월 수는 stopContractMonths에 없는 정류장만 contractMonths를 쓴다. 연락처는 숫자와 하이픈 9~20자다 */
 data class CreatePartnerBookingRequest(
     @field:Size(min = 1, max = 100, message = "정류장은 1곳 이상 100곳 이하로 선택해주세요.")
     val stopIds: List<UUID>,
@@ -84,11 +84,14 @@ data class CreatePartnerBookingRequest(
     val contactEmail: String,
     @field:Size(max = 500, message = "메모는 500자 이하로 입력해주세요.")
     val memo: String?,
+    @param:Schema(description = "정류장마다 다른 계약 개월 수(정류장 ID → 1~60). 없는 정류장은 contractMonths를 쓴다")
+    val stopContractMonths: Map<UUID, Int>? = null,
 ) {
 
     init {
         val ids: Collection<UUID?> = stopIds
-        if (ids.any { it == null }) throw BusinessException(CommonResult.VALIDATION_FAIL)
+        val months: Collection<Int?> = stopContractMonths.orEmpty().values
+        if (ids.any { it == null } || months.any { it == null }) throw BusinessException(CommonResult.VALIDATION_FAIL)
     }
 }
 

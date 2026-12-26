@@ -14,7 +14,7 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.*
 
-/** 파트너 부킹 신청. 회사와 계정은 로그인 정보에서 온다. 고른 정류장 모두가 병원명·개월 수(1~60)·시작일·담당자를 같이 쓴다 */
+/** 파트너 부킹 신청. 회사와 계정은 로그인 정보에서 온다. 고른 정류장 모두가 병원명·시작일·담당자를 같이 쓰고, 개월 수(1~60)는 stopContractMonths에 없는 정류장만 contractMonths를 쓴다 */
 data class CreatePartnerBookingCommand(
     val agencyId: UUID,
     val requesterId: UUID,
@@ -38,7 +38,12 @@ data class CreatePartnerBookingCommand(
     val contactEmail: String,
     @field:Size(max = 500)
     val memo: String?,
-)
+    val stopContractMonths: Map<UUID, Int> = emptyMap(),
+) {
+
+    /** 그 정류장의 계약 개월 수 */
+    fun contractMonthsOf(stopId: UUID): Int = stopContractMonths[stopId] ?: contractMonths
+}
 
 const val CONTACT_PHONE_PATTERN = "^(?=.*[0-9])[0-9-]{9,20}$"
 

@@ -117,6 +117,7 @@ class PartnerBookingApiFacade(
                 contactPhone = request.contactPhone,
                 contactEmail = request.contactEmail,
                 memo = request.memo,
+                stopContractMonths = request.stopContractMonths.orEmpty(),
             ),
         )
         val successCount = created.results.count { it.success }

@@ -19,7 +19,7 @@ X-Site: admin
 GET {{domain-gateway}}/api/v1/partner/booking-board?page=0&size=20
 X-Site: admin
 
-### 부킹 신청 (정류장 1~100곳, 병원명·개월 수·담당자를 모두 같이 쓴다. 결과는 정류장마다 요청 순서)
+### 부킹 신청 (정류장 1~100곳, 병원명·담당자를 모두 같이 쓰고, stopContractMonths에 없는 정류장만 contractMonths를 쓴다. 결과는 정류장마다 요청 순서)
 POST {{domain-gateway}}/api/v1/partner/bookings
 Content-Type: {{json}}
 X-Site: admin
@@ -28,6 +28,7 @@ X-Site: admin
     "stopIds": ["00000000-0000-0000-0000-000000000000"],
     "desiredStartDate": "2027-01-04",
     "contractMonths": 3,
+    "stopContractMonths": { "00000000-0000-0000-0000-000000000000": 6 },
     "advertiserName": "더미병원",
     "contactName": "더미담당",
     "contactPhone": "010-0000-0000",

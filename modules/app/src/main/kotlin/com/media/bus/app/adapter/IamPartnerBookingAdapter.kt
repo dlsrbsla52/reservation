@@ -40,6 +40,7 @@ class IamPartnerBookingAdapter(
                 contactPhone = command.contactPhone,
                 contactEmail = command.contactEmail,
                 memo = command.memo,
+                stopContractMonths = command.stopContractMonths,
             ),
         )
         PartnerBookingCreateInfo(

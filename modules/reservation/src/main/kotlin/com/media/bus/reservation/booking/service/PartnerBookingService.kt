@@ -78,7 +78,7 @@ class PartnerBookingService(
 
         bookingLockRepository.lock(BookingLockKey.slot(stop.id, slotNo))
 
-        if (stop.id in contractedStops(listOf(stop.id), slotNo, command.desiredStartDate, command.contractMonths)) {
+        if (stop.id in contractedStops(listOf(stop.id), slotNo, command.desiredStartDate, command.contractMonthsOf(stop.id))) {
             throw BusinessException(ReservationResult.STOP_UNDER_CONTRACT)
         }
 
@@ -103,7 +103,7 @@ class PartnerBookingService(
             bookingGroupId = bookingGroupId,
             advertiserName = command.advertiserName,
             requestMemo = command.memo,
-            contractMonths = command.contractMonths,
+            contractMonths = command.contractMonthsOf(stop.id),
             contactName = command.contactName,
             contactPhone = command.contactPhone,
             contactEmail = command.contactEmail,
