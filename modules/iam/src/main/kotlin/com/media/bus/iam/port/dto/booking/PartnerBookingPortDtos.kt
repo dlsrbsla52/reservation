@@ -47,12 +47,14 @@ data class PartnerStopBooking(
     val holdExpiresAt: OffsetDateTime?,
 )
 
-/** 현황판의 한 줄. 다른 값을 더하지 않는다 */
+/** 현황판의 한 줄 (`ReservationPartnerPort` 응답). 다른 회사 것도 있으므로 회사·병원·담당자·만료 일시와 부킹·계약 ID를 더하지 않는다 */
 data class BookingBoardStop(
     val stopId: UUID,
     val arsNo: String?,
     val stopName: String,
     val ours: Boolean,
+    val status: String,
+    val adEndDate: LocalDate?,
 )
 
 /** 파트너 부킹. 회사와 직원의 이름은 iam이 채운다. confirmation은 확정(CONFIRMED)일 때만 있다 */

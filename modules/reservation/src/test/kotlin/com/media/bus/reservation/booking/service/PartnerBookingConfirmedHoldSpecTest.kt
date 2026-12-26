@@ -1,6 +1,7 @@
 package com.media.bus.reservation.booking.service
 
 import com.media.bus.reservation.booking.dto.BookingBoardRow
+import com.media.bus.reservation.booking.dto.BookingBoardStatus
 import com.media.bus.reservation.booking.dto.SlotState
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
 import com.media.bus.reservation.reservation.hold.HoldProperties
@@ -60,8 +61,8 @@ class PartnerBookingConfirmedHoldSpecTest {
         val page = env.bookings.findBoard(keyword, agency, 0, 20)
 
         assertThat(page.items).containsExactlyInAnyOrder(
-            BookingBoardRow(ours.id, ours.arsNo, ours.stopName, true),
-            BookingBoardRow(others.id, others.arsNo, others.stopName, false),
+            BookingBoardRow(ours.id, ours.arsNo, ours.stopName, true, BookingBoardStatus.CONFIRMED, startDate.plusDays(29)),
+            BookingBoardRow(others.id, others.arsNo, others.stopName, false, BookingBoardStatus.CONFIRMED, startDate.plusDays(29)),
         )
     }
 

@@ -46,6 +46,19 @@ data class PartnerStop(
     val ourBooking: PartnerStopBooking?,
 )
 
+/** 부킹 현황판의 한 줄. 다른 회사 것도 있으므로 회사·병원·담당자·만료 일시와 부킹·계약 ID를 더하지 않는다. regionName은 지역이 없는 정류장이면 없다 */
+data class PartnerBoardStop(
+    val stopId: UUID,
+    val arsNo: String?,
+    val stopName: String,
+    val ours: Boolean,
+    @param:Schema(description = "PENDING | APPROVED | CONFIRMED | CONTRACTED")
+    val status: String,
+    @param:Schema(description = "광고 종료일(포함). CONFIRMED와 CONTRACTED에만 있다")
+    val adEndDate: LocalDate?,
+    val regionName: String?,
+)
+
 /** 부킹 신청 요청. 고른 정류장 모두가 병원명·개월 수·시작일·담당자를 같이 쓴다. 연락처는 숫자와 하이픈 9~20자다 */
 data class CreatePartnerBookingRequest(
     @field:Size(min = 1, max = 100, message = "정류장은 1곳 이상 100곳 이하로 선택해주세요.")

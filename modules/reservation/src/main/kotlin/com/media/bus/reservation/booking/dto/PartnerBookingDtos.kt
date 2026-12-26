@@ -1,5 +1,6 @@
 package com.media.bus.reservation.booking.dto
 
+import com.media.bus.common.entity.common.BaseEnum
 import com.media.bus.reservation.booking.entity.enums.BookingAction
 import com.media.bus.reservation.booking.entity.enums.BookingActorType
 import com.media.bus.reservation.reservation.entity.enums.ReservationStatus
@@ -74,13 +75,31 @@ sealed interface SlotState {
     ) : SlotState
 }
 
-/** 현황판의 한 줄. 정류장과 우리 회사 것인지만 담는다 */
+/** 현황판의 한 줄. 다른 회사 것도 나오므로 회사·병원·담당자·만료 일시와 부킹·계약 ID는 담지 않는다. adEndDate는 확정과 계약에만 있다 */
 data class BookingBoardRow(
     val stopId: UUID,
     val arsNo: String?,
     val stopName: String,
     val ours: Boolean,
+    val status: BookingBoardStatus,
+    val adEndDate: LocalDate?,
 )
+
+/** 현황판의 상태. 회원 예약의 상담 대기·상담 중은 PENDING이다 */
+enum class BookingBoardStatus(
+    override val displayName: String,
+) : BaseEnum {
+    PENDING("가부킹 신청"),
+    APPROVED("가부킹 완료"),
+    CONFIRMED("확정"),
+    CONTRACTED("계약 중"),
+    ;
+
+    companion object {
+
+        fun fromName(name: String): BookingBoardStatus? = BaseEnum.fromName<BookingBoardStatus>(name)
+    }
+}
 
 /** 파트너 부킹. decisionReason은 마지막 승인·반려·가부킹 취소·확정 되돌리기의 사유, confirmation은 확정(CONFIRMED)일 때만 있다 */
 data class PartnerBookingView(

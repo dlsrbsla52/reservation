@@ -15,7 +15,7 @@ X-Site: admin
 GET {{domain-gateway}}/api/v1/partner/stops/check?code=00000&startDate=2027-01-04&contractMonths=3
 X-Site: admin
 
-### 부킹 현황판 (정류장과 우리 회사 것인지만)
+### 부킹 현황판 (다른 회사 부킹과 판매된 계약까지 상태·지역·광고 종료일)
 GET {{domain-gateway}}/api/v1/partner/booking-board?page=0&size=20
 X-Site: admin
 

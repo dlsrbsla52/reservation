@@ -8,13 +8,13 @@ import com.media.bus.contract.security.MemberPrincipal
 import com.media.bus.contract.security.annotation.Authorize
 import com.media.bus.contract.security.annotation.CurrentMember
 import com.media.bus.iam.partner.dto.CreatePartnerBookingRequest
+import com.media.bus.iam.partner.dto.PartnerBoardStop
 import com.media.bus.iam.partner.dto.PartnerBooking
 import com.media.bus.iam.partner.dto.PartnerBookingCreateResponse
 import com.media.bus.iam.partner.dto.PartnerBookingDetail
 import com.media.bus.iam.partner.dto.PartnerMe
 import com.media.bus.iam.partner.dto.PartnerStop
 import com.media.bus.iam.partner.facade.PartnerBookingApiFacade
-import com.media.bus.iam.port.dto.booking.BookingBoardStop
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.tags.Tag
@@ -72,8 +72,11 @@ class PartnerController(
         @Parameter(description = "계약 개월 수(1~60)") @RequestParam(required = false) contractMonths: Int?,
     ): ApiResponse<List<PartnerStop>> = ApiResponse.success(partnerBookingApiFacade.checkStop(partner.id, code, startDate, contractMonths))
 
-    /** 지금 잡혀 있는 정류장을 조회한다 */
-    @Operation(summary = "부킹 현황판", description = "잡혀 있는 정류장마다 정류장 ID, 번호, 이름과 우리 회사 것인지만 돌려준다.")
+    /** 지금 잡혀 있거나 계약 중인 정류장을 조회한다 */
+    @Operation(
+        summary = "부킹 현황판",
+        description = "다른 회사의 부킹과 판매된 계약까지 정류장, 지역, 상태, 광고 종료일을 최신순으로 돌려준다. 회사와 병원 이름은 없다.",
+    )
     @Authorize(types = [MemberType.PARTNER], permissions = [Permission.READ])
     @GetMapping("/booking-board")
     fun findBoard(
@@ -81,7 +84,7 @@ class PartnerController(
         @Parameter(description = "정류장 이름·번호 검색어") @RequestParam(required = false) keyword: String?,
         @Parameter(description = "0-base 페이지 번호") @RequestParam(defaultValue = "0") page: Int,
         @Parameter(description = "페이지 크기") @RequestParam(defaultValue = "20") size: Int,
-    ): ApiResponse<PageResult<BookingBoardStop>> = ApiResponse.success(partnerBookingApiFacade.findBoard(partner.id, keyword, page, size))
+    ): ApiResponse<PageResult<PartnerBoardStop>> = ApiResponse.success(partnerBookingApiFacade.findBoard(partner.id, keyword, page, size))
 
     /** 고른 정류장들을 부킹 신청한다 */
     @Operation(

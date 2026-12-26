@@ -33,6 +33,7 @@ import com.media.bus.reservation.reservation.result.ReservationResult
 import com.media.bus.reservation.slot.BookingLockKey
 import com.media.bus.reservation.slot.BookingLockRepository
 import com.media.bus.reservation.slot.SlotRef
+import com.media.bus.reservation.support.lastDayKst
 import com.media.bus.reservation.support.startOfDayKst
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -322,7 +323,7 @@ class BookingConfirmService(
         memberId = contract.memberId,
         contractName = contract.contractName,
         startDate = contract.contractStartDate.atZoneSameInstant(SEOUL_ZONE).toLocalDate(),
-        endDate = contract.contractEndDate.minusSeconds(1).atZoneSameInstant(SEOUL_ZONE).toLocalDate(),
+        endDate = contract.contractEndDate.lastDayKst(),
     )
 
     private fun logRejected(failures: List<ConfirmFailure>) {

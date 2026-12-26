@@ -154,7 +154,7 @@ class PartnerBookingApiSpecTest {
     }
 
     @Test
-    fun `현황판은 지금 잡힌 정류장마다 정류장 ID와 번호와 이름과 우리 것인지만 돌려준다`() {
+    fun `현황판은 지금 잡힌 정류장마다 정류장 ID와 번호와 이름과 우리 것인지와 상태와 확정의 광고 종료일만 돌려준다`() {
         val agencyId = api.saveAgency()
         val otherAgencyId = api.saveAgency()
         val partner = api.readyPartner(agencyId)
@@ -169,11 +169,18 @@ class PartnerBookingApiSpecTest {
                 StopSpec("$token 가부킹 완료"),
             )
         }
+        val adEndDate = koreaToday().plusDays(150)
         bookedIds(api.requestBookings(partner.headers, listOf(stops[0].pk), startDate))
         api.inTransaction {
             insertPartnerBooking(otherAgencyId, stops[1], advertiserName = OTHER_ADVERTISER, memo = OTHER_MEMO, contact = OTHER_CONTACT)
             insertMemberReservation(stops[2])
-            insertPartnerBooking(otherAgencyId, stops[3], ReservationStatus.CONFIRMED, contact = OTHER_CONTACT)
+            insertPartnerBooking(
+                otherAgencyId,
+                stops[3],
+                ReservationStatus.CONFIRMED,
+                contact = OTHER_CONTACT,
+                confirm = ConfirmSpec(contractEndDate = adEndDate),
+            )
             passHold(insertPartnerBooking(otherAgencyId, stops[5]).id)
             insertPartnerBooking(otherAgencyId, stops[6], ReservationStatus.APPROVED)
         }
@@ -186,9 +193,22 @@ class PartnerBookingApiSpecTest {
         assertThat(rows.mapValues { it.value.path("ours").asBoolean() }).containsExactlyInAnyOrderEntriesOf(
             mapOf(stops[0].pk to true, stops[1].pk to false, stops[2].pk to false, stops[3].pk to false, stops[6].pk to false),
         )
+        assertThat(rows.mapValues { it.value.path("status").asString() }).containsExactlyInAnyOrderEntriesOf(
+            mapOf(
+                stops[0].pk to "PENDING",
+                stops[1].pk to "PENDING",
+                stops[2].pk to "PENDING",
+                stops[3].pk to "CONFIRMED",
+                stops[6].pk to "APPROVED",
+            ),
+        )
+        assertThat(rows.getValue(stops[3].pk).path("adEndDate").asString()).isEqualTo(adEndDate.toString())
         (stops.take(4) + stops[6]).forEach { stop ->
             val row = rows.getValue(stop.pk)
-            assertThat(row.names()).containsExactlyInAnyOrderElementsOf(listOfNotNull("stopId", stop.arsNo?.let { "arsNo" }, "stopName", "ours"))
+            val endDateName = "adEndDate".takeIf { stop == stops[3] }
+            assertThat(row.names()).containsExactlyInAnyOrderElementsOf(
+                listOfNotNull("stopId", stop.arsNo?.let { "arsNo" }, "stopName", "ours", "status", endDateName),
+            )
             assertThat(row.path("stopName").asString()).isEqualTo(stop.name)
             assertThat(row.get("arsNo")?.asString()).isEqualTo(stop.arsNo)
         }
@@ -303,7 +323,7 @@ class PartnerBookingApiSpecTest {
     }
 
     @Test
-    fun `어떤 파트너 응답에도 단가와 등급과 다른 회사의 이름과 부킹 정보와 담당자가 없다`() {
+    fun `어떤 파트너 응답에도 단가와 등급과 다른 회사의 이름과 부킹 정보와 담당자가 없고 확정 상태는 현황판에만 나온다`() {
         val agencyId = api.saveAgency()
         val otherAgencyId = api.saveAgency()
         val partner = api.readyPartner(agencyId)
@@ -358,8 +378,11 @@ class PartnerBookingApiSpecTest {
             CONFIRMED_PRICE.toPlainString(),
             "\"SSA\"",
             "APPROVED",
-            "CONFIRMED",
         )
+        val board = responses[2]
+        assertThat(api.items(board).associate { it.uuid("stopId") to it.path("status").asString() })
+            .containsExactlyInAnyOrderEntriesOf(mapOf(stops[0].pk to "CONFIRMED", stops[1].pk to "PENDING"))
+        (responses - board).forEach { assertThat(it.body()).describedAs(it.uri().path).doesNotContain("CONFIRMED") }
         responses.forEach { response ->
             assertThat(response.body()).describedAs(response.uri().path).doesNotContain(*hidden.toTypedArray())
             assertThat(namesIn(api.json(response.body()))).describedAs(response.uri().path).doesNotContainAnyElementsOf(PRICE_AND_GRADE_NAMES)

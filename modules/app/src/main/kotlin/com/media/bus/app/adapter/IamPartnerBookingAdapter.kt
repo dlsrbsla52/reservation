@@ -82,6 +82,8 @@ class IamPartnerBookingAdapter(
                 arsNo = it.arsNo,
                 stopName = it.stopName,
                 ours = it.ours,
+                status = it.status.name,
+                adEndDate = it.adEndDate,
             )
         }
     }
