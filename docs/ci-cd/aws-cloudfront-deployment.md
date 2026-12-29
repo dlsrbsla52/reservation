@@ -6,7 +6,7 @@
 
 | 대상 | 확인 결과 | AWS 배포 시 작업 |
 | --- | --- | --- |
-| 백엔드 `reservation` | 루트 `docker-compose.yml`은 Caddy, ARM64 앱(블루그린), PostgreSQL, Valkey를 단일 호스트에서 실행한다. 호스트에는 Caddy의 80만 열고 Actuator는 컨테이너 루프백 8081에서 확인한다. | 맥에서 `scripts/build-and-push.sh`로 ECR에 올리고 서버에서 `scripts/deploy.sh`로 배포한다. 절차는 `docs/infra/docker-compose-deployment.md`에 있다. 로컬 개발은 `docker-compose-local.yml`을 쓴다. |
+| 백엔드 `reservation` | 루트 `docker-compose.yml`은 Caddy, ARM64 앱(블루그린), PostgreSQL, Valkey를 단일 호스트에서 실행한다. 호스트에는 Caddy의 8080(CloudFront용)과 80·443(`mbus.co.kr` → `www` 이동용)만 열고 Actuator는 컨테이너 루프백 8081에서 확인한다. | 맥에서 `scripts/build-and-push.sh`로 ECR에 올리고 서버에서 `scripts/deploy.sh`로 배포한다. 절차는 `docs/infra/docker-compose-deployment.md`에 있다. 로컬 개발은 `docker-compose-local.yml`을 쓴다. |
 | 프론트 `mbus` | Next.js 정적 내보내기와 상세 경로 3개 전환을 적용했다. | 첫 배포에서는 로컬에서 `out/`을 빌드해 S3에 배포한다. 관리자 화면은 `www`의 `/manager`를 사용한다. |
 | 레거시 URL | 프론트 `public/_redirects`에 Cloudflare Pages용 301 규칙이 있다. | CloudFront Function으로 옮긴다. 개별 매핑, 마지막 와일드카드, 기존 쿼리 문자열 제거 동작을 검증한다. |
 | 배포 자동화 | 두 체크아웃에서 GitLab CI 설정 파일을 확인하지 못했다. 기존 ECR 계획은 `docs/infra/container-image-deployment-plan.md`에 있다. | 첫 배포는 로컬 빌드와 수동 업로드로 진행한다. 동일 절차를 이후 GitLab에 자동화할 수 있다. |
@@ -19,10 +19,10 @@
 | --- | --- | --- |
 | `mbus.co.kr` | 가비아 포워딩 → `www.mbus.co.kr` | DNS는 가비아에서 관리한다(Route 53을 쓰지 않는다). 기존 DNS의 메일 레코드를 보존한다. |
 | `www.mbus.co.kr` | CloudFront → 비공개 S3 REST 원본 | `out/`을 배포한다. CloudFront Function으로 페이지 요청을 `/경로/index.html`에 매핑하고 확장자가 있는 정적 파일 경로는 그대로 전달한다. |
-| `api.mbus.co.kr` | CloudFront(VPC 원본, HTTP) → EC2 Caddy(80) → Spring Boot 컨테이너 | API 캐시를 끄고 필요한 메서드, Authorization, Cookie, Origin, 프리플라이트 헤더와 쿼리 문자열 전달을 검증한다. 응답의 Set-Cookie 전달도 확인한다. |
+| `api.mbus.co.kr` | CloudFront(VPC 원본, HTTP) → EC2 Caddy(8080) → Spring Boot 컨테이너 | API 캐시를 끄고 필요한 메서드, Authorization, Cookie, Origin, 프리플라이트 헤더와 쿼리 문자열 전달을 검증한다. 응답의 Set-Cookie 전달도 확인한다. |
 | `img.mbus.co.kr` | CloudFront → 비공개 S3 REST 원본 | OAC로 공개 승인된 이미지의 조회를 허용한다. 브라우저의 서명 URL PUT은 S3로 직접 보내고 S3 CORS에서 허용한다. |
 
-저비용 초기 구성은 EC2 한 대에서 API, PostgreSQL, Valkey를 실행한다. Caddy의 80은 CloudFront VPC 원본 보안 그룹에서만 접근하게 하고 8080과 8081은 내부 용도로 둔다. CloudFront 커스텀 도메인 인증서는 ACM `us-east-1`에 발급한다. [CloudFront 인증서 요구사항](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-and-https-requirements.html) · [S3 OAC](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html)
+저비용 초기 구성은 EC2 한 대에서 API, PostgreSQL, Valkey를 실행한다. Caddy의 8080은 CloudFront VPC 원본 보안 그룹에서만 접근하게 한다. 80·443은 인터넷에 열되 `mbus.co.kr`을 `https://www.mbus.co.kr`로 넘기기만 한다. 앱 컨테이너의 8080과 8081은 호스트에 공개하지 않는다. CloudFront 커스텀 도메인 인증서는 ACM `us-east-1`에 발급한다. [CloudFront 인증서 요구사항](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-and-https-requirements.html) · [S3 OAC](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html)
 
 ## 애플리케이션 설정
 

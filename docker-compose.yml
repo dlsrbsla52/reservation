@@ -1,5 +1,5 @@
 # EC2 단일 서버 운영용 compose (모듈러 모놀리스, 블루그린 배포).
-# CloudFront(VPC 원본) → caddy(80) → app-blue 또는 app-green(8080). 어느 쪽으로 보낼지는 deploy/caddy/upstream.caddy 가 정한다.
+# CloudFront(VPC 원본) → caddy(8080) → app-blue 또는 app-green(8080). 어느 쪽으로 보낼지는 deploy/caddy/upstream.caddy 가 정한다.
 # 배포·롤백은 scripts/deploy.sh, 그 밖의 compose 명령은 scripts/dc 로만 한다(비밀값을 Secrets Manager 에서 읽어 넘겨 준다).
 # 앱 비밀값은 앱이 prod 프로필로 Secrets Manager bus/prod 에서 직접 읽는다. 서버에 .env 를 두지 않는다.
 # 로컬 개발은 docker-compose-local.yml 을 쓴다.
@@ -138,9 +138,12 @@ services:
     image: caddy:2.11.9
     restart: unless-stopped
     logging: *default-logging
-    # CloudFront VPC 원본이 HTTP 로 들어온다. 보안 그룹 인바운드는 CloudFront VPC 원본 서비스 보안 그룹만 연다.
+    # 8080: CloudFront VPC 원본이 HTTP 로 들어와 앱으로 간다. 보안 그룹 인바운드는 CloudFront VPC 원본 서비스 보안 그룹만 연다.
+    # 80·443: 인터넷에 연다. mbus.co.kr 을 www 로 넘기기만 하고 앱에는 닿지 않는다(deploy/caddy/Caddyfile).
     ports:
+      - "8080:8080"
       - "80:80"
+      - "443:443"
     environment:
       # CloudFront VPC 원본이 들어오는 대역(서브넷 CIDR). deploy/server.env 에 둔다
       CADDY_TRUSTED_PROXIES: ${CADDY_TRUSTED_PROXIES:?deploy/server.env 에 CADDY_TRUSTED_PROXIES 를 둔다}

@@ -6,11 +6,13 @@
 		# CloudFront 가 붙는 대역만 믿는다. 그 대역에서 온 X-Forwarded-For 의 오른쪽부터 믿지 않는 첫 주소를 방문자로 본다.
 		trusted_proxies static {$CADDY_TRUSTED_PROXIES}
 		trusted_proxies_strict
+		# UDP 443 은 열지 않으므로 HTTP/3 을 알리지 않는다
+		protocols h1 h2
 	}
 }
 
-# CloudFront VPC 원본이 HTTP 로 들어온다(인증서 불필요)
-:80 {
+# CloudFront VPC 원본이 HTTP 로 들어온다(인증서 불필요). 보안 그룹이 CloudFront VPC 원본에만 연다
+:8080 {
 	reverse_proxy {
 		import /etc/caddy/upstream.caddy
 		# 앱이 재시작되는 동안(힙 부족 → 덤프 → 재기동 약 10~12초) 연결 실패를 이만큼 다시 시도한다
@@ -18,4 +20,15 @@
 		# 방문자 IP 하나만 넘긴다. 이렇게 하지 않으면 Caddy 가 CloudFront IP 를 끝에 붙이고, 앱은 그 값을 방문자로 본다.
 		header_up X-Forwarded-For {client_ip}
 	}
+}
+
+# 여기부터 인터넷에 연 포트(80·443)다. 앱으로 보내는 설정을 넣지 않는다 — 넣으면 CloudFront 를 거치지 않고 앱에 닿는다.
+# www 없는 주소에는 CNAME 을 쓸 수 없어 CloudFront 에 연결하지 못하므로 여기서 www 로 넘긴다. 인증서는 Caddy 가 발급·갱신한다(caddy_data 볼륨).
+http://mbus.co.kr, https://mbus.co.kr {
+	redir https://www.mbus.co.kr{uri} permanent
+}
+
+# IP 나 다른 이름으로 온 요청은 응답 없이 끊는다
+:80 {
+	abort
 }
