@@ -8,12 +8,13 @@ EC2 한 대에서 PostgreSQL, Valkey, Caddy와 모듈러 모놀리스 앱을 Doc
 ```text
 [맥]  scripts/build-and-push.sh   ARM64 빌드 → 취약점 검사 → ECR mbus-app:<커밋 해시>
 [EC2] scripts/deploy.sh <태그>    쉬던 색에 띄우기 → healthy 면 Caddy 전환 → 기존 색 종료
-[요청] CloudFront(VPC 원본, HTTP) → Caddy(80) → app-blue 또는 app-green(8080)
+[요청] CloudFront(VPC 원본, HTTP) → Caddy(8080) → app-blue 또는 app-green(8080)
+[www 없는 주소] mbus.co.kr → Caddy(80·443) → https://www.mbus.co.kr 로 이동
 ```
 
 | 컴포넌트 | 서비스명 | 외부 노출 | 용도 |
 |----------|----------|-----------|------|
-| Caddy 2.11.9 | `caddy` | 80. 보안 그룹이 CloudFront VPC 원본만 허용 | 트래픽을 받을 앱 선택, 방문자 IP 전달 |
+| Caddy 2.11.9 | `caddy` | 8080(보안 그룹이 CloudFront VPC 원본만 허용), 80·443(인터넷) | 8080: 트래픽을 받을 앱 선택, 방문자 IP 전달. 80·443: `mbus.co.kr`을 `www`로 이동 |
 | App | `app-blue`, `app-green` | 없음 | 평소에는 한쪽만 뜬다. 배포할 때만 둘 다 뜬다 |
 | PostgreSQL 18.3 | `database` | 없음 | 모듈별 schema를 쓰는 주 데이터베이스 |
 | Valkey 8.1.6 | `valkey` | 없음 | 로그인 세션·캐시 저장소. 꺼져 있으면 앱이 시작되지 않고, 실행 중 꺼지면 로그인이 필요한 API가 503이 된다 |
@@ -50,7 +51,7 @@ python3 --version                                # deploy.sh 가 비밀값 JSON 
 sudo systemctl enable --now docker
 sudo usermod -aG docker ec2-user                 # sudo 없이 실행한다. 다시 로그인해야 적용된다
 sudo dnf install -y tmux git
-sudo ss -ltnp 'sport = :80'                      # 80 을 쓰는 프로세스가 없어야 한다
+sudo ss -ltnp '( sport = :80 or sport = :443 or sport = :8080 )'   # 이 포트를 쓰는 프로세스가 없어야 한다
 git clone <저장소> ~/reservation && cd ~/reservation   # 비공개 저장소면 읽기 전용 deploy key
 cp deploy/server.env.example deploy/server.env   # CADDY_TRUSTED_PROXIES 에 EC2 서브넷 CIDR
 ```
@@ -157,6 +158,6 @@ docker compose -f docker-compose-local.yml up -d database valkey rustfs rustfs-i
 
 ## 운영 주의사항
 
-- 서버 보안 그룹은 80번을 CloudFront VPC 원본 보안 그룹에만 연다. 22번은 열지 않고 SSM으로 접속한다. 8080·PostgreSQL·Valkey 포트는 호스트에 공개하지 않는다.
+- 서버 보안 그룹은 8080번을 CloudFront VPC 원본 보안 그룹에만 연다. 80·443은 인터넷에 열지만 `www`로 넘기기만 한다. 22번은 열지 않고 SSM으로 접속한다. 앱 컨테이너·PostgreSQL·Valkey 포트는 호스트에 공개하지 않는다.
 - `postgres_data`, `valkey_data`는 Docker named volume으로 유지된다. compose 프로젝트 이름을 바꾸면 새 빈 볼륨이 생기니 바꾸지 않는다. 볼륨을 지우는 `down -v`는 운영 서버에서 쓰지 않는다.
 - 단일 서버·단일 JVM 구성은 단순하고 저렴하지만, 서버나 JVM 장애가 전체 장애로 이어진다. 운영 중요도가 올라가면 DB 백업(`docs/infra/postgres-backup-plan.md`), 볼륨 스냅샷을 마련한다.
